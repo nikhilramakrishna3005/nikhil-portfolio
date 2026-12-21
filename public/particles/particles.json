@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "count": 20000,
+  "groups": [
+    "face",
+    "hair",
+    "lenses",
+    "hands",
+    "body",
+    "chair",
+    "desk",
+    "keyboard",
+    "phone",
+    "monitor"
+  ],
+  "header": {
+    "bytes": 32,
+    "layout": "magic 'NRKP', u16 version, u16 headerBytes, u32 count, u16 width, u16 height, f32 sizeMax, u16 groupCount, 10 bytes padding; little-endian"
+  },
+  "attributes": [
+    {
+      "name": "x",
+      "type": "uint16"
+    },
+    {
+      "name": "y",
+      "type": "uint16"
+    },
+    {
+      "name": "size",
+      "type": "uint8"
+    },
+    {
+      "name": "brightness",
+      "type": "uint8"
+    },
+    {
+      "name": "ink",
+      "type": "uint8"
+    },
+    {
+      "name": "depth",
+      "type": "int8"
+    },
+    {
+      "name": "group",
+      "type": "uint8"
+    }
+  ],
+  "notes": {
+    "layout": "After the header, one whole array per attribute, in the order listed.",
+    "x, y": "0..65535 across the image width and height, origin top left.",
+    "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height. On the light theme, dots of the groups in dotSize.groups are drawn at size * cover(ink / 255) / cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power; see dotSize. Dots of the other groups have the same diameter on both themes.",
+    "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark theme: such dots fill the deepest hair shadows on the light theme only.",
+    "ink": "Dot strength on the light theme, 0..255. Dark areas are strong, so the light theme is a positive image and not a negative.",
+    "colour": "Dots are the theme's ink colour and lens dots are violet #B79CFF, with strength as alpha. On the light theme a lens dot is mix(violet, ink, t) with t = minShade + (1 - minShade) * s ^ shadeGamma, at alpha minAlpha + (1 - minAlpha) * s, where s is its ink strength; see lensLight.",
+    "depth": "-127..127, nearer is larger. Made up for parallax, not measured.",
+    "group": "Index into groups. Lens points are always inside a lens. In the portrait they are the only points there. In the desk image the lenses are clear: face points inside a lens are skin and eyes seen through the glass, and lens points are the violet reflection.",
+    "bounds": "Box around all points as [left, top, right, bottom], 0..1 of the image.",
+    "order": "Lenses first, then face, hair, hands, keyboard, body, chair, desk, phone, monitor. Inside a group points follow a Hilbert curve, so taking every k-th point thins the image evenly."
+  },
+  "lensLight": {
+    "shadeGamma": 1.5,
+    "minShade": 0.15,
+    "minAlpha": 0.6
+  },
+  "dotSize": {
+    "base": 0.08,
+    "power": 2.0,
+    "groups": [
+      "face",
+      "hair",
+      "hands",
+      "body"
+    ]
+  },
+  "images": {
+    "portrait": {
+      "file": "portrait.bin",
+      "width": 400,
+      "height": 400,
+      "sizeMax": 0.00667418177930526,
+      "bounds": [
+        0.002,
+        0.0443,
+        0.9981,
+        0.9937
+      ],
+      "bytes": 180032,
+      "offsets": {
+        "x": 32,
+        "y": 40032,
+        "size": 80032,
+        "brightness": 100032,
+        "ink": 120032,
+        "depth": 140032,
+        "group": 160032
+      },
+      "groupCounts": {
+        "face": 6475,
+        "hair": 9511,
+        "lenses": 1781,
+        "body": 2233
+      },
+      "unseenOnDark": 952,
+      "stills": {
+        "dark": "portrait-dark.webp",
+        "light": "portrait-light.webp"
+      }
+    },
+    "desk": {
+      "file": "desk.bin",
+      "width": 1536,
+      "height": 1024,
+      "sizeMax": 0.00512520544982699,
+      "bounds": [
+        0.3133,
+        0.0188,
+        0.8631,
+        0.9846
+      ],
+      "bytes": 180032,
+      "offsets": {
+        "x": 32,
+        "y": 40032,
+        "size": 80032,
+        "brightness": 100032,
+        "ink": 120032,
+        "depth": 140032,
+        "group": 160032
+      },
+      "groupCounts": {
+        "face": 3366,
+        "hair": 2971,
+        "lenses": 663,
+        "hands": 2154,
+        "body": 4900,
+        "chair": 1578,
+        "desk": 2490,
+        "keyboard": 846,
+        "phone": 320,
+        "monitor": 712
+      },
+      "unseenOnDark": 5,
+      "stills": {
+        "dark": "desk-dark.webp",
+        "light": "desk-light.webp"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# For scripts/build_particles.py. Install into .venv:
+#   python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt
+# rembg downloads its model (about 170 MB) into .venv/rembg-models on first use.
+rembg[cpu]==2.0.94
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+scipy==1.18.1
+pymatting==1.1.16

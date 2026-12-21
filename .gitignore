@@ -16,3 +16,6 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 .vercel
+
+# Particle previews, rebuilt by scripts/build_particles.py
+scripts/previews/
