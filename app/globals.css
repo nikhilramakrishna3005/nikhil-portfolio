@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+/*
+ * Tokens sit on [data-theme], so any element can carry its own theme.
+ * Red is for fills, underlines and large type. Violet is for lenses and focus only.
+ */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0a0607;
+  --raised: #170c0e;
+  --ink: #f3ece8;
+  --muted: #ad9c99;
+  --line: #3a2427;
+  --action: #e5202e;
+  --action-hover: #c91824;
+  --on-action: #ffffff;
+  --violet: #b79cff;
+  --focus-edge: transparent;
+  --glow: radial-gradient(
+    ellipse 90% 70% at 78% 0%,
+    rgb(140 14 26 / 0.5),
+    rgb(80 8 16 / 0.22) 45%,
+    transparent 75%
+  );
+}
+
+/* Cool rose stone with oxblood ink. The glow becomes a low blush rising from the floor. */
+[data-theme="light"] {
+  color-scheme: light;
+  --ground: #ebe4e4;
+  --raised: #f8f4f3;
+  --ink: #24090d;
+  --muted: #5f454a;
+  --line: #cbb9ba;
+  --action: #e5202e;
+  --action-hover: #c91824;
+  --on-action: #ffffff;
+  --violet: #b79cff;
+  --focus-edge: #24090d;
+  --glow: radial-gradient(
+    ellipse 110% 60% at 20% 100%,
+    rgb(229 32 46 / 0.2),
+    rgb(229 32 46 / 0.07) 45%,
+    transparent 75%
+  );
+}
+
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-violet: var(--violet);
+
+  --font-display: var(--font-archivo), "Arial Black", sans-serif;
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+
+  --text-display: clamp(3.875rem, 11vw, 10rem);
+  --text-display--line-height: 0.92;
+  --text-title: clamp(1.75rem, 4.2vw, 3.75rem);
+  --text-title--line-height: 1.02;
+}
+
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1.125rem;
+    line-height: 1.6;
+  }
+
+  /* One ring everywhere. The outer edge keeps violet visible on the light ground. */
+  :focus-visible {
+    outline: 3px solid var(--violet);
+    outline-offset: 4px;
+    box-shadow: 0 0 0 9px var(--focus-edge);
+  }
+
+  ::selection {
+    background: var(--action);
+    color: var(--on-action);
+  }
+}
+
+@utility font-wide {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  /* Cancels the space built into wide capitals, so headings line up with the text below. */
+  margin-inline-start: -0.075em;
+}
+
+@utility bg-glow {
+  background-image: var(--glow);
+}
