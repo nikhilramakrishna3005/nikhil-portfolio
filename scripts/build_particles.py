@@ -17,6 +17,9 @@ What it writes:
     public/particles/<name>.bin       the points (layout in particles.json)
     public/particles/particles.json   layout, groups and counts
     public/particles/<name>-<theme>.webp   still image drawn from the same points
+    public/particles/portrait-cover.webp   soft outline of the figure, used to hide what is
+                                      behind it. `--covers` redraws it from the stored
+                                      points without rebuilding anything else.
     scripts/previews/                 previews and overlays for checking by eye
 
 Only tone is changed. Features are never redrawn, and any resizing is ordinary
@@ -1394,6 +1397,43 @@ def save_webp(path: Path, rgba: np.ndarray) -> None:
     im.save(path, format="WEBP", quality=84, alpha_quality=70, method=6)
 
 
+# Images that get a cover, and its width in pixels. It is scaled up in the page, so it is small.
+COVERS = {"portrait": 512}
+
+
+def cover_mask(P: dict, width: int) -> np.ndarray:
+    """The outline of the figure as soft alpha, 0..1: solid inside, clear outside.
+
+    The page uses it as a CSS mask so the heading behind the head does not show through
+    the gaps between dots. Gaps inside the hair and the shirt are filled.
+    """
+    ss = 4
+    k = width * ss / P["w"]
+    W, H = width * ss, int(round(width * P["h"] / P["w"])) * ss
+    m = np.zeros((H, W), dtype=np.uint8)
+    for x, y in zip(np.round(P["x"] * k * 16).astype(np.int32), np.round(P["y"] * k * 16).astype(np.int32)):
+        cv2.circle(m, (int(x), int(y)), int(round(4.0 * k * 16)), 1, -1, lineType=cv2.LINE_8, shift=4)
+    solid = close_(m.astype(bool), int(round(8.0 * k)))
+    # The shirt runs off the bottom of the photo. Close that edge so it counts as inside.
+    solid[-1, :] |= solid[-2 * ss:, :].any(axis=0)
+    padded = np.pad(solid, 1, constant_values=False)
+    padded[-1, 1:-1] = solid[-1]
+    solid = fill_holes(padded)[1:-1, 1:-1]
+    # Back to the outline of the outermost dots, with an edge soft enough not to look cut.
+    solid = erode(solid, int(round(4.4 * k)))
+    alpha = blur(solid.astype(np.float32), 0.45 * k)
+    return np.clip(cv2.resize(alpha, (width, H // ss), interpolation=cv2.INTER_AREA), 0.0, 1.0)
+
+
+def save_cover(name: str, P: dict) -> str:
+    alpha = cover_mask(P, COVERS[name])
+    rgba = np.zeros(alpha.shape + (4,), dtype=np.uint8)
+    rgba[..., 3] = np.round(alpha * 255).astype(np.uint8)
+    file = f"{name}-cover.webp"
+    Image.fromarray(rgba, mode="RGBA").save(OUT_DIR / file, format="WEBP", lossless=True, method=6)
+    return file
+
+
 GROUP_COLOURS = np.array([
     (255, 170, 120), (120, 90, 220), (255, 0, 255), (255, 220, 60), (70, 160, 255),
     (60, 220, 140), (230, 230, 230), (0, 230, 230), (255, 90, 90), (150, 150, 160),
@@ -1478,10 +1518,20 @@ def main() -> None:
     ap.add_argument("--remask", action="store_true", help="rebuild the masks, discarding hand edits")
     ap.add_argument("--only", choices=list(IMAGES), help="build one image only (particles.json is not rewritten)")
     ap.add_argument("--debug", action="store_true", help="also save the tone maps to scripts/previews")
+    ap.add_argument("--covers", action="store_true",
+                    help="only redraw the cover images from the stored points, and note them in particles.json")
     args = ap.parse_args()
 
     for d in (MASK_DIR, PREVIEW_DIR, OUT_DIR):
         d.mkdir(parents=True, exist_ok=True)
+    if args.covers:
+        path = OUT_DIR / "particles.json"
+        stored = json.loads(path.read_text())
+        for name in COVERS:
+            stored["images"][name]["cover"] = save_cover(name, read_bin(OUT_DIR / f"{name}.bin"))
+            print(f"{name}: {stored['images'][name]['cover']}")
+        path.write_text(json.dumps(stored, indent=2) + "\n")
+        return
     originals = {n: SRC_DIR / c["file"] for n, c in IMAGES.items()}
     before = {n: sha256(p) for n, p in originals.items()}
 
@@ -1553,6 +1603,8 @@ def main() -> None:
             "unseenOnDark": int((~seen).sum()),
             "stills": {t: f"{name}-{t}.webp" for t in THEMES},
         }
+        if name in COVERS:
+            manifest["images"][name]["cover"] = save_cover(name, P)
         share = lambda *gs: sum(counts[g] for g in gs) / args.count * 100
         print(f"  {args.count} points, {info['bytes'] / 1024:.0f} KB")
         print("  " + ", ".join(f"{g} {c}" for g, c in counts.items() if c))

@@ -24,3 +24,18 @@ export function subscribeToTheme(onChange: () => void) {
   observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
   return () => observer.disconnect();
 }
+
+/**
+ * A colour token from app/globals.css as red, green and blue from 0 to 1, for either theme.
+ * Tokens sit on [data-theme], so a hidden element carrying that theme resolves them.
+ */
+export function readColor(theme: Theme, token: string): [number, number, number] {
+  const probe = document.createElement("i");
+  probe.dataset.theme = theme;
+  probe.style.cssText = `position:absolute;visibility:hidden;color:var(${token})`;
+  document.body.append(probe);
+  const channels = getComputedStyle(probe).color.match(/[\d.]+/g) ?? [];
+  probe.remove();
+  const [r = 0, g = 0, b = 0] = channels.map(Number);
+  return [r / 255, g / 255, b / 255];
+}

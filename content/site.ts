@@ -45,12 +45,18 @@ export type Site = {
   url: string;
   name: string;
   role: string;
+  /** One line under the name in the hero. */
+  statement: string;
   intro: string;
   location: string;
   availability: string;
   email: Link;
   profiles: Link[];
-  resume: Link;
+  resume: Link & { format: string };
+  /** Link to the projects section. */
+  work: Link;
+  /** Text read out for the portrait. */
+  portrait: string;
   nowBuilding: NowBuilding;
   experience: Role[];
   education: Degree[];
@@ -63,6 +69,7 @@ export const site: Site = {
   url: "https://nikhil-ramakrishna-portfolio-phi.vercel.app",
   name: "Nikhil Rama Krishna",
   role: "Software Engineer",
+  statement: "I build backends that stay correct when everyone clicks at once.",
   intro: "I focus on the backend.",
   location: "Arlington, Virginia",
   availability: "Open to relocating",
@@ -77,7 +84,9 @@ export const site: Site = {
       href: "https://www.linkedin.com/in/nikhil-rama-krishna3005",
     },
   ],
-  resume: { label: "Resume", href: "/resume.pdf" },
+  resume: { label: "Resume", href: "/resume.pdf", format: "PDF" },
+  work: { label: "View work", href: "#work" },
+  portrait: "Portrait of Nikhil Rama Krishna, drawn in dots.",
   nowBuilding: {
     label: "Now building",
     name: "Rhaener AI",

@@ -106,7 +106,8 @@
       "stills": {
         "dark": "portrait-dark.webp",
         "light": "portrait-light.webp"
-      }
+      },
+      "cover": "portrait-cover.webp"
     },
     "desk": {
       "file": "desk.bin",
