@@ -943,7 +943,7 @@
     translate: 0 -50%;
   }
 
-  /* Room for two lines, so nothing below moves as a run goes on. */
+  /* What is happening in the picture. Room for two lines, so nothing below moves as a run goes on. */
   .seats-status {
     min-height: 2.9em;
     margin-top: 0.75rem;
@@ -1199,18 +1199,41 @@
     opacity: 0.16;
   }
 
-  /* In place of the counts of a rule that has not run yet. */
-  .seats-wait {
-    margin-top: 0.25rem;
-    font-size: 0.9375rem;
-    line-height: 1.45;
+  /* In place of the counts of a rule that has not run yet: a button that runs it on the same crowd. */
+  .seats-other {
+    color: var(--ink);
+    line-height: 1.25;
+    text-align: start;
+    cursor: pointer;
   }
 
-  /* The line under the results: what to do until both rules have run, then what the two show. */
+  .seats-other svg {
+    flex: none;
+    color: var(--action);
+  }
+
+  .seats-other[aria-disabled="true"] {
+    color: var(--muted);
+    cursor: default;
+    text-decoration: none;
+  }
+
+  /* The result in words, under the counts. */
+  .seats-outcome {
+    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  /* Before any run: what to do. After both: what the two results show. */
   .seats-summary {
     color: var(--muted);
     line-height: 1.4;
     text-wrap: pretty;
+  }
+
+  .seats-outcome + .seats-summary {
+    margin-top: 0.5rem;
   }
 
   .seats-summary[data-ready="true"] {

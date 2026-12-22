@@ -54,6 +54,7 @@ export function SeatsDemo({ copy }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picture = useRef<SeatsPicture | null>(null);
+  const starter = useRef<HTMLButtonElement>(null);
   const turns = useRef(0);
   const saidAt = useRef(0);
   const botsId = useId();
@@ -167,19 +168,33 @@ export function SeatsDemo({ copy }: Props) {
     setBots(value);
   };
 
-  const start = () => {
+  /** Runs a rule on the crowd as it stands. Where motion is not welcome, and where there is no canvas, the result is given at once. */
+  const begin = (rule: Mode) => {
     stop();
-    // Where motion is not welcome, and where there is no canvas, the result is given at once.
+    setMode(rule);
     if (!picture.current || !window.matchMedia(motionOK).matches) {
-      const compared = modes.every((each) => each === mode || results[each]);
-      setResults((before) => ({ ...before, [mode]: outcome.taken }));
-      say(compared ? `${outcomeText(outcome.taken)} ${copy.summary}` : outcomeText(outcome.taken));
+      const taken = rule === mode ? outcome.taken : simulate({ ...defaults, bots }, rule).taken;
+      const compared = modes.every((each) => each === rule || results[each]);
+      setResults((before) => ({ ...before, [rule]: taken }));
+      say(compared ? `${outcomeText(taken)} ${copy.summary}` : outcomeText(taken));
       return;
     }
     turns.current += 1;
-    const phase: Phase = mode === "draw" ? "window" : "open";
+    const phase: Phase = rule === "draw" ? "window" : "open";
     setRun({ turn: turns.current, phase, tally: nobody });
-    say(`${fill(copy.spoken.started, { rule: copy.modes[mode].name })} ${copy.status[phase]}`);
+    say(`${fill(copy.spoken.started, { rule: copy.modes[rule].name })} ${copy.status[phase]}`);
+  };
+
+  /** From the results: runs the rule that has not run yet. Its button goes, so focus moves to the one that replays it. */
+  const runOther = (rule: Mode) => {
+    if (run) return;
+    begin(rule);
+    starter.current?.focus({ preventScroll: true });
+    // On a phone the picture is above the results, and a run only plays in view. So bring it there.
+    const host = stage.current;
+    if (!host || !picture.current || !window.matchMedia(motionOK).matches) return;
+    const box = host.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) host.parentElement?.scrollIntoView({ block: "nearest" });
   };
 
   const resettable = run !== null || modes.some((each) => results[each]);
@@ -190,7 +205,7 @@ export function SeatsDemo({ copy }: Props) {
     say(copy.spoken.reset);
   };
 
-  const status = run ? copy.status[run.phase] : result ? outcomeText(result) : fill(copy.status.ready, numbers);
+  const status = run ? copy.status[run.phase] : result ? copy.status.sold : fill(copy.status.ready, numbers);
   const compared = modes.every((each) => results[each]);
   const share = (bots - BOTS.min) / (BOTS.max - BOTS.min);
 
@@ -250,7 +265,7 @@ export function SeatsDemo({ copy }: Props) {
         </div>
 
         <div className="seats-actions">
-          <button type="button" className="action" onClick={start}>
+          <button ref={starter} type="button" className="action" onClick={() => begin(mode)}>
             <span>{run || done ? copy.replay : copy.start}</span>
             <span className="action-end">
               <Glyph replay={run !== null || done} />
@@ -292,16 +307,23 @@ export function SeatsDemo({ copy }: Props) {
                       </div>
                     </>
                   ) : (
-                    <p className="seats-wait">{copy.notRun}</p>
+                    <button type="button" className="quiet-link seats-other" aria-disabled={run !== null} onClick={() => runOther(each)}>
+                      <Glyph replay={false} />
+                      {copy.modes[each].run}
+                    </button>
                   )}
                 </section>
               );
             })}
           </div>
         )}
-        <p className="seats-summary" data-ready={compared}>
-          {compared ? copy.summary : copy.compare}
-        </p>
+        {/* The result in words, for the rule on show. Then what the two results show together. */}
+        {result && !run && <p className="seats-outcome">{outcomeText(result)}</p>}
+        {(compared || !resettable) && (
+          <p className="seats-summary" data-ready={compared}>
+            {compared ? copy.summary : copy.compare}
+          </p>
+        )}
 
         <p role="status" className="sr-only">
           {said}

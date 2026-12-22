@@ -38,10 +38,18 @@ type Options = {
  * What the viewer sees happens a little after the simulation's own times: a dot sets off when the
  * simulation says it arrives, and is in the line one flight later. Everything at the gate is shown
  * that much later too, so the order of events is the simulation's own.
+ *
+ * One thing is shown sooner than the simulation has it. Those who would still be in the crowd when
+ * the run ends come over during its last moments, so everyone without a seat ends up in the line
+ * and nobody is left scattered where the crowd stood. By then every seat is taken, so it changes
+ * nothing that is counted.
  */
 /** Ms for a dot to cross from the crowd to the line. */
 const REACH = 380;
-/** Ms the run goes on after the last dot has sat down, so latecomers are seen finding the gate shut. */
+/**
+ * Ms the run goes on after the last dot has sat down, so latecomers are seen finding the gate shut.
+ * The last of the crowd come over in this time.
+ */
 const TAIL = 700;
 /** Ms for those left without a seat to dim, and for the gate's door to open or shut. */
 const DIM_TAKES = 400;
@@ -52,13 +60,11 @@ const SHUFFLE_SHARE = 0.85;
 /** How far a dot swings off the straight line on its way to the line. The portrait's dots do the same. */
 const BOW = 0.1;
 /** Strength of those left without a seat, of a seat's ring, of the gate and of the draw's timer. */
-const DIM = 0.3;
-const DIM_BOT = 0.42;
+const DIM = 0.25;
+const DIM_BOT = 0.3;
 const SEAT = 0.46;
 const FIXTURE = 0.6;
 const TIMER = 0.85;
-/** Strength of the mark a dot leaves where it stood in the crowd, so the crowd's place stays to be seen. */
-const LEFT = 0.17;
 
 /*
  * The picture is laid out in units of one dot spacing, along the way the dots go and across it.
@@ -67,14 +73,12 @@ const LEFT = 0.17;
 /** A dot's radius, and the largest spacing in CSS px, so wide screens get room and not fat dots. */
 const DOT = 0.2;
 const MAX_UNIT = 28;
-/** Neighbours in the crowd stand a little further apart than those in the line. */
-const CROWD_PITCH = 1.1;
 /** A seat is a ring a dot sits in. Seats are this far apart, middle to middle. */
-const SEAT_PITCH = 2.2;
-const SEAT_RING = 0.45;
+const SEAT_PITCH = 2.5;
+const SEAT_RING = 0.5;
 /** Least room between the crowd and the line, and from the gate back to the line. */
 const GAP_CROWD = 2.5;
-const GAP_GATE = 1.5;
+const GAP_GATE = 1.8;
 /** From the line's side to the draw's timer. */
 const TIMER_ROOM = 1.3;
 /** The timer's dots against the contenders' own, small enough not to be taken for them. */
@@ -83,12 +87,13 @@ const TIMER_DOT = 0.55;
  * How the parts are shaped for each way the picture can run.
  * abreast: how many stand side by side in the line.
  * deep: how many seats lie one behind the other, counted from the gate.
- * stretch: the crowd is a disc, made this much wider across the flow and as much shorter along it.
+ * stretch: the crowd is a disc, made this much wider across the flow and as much shorter along it,
+ *   so it takes less of the picture's length and leaves more for the line, the gate and the seats.
  * gapSeats: from the gate to the first seats, on top of any room for a label there.
  */
 const SHAPES = {
-  across: { abreast: 20, deep: 5, stretch: 1, gapSeats: 1.6 },
-  down: { abreast: 29, deep: 4, stretch: 1.4, gapSeats: 0.6 },
+  across: { abreast: 20, deep: 5, stretch: 1.2, gapSeats: 2 },
+  down: { abreast: 29, deep: 4, stretch: 1.5, gapSeats: 0.6 },
 };
 /*
  * Room for the labels, in CSS px. They are text on the page, set in app/globals.css as .seats-zone.
@@ -134,8 +139,8 @@ function layOut(width: number, height: number, contenders: number, seats: number
   const shape = down ? SHAPES.down : SHAPES.across;
   const columns = Math.max(Math.ceil(contenders / shape.abreast), 1);
   const ranks = Math.max(Math.ceil(seats / shape.deep), 1);
-  // A disc this wide holds the crowd with CROWD_PITCH between neighbours.
-  const disc = ((2 * Math.sqrt(Math.max(contenders, 1))) / Math.sqrt(Math.PI)) * CROWD_PITCH;
+  // A disc this wide holds the crowd with one unit between neighbours.
+  const disc = (2 * Math.sqrt(Math.max(contenders, 1))) / Math.sqrt(Math.PI);
   const crowd = { along: disc / shape.stretch, across: disc * shape.stretch };
   const line = { along: columns - 1, across: shape.abreast - 1 };
   const block = { along: (shape.deep - 1) * SEAT_PITCH, across: (ranks - 1) * SEAT_PITCH };
@@ -265,8 +270,8 @@ type Plan = {
   /** When the last one in has passed the door, which shuts behind them. And when the run is over. */
   soldAt: number;
   endsAt: number;
-  /** Nobody who arrives after this sets off: they would still be on the way when the run ends. */
-  lastCall: number;
+  /** When each sets off from the crowd, by id. */
+  leaves: number[];
 };
 
 function planFor(outcome: Outcome, layout: Layout): Plan {
@@ -274,6 +279,11 @@ function planFor(outcome: Outcome, layout: Layout): Plan {
   const step = Math.max(outcome.setup.gateEvery, 1);
   const lastIn = outcome.settledAt + REACH;
   const endsAt = lastIn + layout.longest * step + TAIL;
+  // Whoever arrives after the last call would still be on the way when the run ends.
+  const lastCall = endsAt - REACH;
+  const leaves = outcome.contenders.map((contender) => contender.arrivesAt);
+  const late = outcome.contenders.filter((contender) => contender.arrivesAt > lastCall).sort((a, b) => a.arrival - b.arrival);
+  late.forEach((contender, index) => (leaves[contender.id] = lastCall - TAIL * (1 - (index + 1) / late.length)));
   return {
     entries,
     step,
@@ -283,7 +293,7 @@ function planFor(outcome: Outcome, layout: Layout): Plan {
         : null,
     soldAt: outcome.soldOut ? lastIn + layout.toDoor * step : Infinity,
     endsAt,
-    lastCall: endsAt - REACH,
+    leaves,
   };
 }
 
@@ -501,14 +511,6 @@ export class SeatsPicture {
       context.stroke();
     }
 
-    // Where each of the crowd stood, once they have set off.
-    context.fillStyle = this.colours.people;
-    for (const contender of outcome.contenders) {
-      if (now <= contender.arrivesAt || contender.arrivesAt > plan.lastCall) continue;
-      context.globalAlpha = LEFT * clamp((now - contender.arrivesAt) / REACH);
-      disc(layout.home[contender.id], speck);
-    }
-
     // The contenders. Those left without a seat dim once the last one is taken, and are drawn first,
     // so nothing dim ever lies over a dot that counts.
     const dimmed = ease(clamp((now - plan.soldAt) / DIM_TAKES));
@@ -522,7 +524,8 @@ export class SeatsPicture {
         const home = layout.home[contender.id];
         let at = home;
 
-        if (now > contender.arrivesAt && contender.arrivesAt <= plan.lastCall) {
+        const leaves = plan.leaves[contender.id];
+        if (now > leaves) {
           const enters = seated ? contender.entersAt! + REACH : Infinity;
           if (now >= enters) {
             // On the way to their seat, at the line's own pace, one behind the other.
@@ -532,7 +535,7 @@ export class SeatsPicture {
             const before = layout.slot(contender.arrival);
             const after = layout.slot(Math.max(contender.place - moved, 0));
             const standing = contender.drawn ? mix(before, after, shuffled) : after;
-            const way = ease(clamp((now - contender.arrivesAt) / REACH));
+            const way = ease(clamp((now - leaves) / REACH));
             const hop = { x: standing.x - home.x, y: standing.y - home.y };
             const swing = BOW * Math.sin(way * Math.PI);
             at = { x: home.x + hop.x * way - hop.y * swing, y: home.y + hop.y * way + hop.x * swing };

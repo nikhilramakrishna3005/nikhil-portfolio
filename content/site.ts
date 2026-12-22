@@ -66,17 +66,16 @@ export type SeatsCopy = {
   picture: string;
   zones: { crowd: string; gate: string; seats: string };
   rule: string;
-  modes: Record<Mode, { name: string; rule: Template }>;
+  /** For each rule: its name, what it does, and the button that runs it once the other has run. */
+  modes: Record<Mode, { name: string; rule: Template; run: string }>;
   bots: { label: string; value: Template; spoken: Template };
   start: string;
   replay: string;
   reset: string;
   kinds: { people: string; bots: string };
-  /** In place of the counts of a rule that has not run, once the other has. */
-  notRun: string;
-  /** Shown in place of the results until both rules have run. */
+  /** Shown in place of the results until a rule has run. */
   compare: string;
-  /** One line under the picture: before a run, at each step of it, and after. */
+  /** One line under the picture, before a run and at each step of it. "done" is the result, under the results. */
   status: Record<Phase, string> & { ready: Template; done: Template };
   /** Read out by screen readers as a run goes on. */
   spoken: { started: Template; tally: Template; reset: string };
@@ -180,10 +179,12 @@ export const site: Site = {
       "first-come": {
         name: "First come, first served",
         rule: "Whoever reaches the gate first gets in first.",
+        run: "Run first come, first served",
       },
       draw: {
         name: "Random draw",
         rule: "Everyone who arrives in the first {seconds} seconds joins the queue. A draw then sets the order.",
+        run: "Run random draw",
       },
     },
     bots: {
@@ -195,7 +196,6 @@ export const site: Site = {
     replay: "Replay",
     reset: "Reset",
     kinds: { people: "People", bots: "Bots" },
-    notRun: "Not run yet",
     compare: "Run both rules to compare.",
     status: {
       ready: "{contenders} dots, {seats} seats. Press Start.",
