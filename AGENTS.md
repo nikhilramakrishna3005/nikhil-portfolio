@@ -28,6 +28,13 @@ Without WebGL, the page shows a still image drawn from the same dots.
 - Long loading screens
 - Fade-up on every element
 
+Two exceptions, both intentional and both only in Skills:
+
+- Each skill sits in a small bordered card, so the proof wires have an edge to land on.
+- The section has a staggered entrance that plays once, the first time it is scrolled to.
+
+Do not carry either into another section. Skill icons stay one colour and turn red when lit; no brand colours.
+
 ## Facts
 
 Never invent or add metrics. If a detail is not here, leave it out or ask.

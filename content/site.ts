@@ -40,6 +40,19 @@ export type SkillsCopy = {
   heading: string;
   /** Says what the links beside each skill are. */
   note: string;
+  /** The row of chips over the grid: the job and the projects that prove skills, each with how many. */
+  proofs: {
+    /** Names the row for a screen reader. */
+    label: string;
+    /** In the order their chips stand in. */
+    items: Link[];
+    /** Read after a chip's name in place of the bare number. Takes {count}. */
+    counted: Template;
+    /** Shown under the chips on a phone, where there is no pointer to hover with. */
+    hint: string;
+    /** The link that takes its place once a chip has been tapped. Takes {name}. */
+    open: Template;
+  };
   /** Skills grouped by what he does with them. */
   groups: { title: string; skills: Skill[] }[];
 };
@@ -683,6 +696,13 @@ export const site: Site = {
   skills: {
     heading: "Skills",
     note: "Each one links to the project or job that proves it.",
+    proofs: {
+      label: "What proves them",
+      items: [at.mercedes, at.fairShot, at.dialGuard, at.tapAct, at.nutriCart],
+      counted: "{count} skills",
+      hint: "Tap a project or a skill to see what it connects to.",
+      open: "Open {name}",
+    },
     groups: [
       {
         title: "Build APIs",

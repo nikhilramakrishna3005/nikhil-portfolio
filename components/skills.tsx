@@ -1,14 +1,16 @@
-import { SiteLink } from "@/components/site-link";
+import { ProofMap } from "@/components/proof-map";
 import { ids, pages, site } from "@/content/site";
+import { buildMap } from "@/lib/skills/map";
 
 /**
- * Skills, grouped by what he does with them. Each one is followed by links to what proves it: a
- * project's chapter on the projects page, or the job on this one. No levels, no logos. On a wide
- * screen the five groups stand side by side in one screen. Sizes and layouts are set in
- * app/globals.css under "Skills".
+ * Skills, as a map of what proves them. The job and the projects stand in a row of chips, each
+ * with the number of skills it proves. Under them the skills are grouped by what he does with
+ * them, each one a small card with links to what proves it: a project's chapter on the projects
+ * page, or the job on this one. No levels. ProofMap ties the two rows together when one of them is
+ * pointed at. Sizes and layouts are set in app/globals.css under "Skills".
  */
 export function Skills() {
-  const { heading, note, groups } = site.skills;
+  const { heading, note, proofs, groups } = site.skills;
 
   return (
     <section id={ids.skills} className="skills" aria-labelledby="skills-heading">
@@ -19,27 +21,7 @@ export function Skills() {
         <p className="skills-note">{note}</p>
       </div>
 
-      {groups.map((group, index) => (
-        <section key={group.title} className="skill-group" aria-labelledby={`skills-${index}`}>
-          <h3 id={`skills-${index}`} className="skill-verb font-wide">
-            {group.title}
-          </h3>
-          <dl className="skill-list">
-            {group.skills.map((skill) => (
-              <div key={skill.name} className="skill">
-                <dt>{skill.name}</dt>
-                {skill.proof.map((proof) => (
-                  <dd key={proof.href}>
-                    <SiteLink href={proof.href} page={pages.home} className="proof-link">
-                      {proof.label}
-                    </SiteLink>
-                  </dd>
-                ))}
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
+      <ProofMap map={buildMap(groups, proofs.items)} page={pages.home} copy={proofs} />
     </section>
   );
 }
