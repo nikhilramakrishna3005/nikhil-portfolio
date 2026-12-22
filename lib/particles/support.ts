@@ -19,6 +19,21 @@ export function supportsWebGL(): boolean {
   return supported;
 }
 
+/** A field's canvas has at least this many device pixels to a CSS pixel, so its dots are sharp on any screen. */
+const MIN_RATIO = 2;
+/** And at most this many. Past it the dots gain nothing. */
+const MAX_RATIO = 3;
+/** It never holds more device pixels than this. A canvas two screens tall on a large screen gets a lower ratio. */
+const MAX_PIXELS = 21_000_000;
+
+/**
+ * Device pixels per CSS pixel for a field's canvas of the given size in CSS pixels: the screen's own
+ * ratio, and never less than two, so that every dot keeps a round, clean edge.
+ */
+export function canvasRatio(width: number, height: number): number {
+  return Math.min(Math.max(window.devicePixelRatio, MIN_RATIO), MAX_RATIO, Math.sqrt(MAX_PIXELS / (width * height)));
+}
+
 /** Set on <html> while the live particle field is expected. Without it the still image shows. */
 export const fieldAttribute = "data-field";
 

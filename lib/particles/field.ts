@@ -34,6 +34,8 @@ const PARALLAX = 0.011;
 const PARALLAX_EASE = 0.16;
 /** Dots are drawn this much larger than stored, all by the same factor, so the face reads as dots and not as grain. */
 const DOT_SCALE = 1.25;
+/** Where an image breaks into loose dots, about as many fall as would from an image of this many points. */
+const LOOSE_COUNT = 10000;
 /** Reach of the pointer in CSS pixels. Dots inside it are pushed away from the pointer. */
 const PUSH_RADIUS = 110;
 /** How far a dot right under the pointer is pushed, in CSS pixels. The clear middle is twice this wide. */
@@ -168,6 +170,7 @@ export class ParticleField {
         uAssemble: { value: 0 },
         uLight: { value: 0 },
         uDotScale: { value: DOT_SCALE },
+        uLoose: { value: 1 },
         uParallax: { value: [0, 0] },
         uFocus: { value: [0.5, 0.5] },
         uInk: { value: [1, 1, 1] },
@@ -238,7 +241,8 @@ export class ParticleField {
 
     this.lensBoxes = [from.lenses, (to ?? from).lenses];
     this.heads = [from.head, (to ?? from).head];
-    this.material.uniforms.uFocus.value = [from.lenses[0], from.lenses[1]];
+    this.material.uniforms.uFocus.value = from.focus;
+    this.material.uniforms.uLoose.value = Math.min(LOOSE_COUNT / from.count, 1);
     this.placeMini();
     this.invalidate();
   }
@@ -283,7 +287,7 @@ export class ParticleField {
 
   /**
    * How the first (0) or second (1) image breaks into loose dots. With `hideGone`, points that have
-   * broken away completely are not drawn in that image, as when the screen crops it to its head.
+   * broken away completely are not drawn in that image, so it ends in a thin scatter and no more.
    */
   setErosion(which: 0 | 1, erosion: Erosion, hideGone = false) {
     this.material.uniforms.uErode.value.set(

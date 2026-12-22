@@ -65,7 +65,7 @@ Never invent or add metrics. If a detail is not here, leave it out or ask.
 ## Project conventions
 
 - `app/` pages, `components/` sections and UI, `lib/` helpers, `lib/particles/` the particle engine, `content/site.ts` all copy and links, `scripts/` image processing, `public/` files the site serves.
-- `assets-src/` holds private originals: `portrait.png`, `desk.png` and `resume.pdf`. Never edit, move, delete or commit them. `portrait.png` stays at 400px; do not upscale it with AI.
+- `assets-src/` holds private originals: `nikhil-portrait.png` (the hero portrait is built from it), `portrait.png` (the earlier portrait, no longer used), `desk.png` and `resume.pdf`. Never edit, move, delete or commit them. `portrait.png` stays at 400px; do not upscale it with AI.
 - Copy and links come from `content/site.ts`, not from components.
 - Live domain: https://nikhil-ramakrishna-portfolio-phi.vercel.app, set as `url` in `content/site.ts`. An older site is live there. This project replaces it at launch, not before, so do not deploy to it until Nikhil says so.
 - Colors come from the tokens in `app/globals.css`. Tailwind's default palette is switched off.

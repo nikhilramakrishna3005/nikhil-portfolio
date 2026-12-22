@@ -4,7 +4,7 @@ import { Arrow } from "@/components/arrow";
 import { ContactField } from "@/components/contact-field";
 import { CopyEmail } from "@/components/copy-email";
 import { ids, site } from "@/content/site";
-import { particleRules, portraitFiles } from "@/lib/particles/manifest";
+import { portraitFiles, portraitRules } from "@/lib/particles/manifest";
 import type { Theme } from "@/lib/theme";
 
 const themes: Theme[] = ["dark", "light"];
@@ -24,7 +24,7 @@ export function Contact() {
 
   return (
     <section id={ids.contact} className="contact" style={style} aria-labelledby="contact-heading">
-      <ContactField points={portraitFiles.points} rules={particleRules} label={site.portrait} />
+      <ContactField points={portraitFiles.points} rules={portraitRules} label={site.portrait} />
 
       <div className="contact-portrait">
         <div className="contact-frame">

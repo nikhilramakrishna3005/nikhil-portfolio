@@ -9,7 +9,7 @@ import { SiteNav } from "@/components/site-nav";
 import { Skills } from "@/components/skills";
 import { WhatIDo } from "@/components/what-i-do";
 import { pages, site } from "@/content/site";
-import { deskFiles, particleRules, portraitFiles } from "@/lib/particles/manifest";
+import { deskFiles, deskRules, portraitFiles, portraitRules } from "@/lib/particles/manifest";
 
 export default function Page() {
   return (
@@ -22,7 +22,7 @@ export default function Page() {
           <WhatIDo />
           <FieldStage
             points={{ portrait: portraitFiles.points, desk: deskFiles.points }}
-            rules={particleRules}
+            rules={{ portrait: portraitRules, desk: deskRules }}
             labels={{ portrait: site.portrait, desk: site.whatIDo.scene }}
           />
         </div>

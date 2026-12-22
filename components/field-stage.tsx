@@ -8,23 +8,20 @@ import { palette } from "@/lib/particles/palette";
 import { arrange, pairPoints } from "@/lib/particles/pairing";
 import { deskLevels, sceneLife } from "@/lib/particles/scene";
 import { buildShape, noErosion, pointsInView, type Erosion, type Frame, type ParticleRules } from "@/lib/particles/shape";
-import { expectField, supportsWebGL } from "@/lib/particles/support";
+import { canvasRatio, expectField, supportsWebGL } from "@/lib/particles/support";
 import { readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
 
 type Props = {
   /** Addresses of the two point files: the portrait, and the desk scene it turns into. */
   points: { portrait: string; desk: string };
-  rules: ParticleRules;
+  /** How each of the two is drawn. They share their groups. */
+  rules: { portrait: ParticleRules; desk: ParticleRules };
   /** Read out in place of each picture. */
   labels: { portrait: string; desk: string };
 };
 
 /** Seconds for the points to gather into the portrait. */
 const ASSEMBLE = 1.75;
-/** The canvas is drawn at the screen's own pixel ratio, up to this. Past it the dots gain nothing. */
-const MAX_RATIO = 2;
-/** The canvas never holds more device pixels than this. It is two screens tall, so large screens get a lower ratio. */
-const MAX_PIXELS = 21_000_000;
 /** How far the name moves against the portrait's depth shift. */
 const NAME_LEAN = 0.6;
 /** Room around the screen kept when cropping, so pushed points do not pop in at the edge. */
@@ -87,11 +84,12 @@ async function startField(
   ]);
   signal.throwIfAborted();
 
-  // Every point of the portrait becomes one point of the desk scene. Which one is worked out once.
-  const portrait = buildShape(portraitCloud, rules);
-  const seated = buildShape(deskCloud, rules, deskLevels);
-  seated.life = sceneLife(seated, rules.groups);
-  const desk = arrange(seated, pairPoints(portrait, seated, rules.groups));
+  // Every point of the portrait goes to one point of the desk scene. Which one is worked out once.
+  // The portrait holds more points than the scene: those left over follow the others and fade on the way.
+  const portrait = buildShape(portraitCloud, rules.portrait);
+  const seated = buildShape(deskCloud, rules.desk, deskLevels);
+  seated.life = sceneLife(seated, rules.desk.groups);
+  const desk = arrange(seated, pairPoints(portrait, seated, rules.desk.groups));
   const palettes: Record<Theme, Palette> = { dark: palette("dark"), light: palette("light") };
 
   const canvas = document.createElement("canvas");
@@ -168,7 +166,7 @@ async function startField(
     opening.style.setProperty("--held", `${held.height}px`);
 
     const view = { width: page.width, height: lead + held.height };
-    const ratio = Math.min(window.devicePixelRatio, MAX_RATIO, Math.sqrt(MAX_PIXELS / (view.width * view.height)));
+    const ratio = canvasRatio(view.width, view.height);
     field.setView(view.width, view.height, Math.round(view.width * ratio), Math.round(view.height * ratio));
 
     const portraitAt: Frame = { x: first.left - page.left, y: first.top - page.top, width: first.width, height: first.height };
@@ -194,9 +192,10 @@ async function startField(
     const close = number(portraitFrame, "--field-crop") === 1;
     field.setFrame(0, portraitAt);
     field.setFrame(1, deskAt);
-    // A close crop of the portrait ends where its dots have fallen away. Those points are still needed
-    // for the desk, so they are kept but not drawn until they leave for it.
-    field.setErosion(0, erosion, close);
+    // The portrait ends where its dots have fallen away. A dot that has fallen all the way is not drawn
+    // there, so none lie over the text beside him. It is still needed for the desk, so it is kept and
+    // shows again as it leaves for it.
+    field.setErosion(0, erosion, true);
     field.setCut(1, cut.from, cut.to);
 
     const whole = lead + FORMED * hold;

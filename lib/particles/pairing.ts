@@ -1,10 +1,14 @@
-import { hash, HEAD, type Shape } from "./shape";
+import { hash, HEAD, INK, type Shape } from "./shape.ts";
 
 /*
- * Two images hold the same number of points, and every point of the first becomes one point of the
- * second. Which one is decided here, so the change reads as a figure rearranging itself and never
- * as a cloud:
+ * Every point of the first image goes to one point of the second. Which one is decided here, so the
+ * change reads as a figure rearranging itself and never as a cloud:
  *
+ * - The first image may hold more points than the second: the portrait is a fine halftone, the desk
+ *   scene a looser stipple. Then as many of its points as the second image has carry the change,
+ *   chosen evenly from each group, and from the points that can be seen before those that cannot.
+ *   Every other point follows the carrier next to it and fades out on the way, so the picture thins
+ *   evenly as it goes and nothing is left behind.
  * - Each group of the first image feeds the groups it is most like in the second: lenses stay
  *   lenses, face stays face and then becomes hands, hair becomes hair and then the furniture.
  * - Where a group feeds several, its points are dealt out evenly, so it thins all over at once.
@@ -20,7 +24,8 @@ import { hash, HEAD, type Shape } from "./shape";
 const FLOW: Record<string, string[]> = {
   lenses: ["lenses", "face"],
   body: ["body"],
-  face: ["face", "hands", "body", "keyboard", "desk"],
+  // In a portrait without glasses, the lenses of the second image are made from the face.
+  face: ["face", "lenses", "hands", "body", "keyboard", "desk"],
   hair: ["hair", "chair", "monitor", "phone", "desk"],
 };
 /** Groups choose in this order. Lenses first, so they keep the skin behind the glass. Cloth next, so it keeps the chest. */
@@ -54,13 +59,18 @@ const LOOSENESS = 0.02;
 const LOOSE_SHARE = 0.15;
 
 export type Pairing = {
-  /** For each point of the first image, the point of the second it becomes. */
+  /** For each point of the first image, the point of the second it goes to. */
   order: Uint32Array;
   /**
    * For each point of the first image: when it sets off, when it lands, and, if it leaves the head for
    * somewhere else, when it goes out of sight. That last is 0 for a point that is always seen.
    */
   stage: Float32Array;
+  /**
+   * For each point of the first image, 1 if it becomes that point of the second and 0 if it only
+   * follows a neighbour there and is gone when it arrives. All 1 when both images are the same size.
+   */
+  carries: Uint8Array;
 };
 
 /** The points in rows from the top, each row from the left. Two sets of one size ordered this way line up. */
@@ -76,15 +86,71 @@ function inRows(points: number[], position: Float32Array): number[] {
   return out;
 }
 
+/**
+ * Which points of the first image carry the change, when it holds more points than the second: as
+ * many as the second has. Each group of the second is made from the group of the first that asks
+ * for it first in FLOW, so a group carries exactly what it is going to make.
+ */
+function pickCarriers(from: Shape, to: Shape, groups: string[]): Uint8Array {
+  const has = groups.map(() => 0);
+  const pool = groups.map(() => 0);
+  for (let i = 0; i < from.count; i++) has[from.group[i]]++;
+  for (let i = 0; i < to.count; i++) pool[to.group[i]]++;
+
+  // How many points each group of the first image is to make.
+  const makes = groups.map(() => 0);
+  let unclaimed = 0;
+  const turns = [...TURNS.map((name) => groups.indexOf(name)), ...groups.map((_, index) => index)];
+  groups.forEach((name, target) => {
+    let maker = -1;
+    let rank = Infinity;
+    for (const source of turns) {
+      if (source < 0 || has[source] === 0) continue;
+      const wish = (FLOW[groups[source]] ?? []).indexOf(name);
+      if (wish >= 0 && wish < rank) {
+        rank = wish;
+        maker = source;
+      }
+    }
+    if (maker < 0) unclaimed += pool[target];
+    else makes[maker] += pool[target];
+  });
+  // No group can carry more than it has. What is over, and what nobody asked for, goes to those with points to spare.
+  makes.forEach((wanted, group) => {
+    unclaimed += Math.max(wanted - has[group], 0);
+    makes[group] = Math.min(wanted, has[group]);
+  });
+  for (const group of turns) {
+    if (group < 0 || unclaimed === 0) continue;
+    const more = Math.min(has[group] - makes[group], unclaimed);
+    makes[group] += more;
+    unclaimed -= more;
+  }
+
+  // In each group: points seen on the dark theme first, then the rest, each taken evenly along the file.
+  // The file follows a curve that fills the picture, so every k-th point is an even spread.
+  const members: number[][] = groups.map(() => []);
+  for (let i = 0; i < from.count; i++) members[from.group[i]].push(i);
+  const carries = new Uint8Array(from.count);
+  members.forEach((points, group) => {
+    let left = makes[group];
+    for (const part of [points.filter((i) => from.look[i * 4 + 2] > 0), points.filter((i) => from.look[i * 4 + 2] <= 0)]) {
+      const take = Math.min(left, part.length);
+      for (let k = 0; k < take; k++) carries[part[Math.floor(((k + 0.5) * part.length) / take)]] = 1;
+      left -= take;
+    }
+  });
+  return carries;
+}
+
 export function pairPoints(from: Shape, to: Shape, groups: string[]): Pairing {
-  if (from.count !== to.count) throw new Error("Both images need the same number of points");
+  if (from.count < to.count) throw new Error("The first image needs at least as many points as the second");
   const count = from.count;
+  const carries = from.count === to.count ? new Uint8Array(count).fill(1) : pickCarriers(from, to, groups);
   const sources: number[][] = groups.map(() => []);
   const pools: number[][] = groups.map(() => []);
-  for (let i = 0; i < count; i++) {
-    sources[from.group[i]].push(i);
-    pools[to.group[i]].push(i);
-  }
+  for (let i = 0; i < count; i++) if (carries[i]) sources[from.group[i]].push(i);
+  for (let i = 0; i < to.count; i++) pools[to.group[i]].push(i);
 
   // A group that is shared out is taken from the front. The face goes eyes first, the body top first.
   const [lensX, lensY, lensWide, lensHigh] = to.lenses;
@@ -98,7 +164,7 @@ export function pairPoints(from: Shape, to: Shape, groups: string[]): Pairing {
 
   // How far down its group each point of the second image sits, 0..1.
   const span = groups.map(() => [1, 0]);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < to.count; i++) {
     const y = to.position[i * 3 + 1];
     const range = span[to.group[i]];
     range[0] = Math.min(range[0], y);
@@ -164,11 +230,41 @@ export function pairPoints(from: Shape, to: Shape, groups: string[]): Pairing {
     });
   }
 
-  return { order, stage };
+  // Every other point goes where the nearer of the two carriers beside it in the file goes, at the same
+  // time. Neighbours in the file are neighbours in the picture, group by group.
+  const follow = (point: number, carrier: number) => {
+    order[point] = order[carrier];
+    for (let k = 0; k < 3; k++) stage[point * 3 + k] = stage[carrier * 3 + k];
+  };
+  const away = (a: number, b: number) =>
+    Math.hypot((from.position[a * 3] - from.position[b * 3]) * from.aspect, from.position[a * 3 + 1] - from.position[b * 3 + 1]);
+  const waiting: number[][] = groups.map(() => []);
+  const last = groups.map(() => -1);
+  for (let i = 0; i < count; i++) {
+    const group = from.group[i];
+    if (!carries[i]) {
+      waiting[group].push(i);
+      continue;
+    }
+    for (const point of waiting[group]) follow(point, last[group] >= 0 && away(point, last[group]) < away(point, i) ? last[group] : i);
+    waiting[group] = [];
+    last[group] = i;
+  }
+  // Points after the last carrier of their group follow it. A group with no carrier of its own follows the first there is.
+  const anyone = carries.indexOf(1);
+  waiting.forEach((points, group) => {
+    for (const point of points) follow(point, last[group] >= 0 ? last[group] : anyone);
+  });
+
+  return { order, stage, carries };
 }
 
-/** The second image with its points put in the order of the first, and their timing added. */
-export function arrange(shape: Shape, { order, stage }: Pairing): Shape {
+/**
+ * The second image with one point for every point of the first, in the order of the first, and their
+ * timing added. A point that only follows has the place and size of the point it follows and no
+ * strength on either theme, so it fades out on its way and is not there when it lands.
+ */
+export function arrange(shape: Shape, { order, stage, carries }: Pairing): Shape {
   const pick = <T extends Float32Array | Uint8Array>(source: T, width: number): T => {
     const out = new (source.constructor as new (length: number) => T)(order.length * width);
     for (let i = 0; i < order.length; i++) {
@@ -176,13 +272,24 @@ export function arrange(shape: Shape, { order, stage }: Pairing): Shape {
     }
     return out;
   };
+  const look = pick(shape.look, 4);
+  const kind = pick(shape.kind, 3);
+  const life = shape.life && pick(shape.life, 3);
+  for (let i = 0; i < order.length; i++) {
+    if (carries[i]) continue;
+    look[i * 4 + 2] = 0;
+    look[i * 4 + 3] = 0;
+    kind[i * 3] = INK;
+    life?.fill(0, i * 3, i * 3 + 3);
+  }
   return {
     ...shape,
+    count: order.length,
     position: pick(shape.position, 3),
-    look: pick(shape.look, 4),
-    kind: pick(shape.kind, 3),
+    look,
+    kind,
     group: pick(shape.group, 1),
-    life: shape.life && pick(shape.life, 3),
+    life,
     stage,
   };
 }

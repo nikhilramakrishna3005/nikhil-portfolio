@@ -8,12 +8,12 @@ Run it from the project root with the virtual environment:
     .venv/bin/python scripts/build_particles.py
 
 What it reads (never written to, checked by hash on every run):
-    assets-src/portrait.png, assets-src/desk.png
+    assets-src/nikhil-portrait.png, assets-src/desk.png
 
 What it writes:
-    scripts/masks/<name>-mask.png     subject mask, white = keep, grey = loose strands.
-                                      Edit by hand and rerun; an existing mask is reused
-                                      as it is. Pass --remask to throw it away and rebuild.
+    scripts/masks/<name>-mask.png     subject mask, white = keep. Edit by hand and rerun; an
+                                      existing mask is reused as it is. Pass --remask to throw
+                                      it away and rebuild.
     public/particles/<name>.bin       the points (layout in particles.json)
     public/particles/particles.json   layout, groups and counts
     public/particles/<name>-<theme>.webp   still image drawn from the same points, with the
@@ -27,9 +27,14 @@ What it writes:
 Only tone is changed. Features are never redrawn, and any resizing is ordinary
 bicubic interpolation.
 
-Tone is carried mostly by dot strength, as in a halftone print: skin dots are evenly
-spaced and close to one size, bright in the light and dim in shadow. Hair is left almost
-black: sparse dim dots on its highlights, a thin rim along its outline, nothing in between.
+The two pictures are drawn in two ways.
+
+The portrait is a halftone: its dots sit on one even lattice, every dot is a round disc, and
+the only thing that sets a dot's size is the tone of the photo under it. Lit skin is large
+dots, hair and cloth are small ones or none, and the outline is the photo's own, cut clean.
+
+The desk scene is a stipple: its dots are spread by weighted relaxation and are close to one
+size, and tone is carried mostly by their strength.
 
 The coordinates in the PORTRAIT and DESK tables are tied to these two photos. If a photo is
 replaced, they must be measured again.
@@ -38,6 +43,7 @@ replaced, they must be measured again.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -48,6 +54,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.interpolate import PchipInterpolator
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,10 +66,11 @@ OUT_DIR = ROOT / "public" / "particles"
 GROUPS = ["face", "hair", "lenses", "hands", "body", "chair", "desk", "keyboard", "phone", "monitor"]
 G = {name: i for i, name in enumerate(GROUPS)}
 NONE = 255
-# Index order inside each file: lenses first, so the violet points line up between
-# the two images, then the rest of the head, then everything else.
+# Index order inside each file: lenses first, then the rest of the head, then everything else.
+# Only the desk scene has lens points: in the portrait he wears no glasses.
 ORDER = ["lenses", "face", "hair", "hands", "keyboard", "body", "chair", "desk", "phone", "monitor"]
 
+# Points in the desk scene. The portrait has as many as its lattice puts inside his outline.
 DEFAULT_COUNT = 20000
 SEED = 3005
 
@@ -99,125 +107,124 @@ LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (
                             "rim": {"group": "hair", "from": 0.4, "to": 0.52, "lift": 0.22},
                             "furniture": 0.66}}}
 
-# Dot size from tone. A dot in one of SIZED_GROUPS fills this share of its cell:
+# Dot size from tone, one rule per picture. A dot in one of SIZED_GROUPS fills this share of its cell:
 #     fill * cover(v),   cover(v) = base + (1 - base) * v ^ power,   v = its strength, 0..1
-# A high base keeps the dots close to one size, so tone comes from strength and the field
-# reads as an even print. `fill` is the widest a dot gets, so neighbours never touch.
 # The stored size is the dark-theme diameter, cell * fill * cover(brightness). On the light
 # theme the same dot is drawn at size * cover(ink) / cover(brightness).
 # Dots of the other groups have the stored size on both themes.
+#
+# The desk scene: a high base keeps the dots close to one size, so tone comes from strength and
+# the field reads as an even print. `fill` is the widest a dot gets, so neighbours never touch.
 COVER = {"base": 0.55, "power": 1.0, "fill": 0.82}
+# The portrait: a low base and a steep power, so size runs over a wide range while strength stays
+# near full. Tone is carried by the size of the dot and every dot is the same clean colour, as in
+# a halftone print. `fill` is the share of its cell the largest dot is stored at. The page draws
+# every dot LIVE["dot_scale"] larger, so on the light theme the darkest dots run into each other
+# and the hair closes up into solid ink. On the dark theme the largest stop short of touching:
+#   top_dot   widest a dot is drawn on the dark theme, as a share of the lattice pitch
+#   least     strength of the faintest dot that is stored as seen
+HALFTONE = {"base": 0.09, "power": 6.0, "fill": 0.9, "top_dot": 0.8, "least": 0.3}
+RULES = {"portrait": HALFTONE, "desk": COVER}
 SIZED_GROUPS = ["face", "hair", "hands", "body"]
 
 # Kinds of point, used only while building.
-K_MAIN, K_LENS, K_FILL, K_WISP, K_LINE, K_FLAT, K_EDGE = range(7)
+K_MAIN, K_LENS, K_LINE, K_FLAT, K_EDGE = range(5)
 
 # --------------------------------------------------------------------------
 # Hints. All coordinates are in source pixels of the photo they belong to.
 # --------------------------------------------------------------------------
 
 PORTRAIT = {
-    "file": "portrait.png",
-    "scale": 4,  # working resolution = source x 4, bicubic
-    "lens_rois": [
-        [(146, 157), (199, 154), (200, 178), (192, 194), (164, 198), (150, 192), (145, 170)],
-        [(213, 155), (267, 152), (269, 176), (261, 193), (232, 198), (219, 191), (213, 172)],
+    "file": "nikhil-portrait.png",
+    "scale": 1,                  # worked on at its own size, 1254 x 1254
+    # Distance between neighbouring dots, in photo pixels. Rows are pitch * sqrt(3) / 2 apart and
+    # every other row is shifted by half a pitch, so each dot has six neighbours at one distance.
+    "pitch": 3.6,
+    # The wall is an even light grey. `wall` is how far a pixel may be from the fitted wall and
+    # still be wall; `differs` how far it must be to be him. A place counts as inside when half
+    # of what is around it (`density`, the blur in pixels) is him, so the outline follows the
+    # mass of the hair and loose strands fall outside it. `open` then removes what is thinner
+    # than twice that many pixels, and `smooth` rounds the outline off.
+    "mask": {"wall": 0.03, "differs": 0.20, "density": 5.0, "open": 5, "smooth": 3.0},
+    # A loose outline of the face, ears included. Inside it skin colour decides what is face and
+    # what is hair, so the hairline is the one in the photo and not the outline drawn here.
+    "face": [(650, 285), (540, 292), (468, 330), (424, 420), (408, 520), (402, 600), (392, 640),
+             (398, 722), (430, 792), (474, 812), (520, 866), (600, 905), (650, 915), (700, 905),
+             (780, 866), (830, 812), (872, 792), (898, 722), (902, 640), (886, 600), (880, 520),
+             (866, 430), (832, 340), (760, 296)],
+    "face_grow": 12,
+    # Brows, eyes, nose and mouth, then the beard: always face, whatever their colour.
+    "features": [(456, 472), (560, 452), (650, 444), (740, 452), (800, 478), (846, 510), (868, 560),
+                 (872, 650), (862, 745), (832, 808), (470, 808), (440, 745), (430, 650), (432, 560)],
+    "beard": [(440, 745), (430, 650), (470, 640), (560, 668), (650, 640), (740, 668), (830, 640),
+              (872, 650), (862, 745), (832, 808), (780, 866), (700, 904), (650, 914), (600, 904),
+              (520, 866), (470, 808)],
+    # Everything in the mask below this line is body (neck and T-shirt). The top edge runs along
+    # the shoulders, up the sides of the neck and along the lower edge of the beard. The hair
+    # that hangs beside the neck is left outside.
+    "body": [(0, 1150), (60, 1100), (190, 1035), (380, 940), (452, 903), (476, 890), (476, 812),
+             (520, 866), (600, 905), (650, 915), (700, 905), (780, 866), (828, 812), (828, 890),
+             (852, 903), (930, 945), (1070, 1010), (1190, 1080), (1254, 1130), (1254, 1254), (0, 1254)],
+    "collar_min_y": 890,
+    # Left and right of these two columns the wall shows between his hair and his shoulders. There
+    # the shirt is whatever reaches up from the foot of the photo, to the pixel.
+    "shoulders": (452, 852),
+    "skin": {"warm": 0.17, "lum": 0.22, "sigma": 3.0, "close": 6},
+    # Where assembly starts on the page: between his eyes.
+    "eyes": (645, 534),
+    # Levels. Each part is read from the photo, stretched between the two ends of `range` so its
+    # darkest and lightest tones use the whole scale, and sharpened against its surroundings:
+    # `local` is (blur in pixels, amount) pairs, broad first. The result, 0 black to 1 white, goes
+    # through one curve per theme, given as the points it passes through, as in a levels dialog.
+    # `dark` is how light the part is on the dark theme and `light` how much ink it takes on the
+    # light one: the tone it should have from a distance, which the size of its dots follows.
+    #   neck   (dark, light) share of its tone: held back so the face stays the brightest part.
+    #   sink   on the dark theme the neck dims over this many pixels above the cloth, down to
+    #          this share, so it sinks into the shirt and its lower edge does not read as a collar.
+    "skin_tone": {"grain": 1.0, "range": (0.04, 0.72), "local": [(14.0, 0.25), (3.0, 0.5)],
+                  "dark": [(0.0, 0.0), (0.12, 0.04), (0.3, 0.30), (0.5, 0.62), (0.68, 0.86), (0.85, 0.97), (1.0, 1.0)],
+                  "light": [(0.0, 0.95), (0.2, 0.8), (0.5, 0.42), (0.75, 0.16), (1.0, 0.04)],
+                  "neck": (0.62, 0.85), "sink": (60.0, 0.4)},
+    # Hair is a dark shape with its lit curls picked out, small. `edge`: its tone comes in over
+    # these distances from the outline, in pixels, because the photo's pixels there are part
+    # wall and would trace a pale fringe. `gap`: wall seen through the curls, closer than this to
+    # the wall's colour, is a shadow and not a highlight.
+    "hair_tone": {"grain": 1.2, "range": (0.04, 0.40), "local": [(12.0, 0.8)],
+                  "dark": [(0.0, 0.0), (0.2, 0.04), (0.55, 0.28), (1.0, 0.55)],
+                  "light": [(0.0, 1.0), (0.5, 0.86), (1.0, 0.6)],
+                  "edge": (1.0, 9.0), "gap": 0.14},
+    # Cloth keeps its broad shading only, dim. fade: it dims from the first height to the
+    # second, 0..1 down the photo, to this share of its tone, so the figure ends in the dark.
+    "cloth_tone": {"grain": 4.0, "local": [(30.0, 0.5)],
+                   "dark": [(0.0, 0.0), (1.0, 0.2)], "light": [(0.0, 0.74), (1.0, 0.5)],
+                   "fade": (0.80, 1.0, 0.25)},
+    # Rim light: a thin line of dots just inside the outline, so the dark hair and the shoulders
+    # read against the dark ground. dir points at the light. amount is for hair, cloth for cloth.
+    "rim": {"amount": 0.62, "cloth": 0.4, "width": 4.2, "base": 0.6, "dir": (0.35, -0.94), "sigma": 9.0},
+    "blend": 1.5,                # the three tone curves run into each other over this many pixels
+    "cell_blur": 0.42,           # patch a dot averages, as a share of the pitch
+    # A dot whose cell lies part outside the outline is drawn smaller, down to `least` of its
+    # size. `blur` is the patch that is measured, as a share of the pitch, and from/to the share
+    # of it that must be inside for the smallest and for the full size.
+    "edge": {"blur": 0.55, "from": 0.5, "to": 0.88, "least": 0.7},
+    "cut": 0.03,                 # dark theme: tones below this get no dot at all
+    # Mask check: (part, box as x0, y0, x1, y1, minimum share that must be kept).
+    "parts": [
+        ("forehead", (520, 330, 780, 430), 0.99),
+        ("eyes", (480, 500, 820, 570), 0.99),
+        ("beard", (500, 720, 800, 880), 0.99),
+        ("hair, top", (520, 110, 780, 250), 0.99),
+        ("hair, left", (320, 400, 400, 640), 0.99),
+        ("hair, right", (900, 400, 990, 640), 0.99),
+        ("neck", (520, 930, 780, 1020), 0.99),
+        ("shirt", (150, 1140, 1100, 1250), 0.99),
     ],
-    "lens_dark": 0.2,
-    "frame_half": 2.0,       # half the frame thickness, in source pixels
-    "lens_ring": 3.5,
-    "lens_points": 1781,     # of 20,000; the lenses are kept as they were
-    "lens_cover": 0.95,
-    "lens_weight": 1.9,
-    "hair_max_y": 292,
-    # A loose outline of the face. Inside it skin colour decides what is face and what
-    # is hair, so the hairline is the one in the photo and not the outline drawn here.
-    "face": [(200, 95), (172, 100), (153, 115), (144, 140), (141, 160), (137, 185), (136, 212),
-             (142, 236), (152, 258), (170, 275), (195, 284), (212, 285), (232, 281), (250, 269),
-             (262, 251), (271, 229), (277, 208), (276, 185), (272, 160), (266, 148), (250, 130),
-             (240, 112), (230, 99), (220, 96)],
-    "face_grow": 6.0,
-    # Brows, glasses, nose and mouth: always face, whatever their colour.
-    "features": [(152, 142), (250, 141), (263, 153), (268, 170), (266, 205), (258, 238), (242, 262),
-                 (214, 282), (196, 282), (172, 266), (152, 240), (146, 205), (145, 170), (146, 152)],
-    "beard": [(142, 225), (160, 215), (183, 211), (200, 207), (217, 211), (240, 215), (270, 225),
-              (262, 251), (250, 269), (232, 281), (212, 285), (195, 284), (170, 275), (152, 258)],
-    # Everything in the mask below this line is body (neck and T-shirt).
-    # The top edge runs along the shoulders, up the sides of the neck and along the jaw.
-    # The hair that hangs beside the neck is left outside.
-    "body": [(0, 362), (60, 327), (110, 301), (140, 288), (150, 284), (150, 255), (170, 275),
-             (195, 284), (212, 285), (232, 281), (250, 269), (262, 255), (263, 284), (272, 287),
-             (300, 297), (350, 325), (400, 358), (400, 400), (0, 400)],
-    "collar_min_y": 284,
-    "skin": {"warm": 0.17, "lum": 0.20, "sigma": 1.0, "close": 2.5},
-    # Tone of the groups that keep an even dot size. dark and light are (floor, ceiling,
-    # gamma) for the two themes; local and clahe say how much local contrast they get.
-    "tone": {
-        "lenses": {"dark": (0.10, 1.00, 1.3), "light": (0.00, 1.00, 1.0), "local": 0.40, "clahe": 0.10},
-    },
-    "lift_gamma": 0.8,
-    "local_sigma": 9.0,
-    # Tone of skin, hair and cloth, as it should look from a distance: dark and light are
-    # (floor, ceiling, gamma) for the two themes. Dot strength and size follow from it.
-    # neck_fade: on the dark theme the neck dims over this many pixels above the cloth, down
-    # to this share, so it sinks into the shirt and its lower edge does not read as a collar.
-    "skin_tone": {"range": (0.04, 0.62), "local": 0.30, "sigma": 3.0,
-                  "dark": (0.05, 1.00, 0.90), "light": (0.04, 1.00, 1.30), "neck_gain": (0.54, 0.85),
-                  "neck_fade": (16.0, 0.35)},
-    # Hair is read at two scales, single curls and whole clumps, plus its plain brightness.
-    # fine and coarse are (blur, neighbourhood) in source pixels; mix is their share.
-    # Below `gap` the hair is left black; `top` and above is a full highlight. On the dark
-    # theme only the highlights get dots, and those stay dim: the hair is a black shape.
-    "hair_tone": {"fine": (0.8, 5.0), "coarse": (1.6, 14.0), "mix": (0.32, 0.43), "contrast": 1.3,
-                  "white": 0.60, "gap": 0.53, "top": 0.82,
-                  "dark": (0.08, 0.42, 1.30), "light": (0.34, 1.00, 0.70), "gap_cut": 0.05,
-                  "key": 0.6, "hairline": (9.0, 0.16)},
-    # fade: the cloth dims from the first y to the second, down to this share of its tone.
-    "cloth_tone": {"smooth": 1.5, "around": 10.0, "local": 0.5,
-                   "dark": (0.05, 0.22, 1.0), "light": (0.36, 0.62, 1.0), "key": 0.5,
-                   "fade": (300, 400, 0.25)},
-    "wisp_tone": {"dark": (0.14, 0.42), "light": (0.30, 0.60)},
-    # Key light: the gain runs from the first value at the first x to the second at the second x.
-    "key": {"x": (150, 268), "gain": (0.62, 1.10)},
-    # Rim light: a thin line just inside the outline of the hair, so the black shape reads
-    # against the dark ground. dir points at the light.
-    "rim": {"amount": 0.36, "width": 1.3, "base": 0.58, "dir": (0.35, -0.94), "sigma": 3.0,
-            "density": 3.0, "cloth": 0.10},
-    # How strongly each area pulls points.
-    "weight": {"face": 1.0, "eyes": 2.2, "beard": 1.8, "hair": 1.3, "neck": 1.0},
-    "weight_blur": 4.0,
-    # density = flat[0] + flat[1] * detail. Mostly even, so lit skin has no clumps or holes.
-    "flat": (0.85, 0.5),
-    # Hair dots gather on the highlights, so a curl shows as a few dots and the rest stays empty.
-    "tone_density": {"skin": (0.85, 1.0), "hair": (0.0, 2.5), "cloth": (0.5, 1.0)},
-    "head_passes": 24,           # relaxation passes for skin and hair: more is more even
-    # The change in tone that counts as full detail. Measured once (the 97th percentile over
-    # the subject) and then fixed, so retoning one area does not move the points of another.
-    "detail_top": 0.39396965503692627,
-    "eyes_grow": 8.0,
-    "detail": 1.2,               # for the lenses only
-    # Share of all points for the smaller classes.
-    "share_fill": 0.19,          # unseen on dark, they keep the hair solid on light
-    "fill_cell": 2.6,
-    "hidden_cap": 3.4,           # widest cell of a dot that only shows on the light theme
-    "share_wisp": 0.022,
-    "wisp_cell": 2.2,
-    "share_lines": 0.012,        # shoulder line
-    "line_dot": 1.0,
-    "line_tone": (0.26, 0.42),   # dark strength: away from the light, facing it
-    "line_light": 1.25,          # line dots are this much wider on the light theme
-    "share_shirt": 0.04,
-    "shirt_fall": 14.0,
-    "tone_blur": (0.5, 1.2),     # patch a dot averages, in source pixels: head, the rest
-    "hair_blur": 1.2,            # hair dots average a little wider, so a curl reads as one stroke
-    "beard_grain": 2.6,          # how much of the stubble's own fine grain is kept
-    "beard_depth": 0.55,         # the beard is pushed this much further below the skin around it
-    # The shadow and small patch under the lower lip, lifted toward the skin around it so it
-    # does not read as one large black patch: (outline, share of the way, feather).
-    "soften": [([(195, 239), (225, 239), (226, 253), (194, 253)], 0.42, 2.5)],
-    "cell_max": 5.0,
-    "cell_caps": {"hair": 1.45, "face": 2.4, "body": 2.2},    # no large dots where points are few
-    "max_dot": 6.5,
+    "empty": [
+        ("wall, top left", (0, 0, 200, 300)),
+        ("wall, top right", (1060, 0, 1254, 300)),
+        ("wall, beside the neck, left", (0, 880, 180, 1000)),
+        ("wall, beside the neck, right", (1100, 860, 1254, 980)),
+    ],
 }
 
 DESK = {
@@ -282,10 +289,9 @@ DESK = {
                   "dark": (0.06, 1.00, 1.00), "light": (0.04, 1.00, 1.30), "neck_gain": (1.05, 1.05)},
     "hair_tone": {"fine": (0.6, 4.0), "coarse": (1.4, 11.0), "mix": (0.35, 0.40), "contrast": 1.3,
                   "white": 0.60, "gap": 0.50, "top": 0.80,
-                  "dark": (0.08, 0.42, 1.30), "light": (0.40, 1.00, 0.70), "gap_cut": 0.0,
-                  "key": 0.0},
+                  "dark": (0.08, 0.42, 1.30), "light": (0.40, 1.00, 0.70), "gap_cut": 0.0},
     "cloth_tone": {"smooth": 2.5, "around": 14.0, "local": 1.9,
-                   "dark": (0.24, 0.72, 1.0), "light": (0.12, 0.85, 0.8), "key": 0.0},
+                   "dark": (0.24, 0.72, 1.0), "light": (0.12, 0.85, 0.8)},
     "rim": {"amount": 0.36, "width": 2.0, "base": 0.55, "dir": (0.0, -1.0), "sigma": 3.0,
             "density": 3.0, "cloth": 0.35},
     "weight": {"face": 1.0, "eyes": 1.7, "beard": 1.25, "hair": 0.7, "neck": 3.0,
@@ -458,16 +464,16 @@ def sample(a: np.ndarray, x: np.ndarray, y: np.ndarray, scale: float) -> np.ndar
     return (top * (1.0 - ty) + bottom * ty).astype(np.float32)
 
 
-def cover(v) -> np.ndarray:
+def cover(v, rule: dict = COVER) -> np.ndarray:
     """Share of its cell that a dot of strength v fills, as a diameter."""
     v = np.clip(np.asarray(v, dtype=np.float64), 0.0, 1.0)
-    return COVER["base"] + (1.0 - COVER["base"]) * np.power(v, COVER["power"])
+    return rule["base"] + (1.0 - rule["base"]) * np.power(v, rule["power"])
 
 
-def uncover(c) -> np.ndarray:
+def uncover(c, rule: dict = COVER) -> np.ndarray:
     """The strength whose cover is c."""
-    c = np.clip((np.asarray(c, dtype=np.float64) - COVER["base"]) / (1.0 - COVER["base"]), 0.0, 1.0)
-    return np.power(c, 1.0 / COVER["power"])
+    c = np.clip((np.asarray(c, dtype=np.float64) - rule["base"]) / (1.0 - rule["base"]), 0.0, 1.0)
+    return np.power(c, 1.0 / rule["power"])
 
 
 def _tone_tables() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -495,6 +501,12 @@ def curve(n: np.ndarray, t: tuple) -> np.ndarray:
     return lo + (hi - lo) * np.power(np.clip(n, 0.0, 1.0), gamma)
 
 
+def curve_through(n: np.ndarray, points: list) -> np.ndarray:
+    """A tone curve through the given (in, out) points: smooth, and it never overshoots them."""
+    xs, ys = zip(*points)
+    return PchipInterpolator(xs, ys)(np.clip(n, xs[0], xs[-1])).astype(np.float32)
+
+
 _TABLES = _tone_tables()
 
 
@@ -512,63 +524,49 @@ def rembg_mask(rgb: np.ndarray, model: str = "isnet-general-use") -> np.ndarray:
     return np.asarray(out.convert("L"), dtype=np.float32) / 255.0
 
 
-def build_portrait_mask(rgb: np.ndarray, cfg: dict) -> np.ndarray:
-    """rembg only says roughly where he is; its outline is a smooth blob. The real outline
-    comes from alpha matting: around rembg's edge every pixel is left undecided, except
-    those that are plainly hair (much darker than the wall) or plainly wall (flat and
-    wall-coloured), and closed-form matting solves the rest from the photo's own colours.
-    Loose strands outside the solid outline are kept as a faint grey fringe."""
-    from pymatting import estimate_alpha_cf  # imported late, like rembg
-
+def wall_model(rgb: np.ndarray, wall_px: np.ndarray) -> np.ndarray:
+    """The wall behind him as a smooth surface: a quadratic per channel, fitted to pixels known to be wall."""
     h, w = rgb.shape[:2]
-    m = rembg_mask(rgb)
-    lum = luma(rgb)
-    inside = m > 0.5
-    sure_bg = erode(m < 0.1, 8)
-
-    # Smooth model of the wall: a quadratic surface per channel, fitted to sure wall.
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     xn, yn = xx / w - 0.5, yy / h - 0.5
     feats = np.stack([np.ones_like(xn), xn, yn, xn * xn, xn * yn, yn * yn], axis=-1)
     wall = np.zeros_like(rgb)
     for c in range(3):
-        coef, *_ = np.linalg.lstsq(feats[sure_bg], rgb[..., c][sure_bg], rcond=None)
+        coef, *_ = np.linalg.lstsq(feats[wall_px], rgb[..., c][wall_px], rcond=None)
         wall[..., c] = feats @ coef
-    differs = np.linalg.norm(rgb - wall, axis=2)
-    darker = luma(wall) - lum
-    mean = cv2.blur(lum, (3, 3))
-    texture = np.sqrt(np.maximum(cv2.blur(lum * lum, (3, 3)) - mean * mean, 0.0))
+    return wall
 
-    band = dilate(inside, 20)
-    fg = erode(inside, 8) | ((darker > 0.2) & band)
-    bg = ~band | ((differs < 0.035) & (texture < 0.012) & ~dilate(fg, 1) & ~erode(inside, 2))
-    trimap = np.full((h, w), 0.5, dtype=np.float64)
-    trimap[bg] = 0.0
-    trimap[fg] = 1.0
-    alpha = estimate_alpha_cf(rgb.astype(np.float64), trimap).astype(np.float32)
 
-    # Keep what is attached to him.
-    n, lab = cv2.connectedComponents((alpha > 0.5).astype(np.uint8), connectivity=8)
-    keep = np.zeros(n, dtype=bool)
-    keep[np.unique(lab[erode(inside, 8)])] = True
-    keep[0] = False
-    solid = keep[lab]
-    alpha[(alpha > 0.5) & ~solid] = 0.0
-    alpha[~dilate(solid, 3)] = 0.0
+def build_portrait_mask(rgb: np.ndarray, cfg: dict) -> np.ndarray:
+    """The wall is an even light grey, and nothing of him is that colour: skin is warm, hair and
+    shirt are far darker. So the wall is fitted as a smooth surface and he is whatever differs
+    from it.
 
-    # Loose strands: pixels close to the hair that differ a little from the wall right
-    # around them, darker or lighter. They stay below half, so they count as fringe
-    # (small sparse dots) and never as solid hair.
-    wall_px = ~dilate(solid, 1)
-    soft = np.stack([blur(rgb[..., c], 0.6) for c in range(3)], axis=-1)
-    local = np.stack([within_blur(rgb[..., c], wall_px, 5.0) for c in range(3)], axis=-1)
-    off = np.linalg.norm(soft - local, axis=2)
-    noise = float(off[~dilate(solid, 16) & (yy < cfg["hair_max_y"])].std())
-    strands = smoothstep(3.0 * noise, 8.0 * noise, off)
-    near = dilate(solid, 10) & ~solid
-    near[cfg["hair_max_y"]:] = False
-    alpha = np.where(near, np.maximum(np.minimum(alpha, 0.45), 0.45 * strands), alpha)
-    return np.clip(alpha, 0.0, 1.0)
+    Curly hair ends in loose strands with wall between them. A place counts as inside only when
+    half of what is around it is him, so the outline follows the mass of the hair, lobe by lobe,
+    and the strands fall outside. What is left is one piece with a smooth edge: nothing of the
+    wall is kept, and nothing is kept apart from him."""
+    t = cfg["mask"]
+    h, w = rgb.shape[:2]
+    # Wall for certain, to start from: the top of the frame and the upper part of both sides.
+    edge = np.zeros((h, w), dtype=bool)
+    edge[: h // 30] = True
+    edge[: h // 2, : w // 20] = True
+    edge[: h // 2, -(w // 20):] = True
+    wall_px = np.linalg.norm(rgb - np.median(rgb[edge], axis=0), axis=2) < 2.0 * t["wall"]
+    for _ in range(2):
+        differs = np.linalg.norm(rgb - wall_model(rgb, wall_px), axis=2)
+        wall_px = erode(differs < t["wall"], 6)
+
+    him = (differs > t["differs"]).astype(np.float32)
+    dense = blur(him, t["density"]) > 0.5
+    solid = fill_holes(largest(dense))
+    solid = largest(open_(solid, t["open"]))
+    solid = largest(blur(solid.astype(np.float32), t["smooth"]) > 0.5)
+    loose = int((dense & ~solid).sum())
+    print(f"  wall fitted to {wall_px.mean() * 100:.0f}% of the frame, off by {differs[wall_px].std():.4f} on average; "
+          f"{loose} pixels of loose strands and specks left out")
+    return np.clip(blur(solid.astype(np.float32), 0.6), 0.0, 1.0)
 
 
 def build_desk_mask(rgb: np.ndarray) -> np.ndarray:
@@ -647,6 +645,29 @@ def check_desk_mask(alpha: np.ndarray, cfg: dict) -> bool:
     return ok
 
 
+def check_portrait_mask(alpha: np.ndarray, cfg: dict) -> bool:
+    """He must be kept whole and in one piece, with no hole in him, and the wall must be empty."""
+    keep = alpha > 0.5
+    ok = True
+    print("  mask check")
+    for part, (x0, y0, x1, y1), need in cfg["parts"]:
+        got = float(keep[y0:y1, x0:x1].mean())
+        good = got >= need
+        ok &= good
+        print(f"    {'ok  ' if good else 'LOST'} {part:<28} {got * 100:5.1f}% kept")
+    for part, (x0, y0, x1, y1) in cfg["empty"]:
+        got = float(keep[y0:y1, x0:x1].mean())
+        good = got <= 0.0
+        ok &= good
+        print(f"    {'ok  ' if good else 'FULL'} {part:<28} {got * 100:5.1f}% filled")
+    pieces = cv2.connectedComponents(keep.astype(np.uint8), connectivity=8)[0] - 1
+    holes = int((fill_holes(keep) & ~keep).sum())
+    good = pieces == 1 and holes == 0
+    ok &= good
+    print(f"    {'ok  ' if good else 'BAD '} {'one piece, no holes':<28} {pieces} piece(s), {holes} pixels of holes")
+    return ok
+
+
 # --------------------------------------------------------------------------
 # Groups
 # --------------------------------------------------------------------------
@@ -686,8 +707,6 @@ def find_face(rgb: np.ndarray, mask: np.ndarray, cfg: dict) -> np.ndarray:
     S, shape = cfg["scale"], mask.shape
     drawn = poly(shape, cfg["face"], S)
     loose = dilate(drawn, round(cfg["face_grow"] * S))
-    if "body" in cfg:
-        loose &= ~(poly(shape, cfg["body"], S) & ~drawn)
     skin = close_(skin_colour(rgb, cfg) & mask, round(cfg["skin"]["close"] * S))
     always = poly(shape, cfg["features"], S) | poly(shape, cfg["beard"], S)
     always |= dilate(poly(shape, cfg["lens_rois"], S), round(3 * S))
@@ -696,7 +715,8 @@ def find_face(rgb: np.ndarray, mask: np.ndarray, cfg: dict) -> np.ndarray:
     return fill_holes(face, max_area=120 * S * S) & mask
 
 
-def build_groups(name: str, rgb: np.ndarray, solid: np.ndarray, fringe: np.ndarray, cfg: dict) -> np.ndarray:
+def build_groups(rgb: np.ndarray, solid: np.ndarray, cfg: dict) -> np.ndarray:
+    """The desk scene's groups."""
     S = cfg["scale"]
     shape = solid.shape
     lum = luma(rgb)
@@ -709,16 +729,6 @@ def build_groups(name: str, rgb: np.ndarray, solid: np.ndarray, fringe: np.ndarr
 
     put("lenses", find_lenses(lum, mask, cfg, S))
     put("face", find_face(rgb, mask, cfg))
-
-    if name == "portrait":
-        put("body", poly(shape, cfg["body"], S))
-        top = np.zeros(shape, dtype=bool)
-        top[: cfg["hair_max_y"] * S] = True
-        put("hair", top)
-        put("body", np.ones(shape, dtype=bool))
-        labels[fringe & (labels == NONE)] = G["hair"]      # loose strands outside the outline
-        return labels
-
     put("hair", poly(shape, cfg["hair_region"], S))
 
     skin = (r - b > 0.12) & (r > 0.35) & (r > g) & (g > b)
@@ -744,20 +754,46 @@ def build_groups(name: str, rgb: np.ndarray, solid: np.ndarray, fringe: np.ndarr
     return labels
 
 
-def neck_skin(name: str, rgb: np.ndarray, labels: np.ndarray, cfg: dict) -> np.ndarray:
-    """Bare neck. It is in the body group, but it is toned and filled as skin, so the
-    jaw runs into the neck the way it does in the photo."""
+def neck_skin(rgb: np.ndarray, labels: np.ndarray, cfg: dict) -> np.ndarray:
+    """Bare neck in the desk scene. It is in the body group, but it is toned and filled as skin,
+    so the jaw runs into the neck the way it does in the photo."""
     S = cfg["scale"]
     body = labels == G["body"]
-    if name == "portrait":
-        # The shirt is the one large dark area below the collar. Everything else inside
-        # the body outline is neck, the shadow under the beard included.
-        dark = body & ~skin_colour(rgb, cfg)
-        dark[: cfg["collar_min_y"] * S] = False
-        shirt = largest(open_(dark, S))
-        return body & ~fill_holes(shirt, max_area=40 * S * S)
     skin = (rgb[..., 0] - rgb[..., 2] > 0.1) & (rgb[..., 0] > rgb[..., 1])
     return body & poly(labels.shape, cfg["neck"], S) & skin
+
+
+def portrait_groups(rgb: np.ndarray, solid: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
+    """The portrait's three groups, and where the bare neck is.
+
+    The face is the skin inside the loose face outline, plus the features and the beard. Hair
+    that falls over the forehead and temples is not skin-coloured, so it stays hair, and the
+    hairline follows the photo. Below the shoulder line everything is body."""
+    shape = solid.shape
+    body = poly(shape, cfg["body"], 1) & solid
+    # The outline drawn for the body runs a little inside the shirt along the shoulders. What it
+    # leaves out there would be grouped with the hair and never break away with the cloth.
+    rises = np.logical_and.accumulate(solid[::-1], axis=0)[::-1]
+    left, right = cfg["shoulders"]
+    rises[:, left + 1:right] = False
+    body |= rises
+    skin = close_(skin_colour(rgb, cfg) & solid, cfg["skin"]["close"])
+    always = poly(shape, cfg["features"], 1) | poly(shape, cfg["beard"], 1)
+    face = dilate(poly(shape, cfg["face"], 1), cfg["face_grow"]) & solid & ~body & (skin | always)
+    face = fill_holes(largest(face)) & solid & ~body
+
+    labels = np.full(shape, NONE, dtype=np.uint8)
+    labels[solid] = G["hair"]
+    labels[body] = G["body"]
+    labels[face] = G["face"]
+
+    # The shirt is the one large dark area below the collar. Everything else inside the body
+    # outline is neck, the shadow under the beard included. It is in the body group, but it is
+    # toned as skin, so the jaw runs into the neck the way it does in the photo.
+    dark = body & ~skin_colour(rgb, cfg)
+    dark[: cfg["collar_min_y"]] = False
+    shirt = fill_holes(largest(open_(dark, 3)))
+    return labels, body & ~shirt
 
 
 # --------------------------------------------------------------------------
@@ -799,16 +835,6 @@ def flat_tone(lum: np.ndarray, labels: np.ndarray, cfg: dict):
     return dark, light, norm
 
 
-def key_gain(shape: tuple[int, int], cfg: dict) -> np.ndarray:
-    """The key light: a smooth gain across the frame, so one side of the face is brighter."""
-    t = cfg.get("key")
-    if not t:
-        return np.ones(shape, dtype=np.float32)
-    xs = (np.arange(shape[1], dtype=np.float32) + 0.5) / cfg["scale"]
-    g = t["gain"][0] + (t["gain"][1] - t["gain"][0]) * smoothstep(t["x"][0], t["x"][1], xs)
-    return np.broadcast_to(g[None, :], shape).astype(np.float32)
-
-
 def rim_light(solid: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     """A thin band just inside the outline, strongest where the outline faces the light.
     Returns (rim, facing), both 0..1."""
@@ -824,8 +850,8 @@ def rim_light(solid: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     return rim.astype(np.float32), facing.astype(np.float32)
 
 
-def build_tone(name: str, rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray, parts: dict, cfg: dict) -> dict:
-    """Dot strength for both themes, as maps over the working grid.
+def build_tone(rgb: np.ndarray, labels: np.ndarray, parts: dict, cfg: dict) -> dict:
+    """Dot strength for both themes in the desk scene, as maps over the working grid.
 
     Skin, hair and cloth each have one tone curve that reads the photo's own brightness.
     Where two of them meet, the curves are blended over about a pixel, so there is no
@@ -837,35 +863,17 @@ def build_tone(name: str, rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray
     solid, skin, hair, cloth, neck = parts["solid"], parts["skin"], parts["hair"], parts["cloth"], parts["neck"]
 
     dark, light, norm = flat_tone(lum, labels, cfg)
-    gain = key_gain(shape, cfg)
     rim, facing = rim_light(solid, cfg)
     L = blur(lum, 0.5 * S)
 
     # Skin: face, neck, hands.
     t = cfg["skin_tone"]
     Lc = L + t["local"] * (L - within_blur(L, skin, t["sigma"] * S))
-    if cfg.get("beard_grain"):
-        # Stubble: keep the photo's own fine grain inside the beard, so it reads as hair
-        # and not as a smooth shadow.
-        fine_l = blur(lum, 0.35 * S)
-        beard = blur((poly(shape, cfg["beard"], S) & skin).astype(np.float32), 2.0 * S)
-        Lc = Lc + cfg["beard_grain"] * beard * (fine_l - within_blur(fine_l, skin, 1.5 * S))
-        Lc = Lc - cfg.get("beard_depth", 0.0) * beard * np.maximum(within_blur(Lc, skin, 8.0 * S) - Lc, 0.0)
-    for outline, amount, feather in cfg.get("soften", []):
-        zone = blur(poly(shape, outline, S).astype(np.float32), feather * S)
-        around = within_blur(Lc, skin, 6.0 * S)
-        Lc = Lc + amount * zone * np.maximum(around - Lc, 0.0)
     n = np.clip((Lc - t["range"][0]) / (t["range"][1] - t["range"][0]), 0.0, 1.0)
-    n = n * gain
     # The neck is held back so the face stays the brightest part; less so on the light
     # theme, where a heavy neck would read as a collar.
     ng = t.get("neck_gain", (1.0, 1.0))
-    neck_d = np.where(neck, ng[0], 1.0)
-    if t.get("neck_fade") and cloth.any():
-        reach, low = t["neck_fade"]
-        above = cv2.distanceTransform((~cloth).astype(np.uint8), cv2.DIST_L2, 5) / S
-        neck_d = neck_d * np.where(neck, low + (1.0 - low) * smoothstep(0.0, reach, above), 1.0)
-    skin_d = curve(np.clip(n * neck_d, 0.0, 1.0), t["dark"])
+    skin_d = curve(np.clip(n * np.where(neck, ng[0], 1.0), 0.0, 1.0), t["dark"])
     skin_l = curve(1.0 - np.clip(n * np.where(neck, ng[1], 1.0), 0.0, 1.0), t["light"])
 
     # Hair: each curl is compared with the hair around it, so highlights and shadows
@@ -886,15 +894,8 @@ def build_tone(name: str, rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray
     curl, base = standing_out(*t["coarse"])
     wf, wc = t["mix"]
     mix = wf * fine + wc * curl + (1.0 - wf - wc) * np.clip(base / t["white"], 0.0, 1.0)
-    if t.get("hairline"):
-        # The curls that fall over the forehead and temples sit in the hair's own shadow.
-        # Their lit strands are lifted so they show; the shadow between them stays empty.
-        reach, lift = t["hairline"]
-        near = blur(dilate(labels == G["face"], round(reach * S)).astype(np.float32), 0.35 * reach * S)
-        mix = mix + lift * near * np.clip((fine - 0.4) / 0.6, 0.0, 1.0)
     m = np.clip((mix - t["gap"]) / (t["top"] - t["gap"]), 0.0, 1.0)
-    hair_gain = 1.0 + t["key"] * (gain - 1.0)
-    hair_d = np.where(m > 0, curve(m, t["dark"]), 0.0) * hair_gain
+    hair_d = np.where(m > 0, curve(m, t["dark"]), 0.0)
     hair_d = hair_d + cfg["rim"]["amount"] * rim * (0.5 + 0.5 * curl)
     hair_l = curve(1.0 - m, t["light"])
 
@@ -905,8 +906,7 @@ def build_tone(name: str, rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray
         shaded = smooth + t["local"] * (smooth - within_blur(smooth, cloth, t["around"] * S))
         lo, hi = np.percentile(shaded[cloth], [1, 99])
         norm[cloth] = np.clip((shaded[cloth] - lo) / max(hi - lo, 1e-4), 0.0, 1.0)
-    cloth_gain = 1.0 + t["key"] * (gain - 1.0)
-    cloth_d = (curve(norm, t["dark"]) * cloth_gain + cfg["rim"]["cloth"] * rim) * cloth_fade(shape, cfg)
+    cloth_d = curve(norm, t["dark"]) + cfg["rim"]["cloth"] * rim
     cloth_l = curve(1.0 - norm, t["light"])
 
     # Blend the three where they meet.
@@ -922,23 +922,13 @@ def build_tone(name: str, rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray
     gap = hair & (dark < t_gap(cfg))
     dark[gap] = 0.0
 
-    # Loose strands outside the outline: faint, and fainter the thinner they are.
-    wisp = parts["wisp"]
-    if wisp.any():
-        t = cfg["wisp_tone"]
-        a = np.clip(alpha / 0.45, 0.0, 1.0)
-        dark[wisp] = (t["dark"][0] + (t["dark"][1] - t["dark"][0]) * a)[wisp]
-        light[wisp] = (t["light"][0] + (t["light"][1] - t["light"][0]) * a)[wisp]
-
+    # Clear glass: what is behind the lens is toned like the skin around it.
     lens = labels == G["lenses"]
-    violet = np.zeros(shape, dtype=np.float32)
-    if "lens_clear" in cfg:
-        # Clear glass: what is behind the lens is toned like the skin around it.
-        t = cfg["lens_clear"]
-        nl = np.clip((L - t["range"][0]) / (t["range"][1] - t["range"][0]), 0.0, 1.0)
-        violet = blur(rgb[..., 2] - rgb[..., 1], 0.6 * S)
-        dark[lens] = curve(nl, t["dark"])[lens]
-        light[lens] = curve(1.0 - nl, t["light"])[lens]
+    t = cfg["lens_clear"]
+    nl = np.clip((L - t["range"][0]) / (t["range"][1] - t["range"][0]), 0.0, 1.0)
+    violet = blur(rgb[..., 2] - rgb[..., 1], 0.6 * S)
+    dark[lens] = curve(nl, t["dark"])[lens]
+    light[lens] = curve(1.0 - nl, t["light"])[lens]
 
     # The lens area stops just short of the frame so no violet point can touch it. The
     # sliver left between the two is toned as frame, otherwise it shows as a pale line.
@@ -954,15 +944,65 @@ def t_gap(cfg: dict) -> float:
     return cfg["hair_tone"]["gap_cut"]
 
 
-def cloth_fade(shape: tuple[int, int], cfg: dict) -> np.ndarray:
-    """Cloth dims toward the bottom of the frame, so the figure ends in the dark and not at
-    an edge. One column, to multiply a map by."""
-    t = cfg["cloth_tone"].get("fade")
-    if not t:
-        return np.ones((shape[0], 1), dtype=np.float32)
-    y0, y1, low = t
-    ys = (np.arange(shape[0], dtype=np.float32) + 0.5) / cfg["scale"]
-    return (1.0 - (1.0 - low) * smoothstep(y0, y1, ys))[:, None].astype(np.float32)
+def portrait_tone(rgb: np.ndarray, solid: np.ndarray, labels: np.ndarray, neck: np.ndarray, cfg: dict) -> dict:
+    """The tone each place in the portrait should have from a distance, 0..1, for both themes:
+    `dark` is how light it is on the dark theme, `light` how much ink it takes on the light one.
+
+    The photo is evenly lit, so on its own it would print as a pale oval. Each part gets its
+    own levels first: its darkest and lightest tones are stretched over the whole scale and
+    sharpened against their surroundings, so brows, eyes, the nose and the beard stand clear
+    of the skin. Skin, hair and cloth then each have one curve, blended where they meet, so
+    the only edges are the ones in the photo."""
+    h, w = solid.shape
+    lum = luma(rgb)
+    face, hair, body = (labels == G[g] for g in ("face", "hair", "body"))
+    skin, cloth = face | neck, body & ~neck
+    inside = cv2.distanceTransform(solid.astype(np.uint8), cv2.DIST_L2, 5)
+    rim, _ = rim_light(solid, cfg)
+
+    def levels(L: np.ndarray, within: np.ndarray, t: dict, ends: tuple[float, float]) -> np.ndarray:
+        n = np.clip((L - ends[0]) / max(ends[1] - ends[0], 1e-4), 0.0, 1.0)
+        sharp = n
+        for sigma, amount in t["local"]:
+            sharp = sharp + amount * (n - within_blur(n, within, sigma))
+        return np.clip(sharp, 0.0, 1.0)
+
+    # Skin: face and neck.
+    t = cfg["skin_tone"]
+    n = levels(blur(lum, t["grain"]), skin, t, t["range"])
+    reach, low = t["sink"]
+    above = cv2.distanceTransform((~cloth).astype(np.uint8), cv2.DIST_L2, 5)
+    sunk = np.where(neck, t["neck"][0] * (low + (1.0 - low) * smoothstep(0.0, reach, above)), 1.0)
+    skin_d = curve_through(n, t["dark"]) * sunk
+    skin_l = curve_through(n, t["light"]) * np.where(neck, t["neck"][1], 1.0)
+
+    # Hair is read from hair alone. Next to skin the photo's pixels are part skin, and would
+    # show up as a pale line tracing the hairline.
+    t = cfg["hair_tone"]
+    core = hair & ~dilate(skin, 2)
+    hn = levels(within_blur(lum, core, t["grain"]), core, t, t["range"])
+    wall = wall_model(rgb, ~dilate(solid, 12))
+    gaps = np.linalg.norm(rgb - wall, axis=2) < t["gap"]
+    hn = np.where(gaps, 0.0, hn) * smoothstep(t["edge"][0], t["edge"][1], inside)
+    hair_d = curve_through(hn, t["dark"]) + cfg["rim"]["amount"] * rim
+    hair_l = curve_through(hn, t["light"])
+
+    # Cloth: its broad shading, not the weave.
+    t = cfg["cloth_tone"]
+    smooth = within_blur(lum, cloth, t["grain"])
+    cn = levels(smooth, cloth, t, tuple(np.percentile(smooth[cloth], [1, 99])))
+    y0, y1, low = t["fade"]
+    ys = (np.arange(h, dtype=np.float32) + 0.5) / h
+    fade = (1.0 - (1.0 - low) * smoothstep(y0, y1, ys))[:, None]
+    cloth_d = (curve_through(cn, t["dark"]) + cfg["rim"]["cloth"] * rim) * fade
+    cloth_l = curve_through(cn, t["light"])
+
+    # Blend the three where they meet.
+    ws, wh, wc = (blur(x.astype(np.float32), cfg["blend"]) for x in (skin, hair, cloth))
+    total = np.maximum(ws + wh + wc, 1e-4)
+    dark = np.clip((ws * skin_d + wh * hair_d + wc * cloth_d) / total, 0.0, 1.0) * solid
+    light = np.clip((ws * skin_l + wh * hair_l + wc * cloth_l) / total, 0.0, 1.0) * solid
+    return {"dark": dark.astype(np.float32), "light": light.astype(np.float32), "rim": rim}
 
 
 # --------------------------------------------------------------------------
@@ -1029,14 +1069,14 @@ def edge_sites(labels: np.ndarray, norm: np.ndarray, groups: list[str], S: int) 
     return w
 
 
-def place_points(name: str, rgb: np.ndarray, labels: np.ndarray, parts: dict, tone: dict,
+def place_points(labels: np.ndarray, parts: dict, tone: dict,
                  cfg: dict, count: int, rng: np.random.Generator) -> dict:
-    """Returns x, y in source pixels, the kind of each point, and for line points the
-    strength they are drawn with."""
+    """The desk scene's points. Returns x, y in source pixels, the kind of each point, and for
+    line points the strength they are drawn with."""
     S = cfg["scale"]
     W = cfg["weight"]
     shape = labels.shape
-    solid, skin, hair, cloth, neck, wisp = (parts[k] for k in ("solid", "skin", "hair", "cloth", "neck", "wisp"))
+    solid, skin, hair, cloth, neck = (parts[k] for k in ("solid", "skin", "hair", "cloth", "neck"))
     is_ = {g: labels == G[g] for g in GROUPS}
     lens = is_["lenses"]
     B, norm, rim, facing = tone["dark"], tone["norm"], tone["rim"], tone["facing"]
@@ -1048,14 +1088,12 @@ def place_points(name: str, rgb: np.ndarray, labels: np.ndarray, parts: dict, to
     # Skin and hair. Density = pull of the area x detail x tone. On skin the last two count
     # for little, so the dots are spread close to evenly. In hair they gather on the
     # highlights, and the gaps get none.
-    head_area = is_["face"] | (hair & solid) | (neck if name == "portrait" else np.zeros(shape, dtype=bool))
+    head_area = is_["face"] | (hair & solid)
     pull = np.zeros(shape, dtype=np.float32)
     pull[is_["face"]] = W["face"]
     pull[is_["face"] & beard] = W["beard"]
     pull[is_["face"] & eyes] = W["eyes"]
     pull[hair & solid] = W["hair"]
-    if name == "portrait":
-        pull[neck] = W["neck"]
     pull = within_blur(pull, head_area, cfg["weight_blur"] * S)
     td = cfg["tone_density"]
     tf = np.where(hair, td["hair"][0] + (1 - td["hair"][0]) * np.power(np.clip(B / cfg["hair_tone"]["dark"][1], 0, 1), td["hair"][1]),
@@ -1075,82 +1113,45 @@ def place_points(name: str, rgb: np.ndarray, labels: np.ndarray, parts: dict, to
         kinds.append(np.full(len(p), kind))
         lines.append(sample(line, p[:, 0], p[:, 1], S) if line is not None else np.zeros(len(p), dtype=np.float32))
 
-    if name == "portrait":
-        n_lens = int(round(count * cfg["lens_points"] / DEFAULT_COUNT))
-        add(lens_w, n_lens, K_LENS)
+    n_head = int(round(count * cfg["share_head"]))
+    n_hands = int(round(count * cfg["share_hands"]))
+    n_rest = count - n_head - n_hands
+    n_lens = int(round(n_head * cfg["lens_share"]))
+    add(lens_w, n_lens, K_LENS)
+    add(head, n_head - n_lens, K_MAIN, iters=cfg.get("head_passes", 12))
 
-        # Hair shadows: unseen on the dark theme, solid on the light one.
-        gap = tone["gap"] & erode(hair & solid, max(1, S // 2))
-        cell = cfg["fill_cell"]
-        n_fill = min(int(round(count * cfg["share_fill"])), int(gap.sum() / (S * S) / (0.866 * cell * cell)))
-        add(gap.astype(np.float32), n_fill, K_FILL)
+    hw = np.zeros(shape, dtype=np.float32)
+    hw[is_["hands"]] = (W["hands"] * (cfg["flat"][0] + cfg["flat"][1] * det))[is_["hands"]]
+    hw[is_["keyboard"]] = W["keyboard"]
+    n_kedge = int(round(n_hands * cfg["edge_share_hands"]))
+    add(hw, n_hands - n_kedge)
+    add(edge_sites(labels, norm, ["keyboard"], S), n_kedge, K_EDGE)
 
-        # Loose strands.
-        n_wisp = int(round(count * cfg["share_wisp"]))
-        strands = wisp & ~dilate(solid, S)     # not the soft edge of the outline itself
-        add(np.where(strands, np.square(np.clip(parts["alpha"] / 0.45, 0, 1)), 0.0).astype(np.float32), n_wisp, K_WISP)
+    rw = np.zeros(shape, dtype=np.float32)
+    cloth_tf = td["cloth"][0] + (1 - td["cloth"][0]) * norm
+    rw[cloth] = (W["body"] * (0.7 + det) * cloth_tf)[cloth]
+    shoes = cloth & poly(shape, cfg["shoe_region"], S) & (tone["lum"] > 0.5)
+    rw[shoes] = W["shoes"] * (1.0 + det[shoes])
+    rw[neck] = W["neck"] * (1.0 + det[neck])
+    rw[is_["chair"]] = W["chair"]
+    rw[is_["desk"]] = np.where(norm < 0.35, W["desk_dark"], W["desk"])[is_["desk"]]
+    rw[is_["monitor"]] = W["monitor"]
+    rw[is_["phone"]] = W["phone"]
+    n_edge = int(round(n_rest * cfg["edge_share_rest"]))
+    n_line = int(round(n_rest * cfg["line_share_rest"]))
+    add(rw, n_rest - n_edge - n_line)
 
-        # T-shirt: a dim shoulder line, then a loose fill that thins out and dims toward the
-        # bottom. The collar gets no line of its own: the neck ends where the cloth begins.
-        outline = cloth & ~erode(solid, 1) & ~dilate(hair | wisp, 3 * S)
-        outline[:, :2] = outline[:, -2:] = False
-        outline[-2:, :] = False
-        collar = cloth & dilate(neck, 1)
-        collar[: cfg["collar_min_y"] * S] = False
-        lt = cfg["line_tone"]
-        line_b = lt[0] + (lt[1] - lt[0]) * np.clip((facing - cfg["rim"]["base"]) / (1 - cfg["rim"]["base"]), 0, 1)
-        line_b = (line_b * cloth_fade(shape, cfg)).astype(np.float32)
-        n_lines = int(round(count * cfg["share_lines"]))
-        add(outline.astype(np.float32), n_lines, K_LINE, line_b)
+    # Furniture keeps its outlines.
+    add(edge_sites(labels, norm, ["chair", "desk", "monitor", "phone"], S), n_edge, K_EDGE)
 
-        from_line = cv2.distanceTransform((~outline).astype(np.uint8), cv2.DIST_L2, 5) / S
-        from_top = cv2.distanceTransform((~(outline | collar)).astype(np.uint8), cv2.DIST_L2, 5) / S
-        shirt = (0.06 + np.exp(-from_top / cfg["shirt_fall"])) * (0.6 + 0.8 * det)
-        shirt[~(cloth & erode(solid, 1)) | (from_line < 1.5)] = 0.0
-        n_shirt = int(round(count * cfg["share_shirt"]))
-        add(shirt.astype(np.float32), n_shirt, K_MAIN)
-
-        add(head, count - n_lens - n_fill - n_wisp - n_lines - n_shirt, K_MAIN, iters=cfg.get("head_passes", 12))
-    else:
-        n_head = int(round(count * cfg["share_head"]))
-        n_hands = int(round(count * cfg["share_hands"]))
-        n_rest = count - n_head - n_hands
-        n_lens = int(round(n_head * cfg["lens_share"]))
-        add(lens_w, n_lens, K_LENS)
-        add(head, n_head - n_lens, K_MAIN, iters=cfg.get("head_passes", 12))
-
-        hw = np.zeros(shape, dtype=np.float32)
-        hw[is_["hands"]] = (W["hands"] * (cfg["flat"][0] + cfg["flat"][1] * det))[is_["hands"]]
-        hw[is_["keyboard"]] = W["keyboard"]
-        n_kedge = int(round(n_hands * cfg["edge_share_hands"]))
-        add(hw, n_hands - n_kedge)
-        add(edge_sites(labels, norm, ["keyboard"], S), n_kedge, K_EDGE)
-
-        rw = np.zeros(shape, dtype=np.float32)
-        cloth_tf = td["cloth"][0] + (1 - td["cloth"][0]) * norm
-        rw[cloth] = (W["body"] * (0.7 + det) * cloth_tf)[cloth]
-        shoes = cloth & poly(shape, cfg["shoe_region"], S) & (tone["lum"] > 0.5)
-        rw[shoes] = W["shoes"] * (1.0 + det[shoes])
-        rw[neck] = W["neck"] * (1.0 + det[neck])
-        rw[is_["chair"]] = W["chair"]
-        rw[is_["desk"]] = np.where(norm < 0.35, W["desk_dark"], W["desk"])[is_["desk"]]
-        rw[is_["monitor"]] = W["monitor"]
-        rw[is_["phone"]] = W["phone"]
-        n_edge = int(round(n_rest * cfg["edge_share_rest"]))
-        n_line = int(round(n_rest * cfg["line_share_rest"]))
-        add(rw, n_rest - n_edge - n_line)
-
-        # Furniture keeps its outlines.
-        add(edge_sites(labels, norm, ["chair", "desk", "monitor", "phone"], S), n_edge, K_EDGE)
-
-        # The body's outline is its rim light; the shoes also get their seams and soles.
-        body_outline = is_["body"] & ~erode(solid, 1)
-        bw = edge_sites(labels, tone["lum"], ["body"], S) * dilate(shoes, 2 * S) * 0.6
-        bw[body_outline] = 1.0
-        lt = cfg["line_tone"]
-        line_b = lt[0] + (lt[1] - lt[0]) * np.clip((facing - cfg["rim"]["base"]) / (1 - cfg["rim"]["base"]), 0, 1)
-        line_b = np.where(dilate(body_outline, S), line_b, cfg["seam_tone"])
-        add(bw.astype(np.float32), n_line, K_LINE, line_b.astype(np.float32))
+    # The body's outline is its rim light; the shoes also get their seams and soles.
+    body_outline = is_["body"] & ~erode(solid, 1)
+    bw = edge_sites(labels, tone["lum"], ["body"], S) * dilate(shoes, 2 * S) * 0.6
+    bw[body_outline] = 1.0
+    lt = cfg["line_tone"]
+    line_b = lt[0] + (lt[1] - lt[0]) * np.clip((facing - cfg["rim"]["base"]) / (1 - cfg["rim"]["base"]), 0, 1)
+    line_b = np.where(dilate(body_outline, S), line_b, cfg["seam_tone"])
+    add(bw.astype(np.float32), n_line, K_LINE, line_b.astype(np.float32))
 
     return {"x": np.concatenate(xs), "y": np.concatenate(ys), "kind": np.concatenate(kinds),
             "line": np.concatenate(lines)}
@@ -1178,7 +1179,7 @@ def hilbert(x: np.ndarray, y: np.ndarray, bits: int = 12) -> np.ndarray:
     return d
 
 
-def depth_map(name: str, labels: np.ndarray, norm: np.ndarray, S: int) -> np.ndarray:
+def depth_map(name: str, labels: np.ndarray, norm: np.ndarray, S: float) -> np.ndarray:
     """A small made-up depth, -1..1, for parallax. Nearer is larger."""
     def dome(sel: np.ndarray) -> np.ndarray:
         d = cv2.distanceTransform(sel.astype(np.uint8), cv2.DIST_L2, 5)
@@ -1208,8 +1209,121 @@ def q8(v: np.ndarray) -> np.ndarray:
     return np.round(np.clip(v, 0.0, 1.0) * 255.0) / 255.0
 
 
-def finish_points(name: str, pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
+@functools.lru_cache(maxsize=None)
+def _lattice_cover() -> tuple[np.ndarray, np.ndarray]:
+    """Share of the ground that round dots on the lattice cover, against their diameter in
+    pitches. Up to one pitch they stand apart. Past it they run into each other, and at
+    2 / sqrt(3) pitches nothing shows between them."""
+    n = 360
+    u, v = np.meshgrid((np.arange(n) + 0.5) / n, (np.arange(n) + 0.5) / n)
+    # One cell of the lattice, spanned by (1, 0) and (1/2, sqrt(3)/2). Every place in it is
+    # nearest to one of the cell's own four corners.
+    x, y = u + 0.5 * v, v * np.sqrt(3.0) / 2.0
+    corners = [(0.0, 0.0), (1.0, 0.0), (0.5, np.sqrt(3.0) / 2.0), (1.5, np.sqrt(3.0) / 2.0)]
+    near = np.min([np.hypot(x - cx, y - cy) for cx, cy in corners], axis=0)
+    d = np.linspace(0.0, 1.2, 481)
+    return d, np.array([float((near <= r / 2.0).mean()) for r in d])
+
+
+@functools.lru_cache(maxsize=None)
+def _halftone_tables() -> tuple:
+    """How light or dark a field of the portrait's dots looks for every strength, as the page
+    draws them (LIVE): on the dark theme for dots the tone curve may brighten and for those it
+    may not, and on the light theme. Also the strength of the widest dot the dark theme draws.
+    The eye adds up light, not pixel values, hence the powers of 2.2."""
+    v = np.linspace(0.0, 1.0, 2049)
+    d, covered = _lattice_cover()
+    wide = HALFTONE["fill"] * cover(v, HALFTONE) * LIVE["dot_scale"]              # diameter in pitches
+    trimmed = wide * (1.0 - LIVE["highlight_trim"] * smoothstep(0.6, 1.0, v))    # dark theme only
+    # Below `least` the size no longer changes with the strength, so the widest dot is looked up above it.
+    rising = v >= HALFTONE["least"]
+    assert (np.diff(trimmed[rising]) > 0).all()
+    top = float(np.interp(HALFTONE["top_dot"], trimmed[rising], v[rising]))
+    ground = np.power(np.interp(trimmed, d, covered), 1.0 / 2.2)
+    free = ground * live_tone(v)
+    held = ground * np.minimum(v, live_tone(v))
+    full = float(np.interp(top, v, free))
+    paper, ink = 0.90, 0.08
+    area = np.interp(wide, d, covered)
+    dot = paper + v * (ink - paper)
+    light = paper - np.power((1.0 - area) * paper ** 2.2 + area * np.power(dot, 2.2), 1.0 / 2.2)
+    return v, top, free / full, held / full, light / light[-1]
+
+
+def halftone_strength(tone: np.ndarray, theme: str, held: np.ndarray | None = None) -> np.ndarray:
+    """The strength of the portrait dot that makes its patch of lattice look like `tone`
+    (0..1, 1 = the most the theme shows). Its size follows from the strength, by HALFTONE."""
+    v, top, free, kept, light = _halftone_tables()
+    tone = np.clip(tone, 0.0, 1.0)
+    if theme == "light":
+        return np.clip(np.interp(tone, light, v), HALFTONE["least"], 1.0)
+    s = np.where(held, np.interp(tone, kept, v), np.interp(tone, free, v))
+    return np.clip(s, HALFTONE["least"], top)
+
+
+def lattice(w: int, h: int, pitch: float) -> tuple[np.ndarray, np.ndarray]:
+    """Centres of an even triangular lattice over the photo, in pixels: rows pitch * sqrt(3) / 2
+    apart, every other row shifted by half a pitch. It is centred on the photo."""
+    row = pitch * np.sqrt(3.0) / 2.0
+    rows = int(np.floor(h / row))
+    cols = int(np.floor(w / pitch))
+    y = (h - (rows - 1) * row) / 2.0 + np.arange(rows) * row
+    x = (w - (cols - 0.5) * pitch) / 2.0 + np.arange(cols) * pitch
+    xs = x[None, :] + (np.arange(rows) % 2)[:, None] * pitch / 2.0
+    ys = np.broadcast_to(y[:, None], xs.shape)
+    return xs.ravel().astype(np.float64), ys.ravel().astype(np.float64)
+
+
+def portrait_points(solid: np.ndarray, labels: np.ndarray, tone: dict, cfg: dict) -> dict:
+    """One dot for every place of the lattice inside his outline. Nothing is placed outside it.
+
+    A dot takes the average tone of its own cell, and its size follows from that tone alone.
+    A dot on the outline, with part of its cell outside, is drawn smaller, so the edge is
+    clean instead of stepped."""
+    h, w = solid.shape
+    pitch = cfg["pitch"]
+    x, y = lattice(w, h, pitch)
+    px = np.clip(x.astype(int), 0, w - 1)
+    py = np.clip(y.astype(int), 0, h - 1)
+    keep = solid[py, px]
+    x, y, px, py = x[keep], y[keep], px[keep], py[keep]
+    group = labels[py, px].copy()
+    if (group == NONE).any():
+        sys.exit("A point landed outside the mask.")
+
+    m = solid.astype(np.float32)
+    patch = cfg["cell_blur"] * pitch
+    weight = np.maximum(blur(m, patch), 1e-3)
+    tone_d = sample(blur(tone["dark"] * m, patch) / weight, x, y, 1)
+    tone_l = sample(blur(tone["light"] * m, patch) / weight, x, y, 1)
+
+    held = np.isin(group, [G[g] for g in LIVE["held_dark"]])
+    bd = np.where(tone_d < cfg["cut"], 0.0, halftone_strength(tone_d, "dark", held))
+    bl = halftone_strength(tone_l, "light")
+    bd, bl = q8(bd), q8(bl)
+
+    t = cfg["edge"]
+    covered = sample(blur(m, t["blur"] * pitch), x, y, 1)
+    cell = pitch * (t["least"] + (1.0 - t["least"]) * smoothstep(t["from"], t["to"], covered))
+    diam = cell * HALFTONE["fill"] * cover(bd, HALFTONE)        # dark theme
+    diam_light = cell * HALFTONE["fill"] * cover(bl, HALFTONE)
+
+    # The depth map was tuned on a photo 400 pixels wide. Its blur is scaled to this one.
+    depth = sample(depth_map("portrait", labels, tone["dark"], w / 400.0), x, y, 1)
+
+    # By group, and along a Hilbert curve inside each group.
+    rank = np.array([ORDER.index(g) for g in GROUPS])[group]
+    order = np.lexsort((hilbert(x / w, y / h), rank))
+    return {
+        "x": x[order], "y": y[order], "diam": diam[order], "diam_light": diam_light[order],
+        "dark": bd[order], "light": bl[order], "depth": depth[order], "group": group[order],
+        "in_lens": np.zeros(len(x), dtype=bool), "w": w, "h": h, "rule": HALFTONE,
+    }
+
+
+def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
                   size_hw: tuple[int, int]) -> dict:
+    """The desk scene's points as they are stored: group, strength on both themes, size, depth."""
     S = cfg["scale"]
     h, w = size_hw
     x, y, kind, line = pts["x"], pts["y"], pts["kind"].copy(), pts["line"]
@@ -1248,26 +1362,20 @@ def finish_points(name: str, pts: dict, labels: np.ndarray, tone: dict, cfg: dic
         bd[sel] = sample(blur(dark * within, sigma * S) / weight, x[sel], y[sel], S)
         bl[sel] = sample(blur(light * within, sigma * S) / weight, x[sel], y[sel], S)
 
-    if "lens_clear" in cfg:
-        # Clear lenses: a lens point is violet only where the photo is violet. The others
-        # are face points seen through the glass.
-        t = cfg["lens_clear"]
-        # The more violet the photo is at a point, the likelier the point is violet, so the
-        # reflection fades into the skin instead of ending at a line.
-        chance = smoothstep(t["violet"][0], t["violet"][1], sample(tone["violet"], x, y, S))
-        violet = np.random.default_rng(SEED + 7).random(len(x)) < chance
-        group[is_lens & ~violet] = G["face"]
-        bd = np.where(is_lens & violet, np.clip(bd * (1.0 + t["violet_lift"]), 0, 1), bd)
+    # Clear lenses: a lens point is violet only where the photo is violet. The others
+    # are face points seen through the glass.
+    t = cfg["lens_clear"]
+    # The more violet the photo is at a point, the likelier the point is violet, so the
+    # reflection fades into the skin instead of ending at a line.
+    chance = smoothstep(t["violet"][0], t["violet"][1], sample(tone["violet"], x, y, S))
+    violet = np.random.default_rng(SEED + 7).random(len(x)) < chance
+    group[is_lens & ~violet] = G["face"]
+    bd = np.where(is_lens & violet, np.clip(bd * (1.0 + t["violet_lift"]), 0, 1), bd)
 
-    # Spacing is measured among the dots that show on the dark theme.
+    # Spacing: how far each dot is from its three nearest neighbours.
     xy = np.stack([x, y], axis=1)
-    seen = kind != K_FILL
-    dist, _ = cKDTree(xy[seen]).query(xy, k=4, workers=-1)
-    spacing = np.where(seen, dist[:, 1:].mean(axis=1), dist[:, :3].mean(axis=1))
-    fill = kind == K_FILL
-    if fill.sum() > 3:
-        df, _ = cKDTree(xy[fill]).query(xy[fill], k=4, workers=-1)
-        spacing[fill] = df[:, 1:].mean(axis=1)
+    dist, _ = cKDTree(xy).query(xy, k=4, workers=-1)
+    spacing = dist[:, 1:].mean(axis=1)
 
     # Lines.
     is_line = kind == K_LINE
@@ -1280,11 +1388,9 @@ def finish_points(name: str, pts: dict, labels: np.ndarray, tone: dict, cfg: dic
 
     # Skin, hair and cloth: from the tone wanted to the dot strength that shows it.
     by_tone = np.isin(group, [G[g] for g in SIZED_GROUPS]) & ~is_line
-    if "lens_clear" in cfg:
-        by_tone |= is_lens
+    by_tone |= is_lens
     bd = np.where(by_tone, strength_for(bd, "dark"), bd)
     bl = np.where(by_tone, strength_for(bl, "light"), bl)
-    bd = np.where(fill, 0.0, bd)
     bd, bl = q8(bd), q8(bl)
     if is_line.any():
         # A line dot has a set width on the dark theme and is a little wider on the light one.
@@ -1293,27 +1399,25 @@ def finish_points(name: str, pts: dict, labels: np.ndarray, tone: dict, cfg: dic
     sized = np.isin(group, [G[g] for g in SIZED_GROUPS])
     cell = np.clip(spacing, 0.3, cfg["cell_max"])
     # The caps are for dots that show on the dark theme. A dot that only shows on the light
-    # theme has no neighbours there to match, and keeps the hair solid on light.
+    # theme has no neighbours there to match.
     hidden = bd <= 0.0
     for g, cap in cfg.get("cell_caps", {}).items():
         cell = np.where((group == G[g]) & ~hidden, np.minimum(cell, cap), cell)
     cell = np.where(hidden, np.minimum(cell, cfg.get("hidden_cap", cfg["cell_max"])), cell)
-    cell = np.where(kind == K_WISP, np.minimum(cell, cfg.get("wisp_cell", 2.0)), cell)
     cell = np.where(is_line, cfg["line_dot"] / (COVER["fill"] * cover(bd)), cell)
     diam = cell * COVER["fill"] * cover(bd)       # dark theme
     diam_light = cell * COVER["fill"] * cover(bl)
     # Groups with an even dot size.
-    flat_cover = np.array([cfg.get("cover", {}).get(g, cfg.get("lens_cover", 0.95)) for g in GROUPS])[group]
+    flat_cover = np.array([cfg["cover"].get(g, 0.95) for g in GROUPS])[group]
     even = np.clip(spacing * flat_cover, 0.6, cfg["max_dot"])
     if edge.any():
         even = np.where(edge, np.minimum(np.maximum(spacing * 0.95, 1.0), cfg["edge_dot"]), even)
-    if "lens_clear" in cfg:
-        # Violet reflection dots shrink with their tone like the face dots around them.
-        even = np.where(is_lens, cell * COVER["fill"] * cover(bd), even)
+    # Violet reflection dots shrink with their tone like the face dots around them.
+    even = np.where(is_lens, cell * COVER["fill"] * cover(bd), even)
     diam = np.where(sized, diam, even)
     diam_light = np.where(sized, diam_light, even)
 
-    depth = sample(depth_map(name, labels, tone["dark"], S), x, y, S)
+    depth = sample(depth_map("desk", labels, tone["dark"], S), x, y, S)
 
     # Lenses first, then by group, and along a Hilbert curve inside each group.
     rank = np.array([ORDER.index(g) for g in GROUPS])[group]
@@ -1356,8 +1460,9 @@ def write_bin(path: Path, P: dict) -> dict:
     return {"sizeMax": size_max, "offsets": offsets, "bytes": len(blob)}
 
 
-def read_bin(path: Path) -> dict:
-    """Read a file back exactly as the site will, so renders come from the stored data."""
+def read_bin(path: Path, rule: dict) -> dict:
+    """Read a file back exactly as the site will, so renders come from the stored data.
+    `rule` is the picture's dot size rule, one of RULES."""
     blob = path.read_bytes()
     magic, version, hsize, n, w, h, size_max, _ = HEADER.unpack_from(blob, 0)
     assert magic == b"NRKP" and version == 1
@@ -1372,6 +1477,7 @@ def read_bin(path: Path) -> dict:
         "diam": out["size"] / 255.0 * size_max * h,
         "dark": out["brightness"] / 255.0, "light": out["ink"] / 255.0,
         "depth": out["depth"] / 127.0, "group": out["group"].astype(np.uint8), "w": w, "h": h,
+        "rule": rule,
     }
 
 
@@ -1380,7 +1486,7 @@ def theme_diameter(P: dict, theme: str) -> np.ndarray:
     if theme == "dark":
         return P["diam"]
     sized = np.isin(P["group"], [G[g] for g in SIZED_GROUPS])
-    return np.where(sized, P["diam"] * cover(P["light"]) / cover(P["dark"]), P["diam"])
+    return np.where(sized, P["diam"] * cover(P["light"], P["rule"]) / cover(P["dark"], P["rule"]), P["diam"])
 
 
 def live_tone(s: np.ndarray) -> np.ndarray:
@@ -1585,44 +1691,36 @@ def save_previews(name: str, P: dict, rgb_src: np.ndarray, alpha: np.ndarray) ->
         save_png(PREVIEW_DIR / f"{name}-compare-{width}.png", np.concatenate([src, dots], axis=1))
 
 
-def build(name: str, count: int, remask: bool = False, quiet: bool = False, debug: bool = False) -> dict:
-    """Everything up to the final points for one photo."""
-    cfg = IMAGES[name]
+def build_desk(count: int, remask: bool = False, quiet: bool = False, debug: bool = False) -> dict:
+    """Everything up to the final points for the desk scene."""
+    name, cfg = "desk", DESK
     S = cfg["scale"]
     rgb_src = load_rgb(SRC_DIR / cfg["file"])
     h, w = rgb_src.shape[:2]
     alpha_src, how = get_mask(name, rgb_src, remask)
     if not quiet:
         print(f"{name}: {w}x{h}, mask {how} ({(alpha_src > 0.5).mean() * 100:.1f}% of the frame)")
-    mask_ok = True
-    if name == "desk" and not quiet:
-        mask_ok = check_desk_mask(alpha_src, cfg)
+    mask_ok = quiet or check_desk_mask(alpha_src, cfg)
 
     # Ordinary bicubic resize to the working grid.
     rgb = np.clip(cv2.resize(rgb_src, (w * S, h * S), interpolation=cv2.INTER_CUBIC), 0.0, 1.0)
     alpha = np.clip(cv2.resize(alpha_src, (w * S, h * S), interpolation=cv2.INTER_CUBIC), 0.0, 1.0)
     solid = alpha > 0.5
-    fringe = np.zeros_like(solid)
-    if name == "portrait":
-        solid = drop_small(solid, 60 * S * S)
-        # Grey in the mask: loose strands around the hair.
-        fringe = (alpha > 0.1) & ~solid
-        fringe[cfg["hair_max_y"] * S:] = False
 
-    labels = build_groups(name, rgb, solid, fringe, cfg)
-    neck = neck_skin(name, rgb, labels, cfg)
+    labels = build_groups(rgb, solid, cfg)
+    neck = neck_skin(rgb, labels, cfg)
     is_ = {g: labels == G[g] for g in GROUPS}
     parts = {
-        "solid": solid, "alpha": alpha, "neck": neck,
+        "solid": solid, "neck": neck,
         "skin": is_["face"] | is_["hands"] | neck,
         "hair": is_["hair"] & solid,
-        "wisp": is_["hair"] & ~solid,
         "cloth": is_["body"] & ~neck,
     }
-    tone = build_tone(name, rgb, alpha, labels, parts, cfg)
-    rng = np.random.default_rng(SEED + (0 if name == "portrait" else 1))
-    pts = place_points(name, rgb, labels, parts, tone, cfg, count, rng)
-    P = finish_points(name, pts, labels, tone, cfg, (h, w))
+    tone = build_tone(rgb, labels, parts, cfg)
+    rng = np.random.default_rng(SEED + 1)
+    pts = place_points(labels, parts, tone, cfg, count, rng)
+    P = finish_points(pts, labels, tone, cfg, (h, w))
+    P["rule"] = COVER
     if debug:
         for key in ("dark", "light"):
             save_png(PREVIEW_DIR / f"{name}-tone-{key}.png", tone[key])
@@ -1630,11 +1728,35 @@ def build(name: str, count: int, remask: bool = False, quiet: bool = False, debu
             "tone": tone, "mask_ok": mask_ok, "cfg": cfg}
 
 
+def build_portrait(remask: bool = False, quiet: bool = False, debug: bool = False) -> dict:
+    """Everything up to the final points for the portrait. The photo is worked on at its own size."""
+    name, cfg = "portrait", PORTRAIT
+    rgb = load_rgb(SRC_DIR / cfg["file"])
+    h, w = rgb.shape[:2]
+    alpha, how = get_mask(name, rgb, remask)
+    if not quiet:
+        print(f"{name}: {w}x{h}, mask {how} ({(alpha > 0.5).mean() * 100:.1f}% of the frame)")
+    mask_ok = quiet or check_portrait_mask(alpha, cfg)
+    # A hand-edited mask may hold more than one piece. Only he is kept.
+    solid = largest(alpha > 0.5)
+
+    labels, neck = portrait_groups(rgb, solid, cfg)
+    tone = portrait_tone(rgb, solid, labels, neck, cfg)
+    P = portrait_points(solid, labels, tone, cfg)
+    if debug:
+        for key in ("dark", "light"):
+            save_png(PREVIEW_DIR / f"{name}-tone-{key}.png", tone[key])
+    return {"P": P, "rgb_src": rgb, "alpha_src": alpha, "rgb": rgb, "labels": labels,
+            "tone": tone, "mask_ok": mask_ok, "cfg": cfg}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--count", type=int, default=DEFAULT_COUNT, help="points per image (same for both)")
+    ap.add_argument("--count", type=int, default=DEFAULT_COUNT,
+                    help="points in the desk scene (the portrait has one per place of its lattice)")
     ap.add_argument("--remask", action="store_true", help="rebuild the masks, discarding hand edits")
-    ap.add_argument("--only", choices=list(IMAGES), help="build one image only (particles.json is not rewritten)")
+    ap.add_argument("--only", choices=list(IMAGES),
+                    help="build one image only; the other keeps its files and its entry in particles.json")
     ap.add_argument("--debug", action="store_true", help="also save the tone maps to scripts/previews")
     ap.add_argument("--covers", action="store_true",
                     help="only redraw the cover images from the stored points, and note them in particles.json")
@@ -1646,36 +1768,39 @@ def main() -> None:
         d.mkdir(parents=True, exist_ok=True)
     if args.stills:
         for name in STILLS:
-            save_stills(name, read_bin(OUT_DIR / f"{name}.bin"))
+            save_stills(name, read_bin(OUT_DIR / f"{name}.bin", RULES[name]))
             print(f"{name}: " + ", ".join(f"{name}-{theme}.webp" for theme in THEMES))
         return
+    path = OUT_DIR / "particles.json"
     if args.covers:
-        path = OUT_DIR / "particles.json"
         stored = json.loads(path.read_text())
         for name in COVERS:
-            stored["images"][name]["cover"] = save_cover(name, read_bin(OUT_DIR / f"{name}.bin"))
+            stored["images"][name]["cover"] = save_cover(name, read_bin(OUT_DIR / f"{name}.bin", RULES[name]))
             print(f"{name}: {stored['images'][name]['cover']}")
         path.write_text(json.dumps(stored, indent=2) + "\n")
         return
     originals = {n: SRC_DIR / c["file"] for n, c in IMAGES.items()}
     before = {n: sha256(p) for n, p in originals.items()}
 
+    rule = lambda r: {"base": r["base"], "power": r["power"], "groups": SIZED_GROUPS}
     manifest = {
         "version": 1,
-        "count": args.count,
         "groups": GROUPS,
         "header": {"bytes": HEADER.size, "layout": "magic 'NRKP', u16 version, u16 headerBytes, u32 count, "
                    "u16 width, u16 height, f32 sizeMax, u16 groupCount, 10 bytes padding; little-endian"},
         "attributes": [{"name": k, "type": t} for k, t in ATTRS],
         "notes": {
             "layout": "After the header, one whole array per attribute, in the order listed.",
+            "count": "Each image has its own number of points. The portrait has one for every place of "
+                     "its lattice inside his outline; the desk scene has a set number.",
             "x, y": "0..65535 across the image width and height, origin top left.",
             "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height. On the light "
                     "theme, dots of the groups in dotSize.groups are drawn at size * cover(ink / 255) / "
-                    "cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power; see dotSize. "
+                    "cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power. The rule is the "
+                    "image's own dotSize where it has one, and the one at the top otherwise. "
                     "Dots of the other groups have the same diameter on both themes.",
             "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark "
-                          "theme: such dots fill the deepest hair shadows on the light theme only.",
+                          "theme: such dots are dark hair and cloth, which show on the light theme only.",
             "ink": "Dot strength on the light theme, 0..255. Dark areas are strong, so the light "
                    "theme is a positive image and not a negative.",
             "colour": "Dots are the theme's ink colour and lens dots are violet #B79CFF, with strength as "
@@ -1683,29 +1808,39 @@ def main() -> None:
                       "t = minShade + (1 - minShade) * s ^ shadeGamma, at alpha minAlpha + (1 - minAlpha) * s, "
                       "where s is its ink strength; see lensLight.",
             "depth": "-127..127, nearer is larger. Made up for parallax, not measured.",
-            "group": "Index into groups. Lens points are always inside a lens. In the portrait they are "
-                     "the only points there. In the desk image the lenses are clear: face points inside a "
+            "group": "Index into groups. Lens points are always inside a lens. The portrait has none: he "
+                     "wears no glasses in it. In the desk image the lenses are clear: face points inside a "
                      "lens are skin and eyes seen through the glass, and lens points are the violet reflection.",
             "bounds": "Box around all points as [left, top, right, bottom], 0..1 of the image.",
             "order": "Lenses first, then " + ", ".join(ORDER[1:]) + ". Inside a group points follow a "
-                     "Hilbert curve, so taking every k-th point thins the image evenly.",
+                     "Hilbert curve.",
+            "lattice": "Portrait only: its dots sit on an even triangular lattice. pitch is the distance "
+                       "between neighbours as a share of the image width; rows are pitch * sqrt(3) / 2 apart.",
+            "focus": "Portrait only: the place between his eyes, 0..1 of the image. The points gather from there.",
         },
         "lensLight": {"shadeGamma": LENS_LIGHT["shade_gamma"], "minShade": LENS_LIGHT["min_shade"],
                       "minAlpha": LENS_LIGHT["min_alpha"]},
-        "dotSize": {"base": COVER["base"], "power": COVER["power"], "groups": SIZED_GROUPS},
+        "dotSize": rule(COVER),
         "images": {},
     }
+    # An image that is not built now keeps the entry it has.
+    names = [args.only] if args.only else list(IMAGES)
+    if args.only:
+        if not path.exists():
+            sys.exit("--only needs a particles.json from a full run to keep the other image's entry.")
+        manifest["images"] = {n: e for n, e in json.loads(path.read_text())["images"].items() if n != args.only}
+        manifest["images"].get("desk", {}).setdefault("count", DEFAULT_COUNT)
 
     all_ok = True
-    names = [args.only] if args.only else list(IMAGES)
     for name in names:
-        B = build(name, args.count, args.remask, debug=args.debug)
+        B = build_portrait(args.remask, debug=args.debug) if name == "portrait" else build_desk(args.count, args.remask, debug=args.debug)
         all_ok &= B["mask_ok"]
         info = write_bin(OUT_DIR / f"{name}.bin", B["P"])
-        P = read_bin(OUT_DIR / f"{name}.bin")      # everything below is drawn from the stored file
-        assert len(P["x"]) == args.count
+        P = read_bin(OUT_DIR / f"{name}.bin", RULES[name])      # everything below is drawn from the stored file
+        count = len(P["x"])
+        assert count == len(B["P"]["x"])
 
-        # Lens points must be inside the lenses. In the portrait nothing else may be.
+        # Lens points must be inside the lenses.
         S = B["cfg"]["scale"]
         px = np.clip((P["x"] * S).astype(int), 0, B["labels"].shape[1] - 1)
         py = np.clip((P["y"] * S).astype(int), 0, B["labels"].shape[0] - 1)
@@ -1713,14 +1848,13 @@ def main() -> None:
         is_lens = P["group"] == G["lenses"]
         stray = int((is_lens & ~in_lens).sum())
         others = int((~is_lens & in_lens).sum())
-        clear = "lens_clear" in B["cfg"]
         through = int((B["P"]["in_lens"] & (B["P"]["group"] != G["lenses"])).sum())
 
         counts = {g: int((P["group"] == G[g]).sum()) for g in GROUPS}
         dl = theme_diameter(P, "light")
         seen = P["dark"] > 0
-        manifest["images"][name] = {
-            "file": f"{name}.bin", "width": P["w"], "height": P["h"], "sizeMax": info["sizeMax"],
+        entry = {
+            "file": f"{name}.bin", "count": count, "width": P["w"], "height": P["h"], "sizeMax": info["sizeMax"],
             "bounds": [round(float(P["x"].min() / P["w"]), 4), round(float(P["y"].min() / P["h"]), 4),
                        round(float(P["x"].max() / P["w"]), 4), round(float(P["y"].max() / P["h"]), 4)],
             "bytes": info["bytes"], "offsets": info["offsets"],
@@ -1728,10 +1862,16 @@ def main() -> None:
             "unseenOnDark": int((~seen).sum()),
             "stills": {t: f"{name}-{t}.webp" for t in THEMES},
         }
+        if name == "portrait":
+            cfg = B["cfg"]
+            entry["dotSize"] = rule(HALFTONE)
+            entry["lattice"] = {"pitch": round(cfg["pitch"] / P["w"], 6)}
+            entry["focus"] = [round(cfg["eyes"][0] / P["w"], 4), round(cfg["eyes"][1] / P["h"], 4)]
         if name in COVERS:
-            manifest["images"][name]["cover"] = save_cover(name, P)
-        share = lambda *gs: sum(counts[g] for g in gs) / args.count * 100
-        print(f"  {args.count} points, {info['bytes'] / 1024:.0f} KB")
+            entry["cover"] = save_cover(name, P)
+        manifest["images"][name] = entry
+        share = lambda *gs: sum(counts[g] for g in gs) / count * 100
+        print(f"  {count} points, {info['bytes'] / 1024:.0f} KB")
         print("  " + ", ".join(f"{g} {c}" for g, c in counts.items() if c))
         if name == "desk":
             print(f"  head {share('face', 'hair', 'lenses'):.1f}%, hands and keyboard {share('hands', 'keyboard'):.1f}%, "
@@ -1739,20 +1879,26 @@ def main() -> None:
         pc = lambda a: ", ".join(f"{v:.2f}" for v in np.percentile(a, [1, 25, 50, 75, 99]))
         print(f"  dot diameter in source pixels (1st, 25th, 50th, 75th, 99th percentile): "
               f"dark {pc(P['diam'][seen])}; light {pc(dl)}; largest {P['diam'].max():.2f} / {dl.max():.2f}")
-        print(f"  points not seen on the dark theme (they fill hair shadows on the light theme): {int((~seen).sum())}")
-        if clear:
+        print(f"  points not seen on the dark theme (dark hair and cloth, seen on the light theme): {int((~seen).sum())}")
+        if name == "desk":
             print(f"  lens points outside a lens: {stray}; face points seen through the lenses: {through}")
             all_ok &= stray == 0 and others == through
         else:
-            print(f"  lens points outside a lens: {stray}; other points inside a lens: {others}")
-            all_ok &= stray == 0 and others == 0
+            # Every dot must sit on the kept side of the outline, and on the lattice.
+            mask = B["alpha_src"] > 0.5
+            outside = int((~mask[np.clip(P["y"].astype(int), 0, P["h"] - 1), np.clip(P["x"].astype(int), 0, P["w"] - 1)]).sum())
+            near, _ = cKDTree(np.stack([P["x"], P["y"]], axis=1)).query(np.stack([P["x"], P["y"]], axis=1), k=2)
+            off = float(np.abs(near[:, 1] - B["cfg"]["pitch"]).max())
+            print(f"  dots outside the outline: {outside}; lens points: {int(is_lens.sum())}; "
+                  f"nearest neighbour is one pitch away to within {off:.3f} px")
+            all_ok &= outside == 0 and not is_lens.any() and off < 0.05
 
         save_stills(name, P)
         save_overlays(name, B["rgb_src"], B["alpha_src"], B["rgb"], B["labels"])
         save_previews(name, P, B["rgb_src"], B["alpha_src"])
 
-    if not args.only:
-        (OUT_DIR / "particles.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    manifest["images"] = {n: manifest["images"][n] for n in IMAGES if n in manifest["images"]}
+    path.write_text(json.dumps(manifest, indent=2) + "\n")
 
     after = {n: sha256(p) for n, p in originals.items()}
     if before != after:

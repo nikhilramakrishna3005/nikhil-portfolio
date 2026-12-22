@@ -1,6 +1,5 @@
 {
   "version": 1,
-  "count": 20000,
   "groups": [
     "face",
     "hair",
@@ -49,15 +48,18 @@
   ],
   "notes": {
     "layout": "After the header, one whole array per attribute, in the order listed.",
+    "count": "Each image has its own number of points. The portrait has one for every place of its lattice inside his outline; the desk scene has a set number.",
     "x, y": "0..65535 across the image width and height, origin top left.",
-    "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height. On the light theme, dots of the groups in dotSize.groups are drawn at size * cover(ink / 255) / cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power; see dotSize. Dots of the other groups have the same diameter on both themes.",
-    "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark theme: such dots fill the deepest hair shadows on the light theme only.",
+    "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height. On the light theme, dots of the groups in dotSize.groups are drawn at size * cover(ink / 255) / cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power. The rule is the image's own dotSize where it has one, and the one at the top otherwise. Dots of the other groups have the same diameter on both themes.",
+    "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark theme: such dots are dark hair and cloth, which show on the light theme only.",
     "ink": "Dot strength on the light theme, 0..255. Dark areas are strong, so the light theme is a positive image and not a negative.",
     "colour": "Dots are the theme's ink colour and lens dots are violet #B79CFF, with strength as alpha. On the light theme a lens dot is mix(violet, ink, t) with t = minShade + (1 - minShade) * s ^ shadeGamma, at alpha minAlpha + (1 - minAlpha) * s, where s is its ink strength; see lensLight.",
     "depth": "-127..127, nearer is larger. Made up for parallax, not measured.",
-    "group": "Index into groups. Lens points are always inside a lens. In the portrait they are the only points there. In the desk image the lenses are clear: face points inside a lens are skin and eyes seen through the glass, and lens points are the violet reflection.",
+    "group": "Index into groups. Lens points are always inside a lens. The portrait has none: he wears no glasses in it. In the desk image the lenses are clear: face points inside a lens are skin and eyes seen through the glass, and lens points are the violet reflection.",
     "bounds": "Box around all points as [left, top, right, bottom], 0..1 of the image.",
-    "order": "Lenses first, then face, hair, hands, keyboard, body, chair, desk, phone, monitor. Inside a group points follow a Hilbert curve, so taking every k-th point thins the image evenly."
+    "order": "Lenses first, then face, hair, hands, keyboard, body, chair, desk, phone, monitor. Inside a group points follow a Hilbert curve.",
+    "lattice": "Portrait only: its dots sit on an even triangular lattice. pitch is the distance between neighbours as a share of the image width; rows are pitch * sqrt(3) / 2 apart.",
+    "focus": "Portrait only: the place between his eyes, 0..1 of the image. The points gather from there."
   },
   "lensLight": {
     "shadeGamma": 1.5,
@@ -77,36 +79,53 @@
   "images": {
     "portrait": {
       "file": "portrait.bin",
-      "width": 400,
-      "height": 400,
-      "sizeMax": 0.004341513330494169,
+      "count": 78486,
+      "width": 1254,
+      "height": 1254,
+      "sizeMax": 0.0019932359907961317,
       "bounds": [
-        0.0022,
-        0.0437,
-        0.9977,
-        0.994
+        0.0012,
+        0.0512,
+        0.9988,
+        0.9985
       ],
-      "bytes": 180032,
+      "bytes": 706408,
       "offsets": {
         "x": 32,
-        "y": 40032,
-        "size": 80032,
-        "brightness": 100032,
-        "ink": 120032,
-        "depth": 140032,
-        "group": 160032
+        "y": 157004,
+        "size": 313976,
+        "brightness": 392462,
+        "ink": 470948,
+        "depth": 549434,
+        "group": 627920
       },
       "groupCounts": {
-        "face": 9290,
-        "hair": 5891,
-        "lenses": 1781,
-        "body": 3038
+        "face": 18564,
+        "hair": 28430,
+        "body": 31492
       },
-      "unseenOnDark": 2734,
+      "unseenOnDark": 29962,
       "stills": {
         "dark": "portrait-dark.webp",
         "light": "portrait-light.webp"
       },
+      "dotSize": {
+        "base": 0.09,
+        "power": 6.0,
+        "groups": [
+          "face",
+          "hair",
+          "hands",
+          "body"
+        ]
+      },
+      "lattice": {
+        "pitch": 0.002871
+      },
+      "focus": [
+        0.5144,
+        0.4258
+      ],
       "cover": "portrait-cover.webp"
     },
     "desk": {
@@ -147,7 +166,8 @@
         "dark": "desk-dark.webp",
         "light": "desk-light.webp"
       },
-      "cover": "desk-cover.webp"
+      "cover": "desk-cover.webp",
+      "count": 20000
     }
   }
 }

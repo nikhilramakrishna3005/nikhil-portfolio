@@ -6,7 +6,7 @@ import type { Palette } from "@/lib/particles/field";
 import { loadPointCloud } from "@/lib/particles/format";
 import { palette } from "@/lib/particles/palette";
 import { buildShape, type Erosion, type Frame, type ParticleRules } from "@/lib/particles/shape";
-import { fieldAttribute, supportsWebGL } from "@/lib/particles/support";
+import { canvasRatio, fieldAttribute, supportsWebGL } from "@/lib/particles/support";
 import { readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
 
 type Props = {
@@ -17,8 +17,6 @@ type Props = {
   label: string;
 };
 
-/** The canvas is drawn at the screen's own pixel ratio, up to this. Past it the dots gain nothing. */
-const MAX_RATIO = 2;
 /** The field is fetched and built once the section is this near the screen, as a margin around it. */
 const NEAR = "150% 0px";
 /*
@@ -91,7 +89,7 @@ async function startField(
     const box = frame.getBoundingClientRect();
     if (page.width === 0 || box.height === 0) return;
 
-    const ratio = Math.min(window.devicePixelRatio, MAX_RATIO);
+    const ratio = canvasRatio(page.width, page.height);
     field.setView(page.width, page.height, Math.round(page.width * ratio), Math.round(page.height * ratio));
 
     const at: Frame = { x: box.left - page.left, y: box.top - page.top, width: box.width, height: box.height };
@@ -105,8 +103,9 @@ async function startField(
     // One image: its second place is its first.
     field.setFrame(0, at);
     field.setFrame(1, at);
-    field.setErosion(0, erosion);
-    field.setErosion(1, erosion);
+    // As in the hero, a dot that has fallen all the way is not drawn.
+    field.setErosion(0, erosion, true);
+    field.setErosion(1, erosion, true);
     follow();
     field.draw();
   };

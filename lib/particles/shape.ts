@@ -1,10 +1,13 @@
 import type { PointCloud } from "./format";
 
-/** The drawing rules stored in particles.json. */
+/** The drawing rules stored in particles.json, for one image. */
 export type ParticleRules = {
   groups: string[];
+  /** How a dot's size on the light theme follows from its two strengths. Each image may have its own. */
   dotSize: { base: number; power: number; groups: string[] };
   lensLight: { shadeGamma: number; minShade: number; minAlpha: number };
+  /** Where the points gather from, 0..1 of the image: between his eyes. Without it, the middle of the lenses. */
+  focus?: [number, number];
 };
 
 /** Where an image sits inside the canvas, in CSS pixels. */
@@ -57,8 +60,10 @@ export type Shape = {
    * Then 1 if the point may break away from the image and 0 if it always holds its place.
    */
   kind: Float32Array;
-  /** Box around the lens points: centre x, centre y, half width, half height. */
+  /** Box around the lens points: centre x, centre y, half width, half height. The whole image where there are none. */
   lenses: [number, number, number, number];
+  /** Where the points gather from when the image forms, 0..1 of the image. */
+  focus: [number, number];
   /** Which group each point belongs to, as an index into the rules' groups. */
   group: Uint8Array;
   /** The head, which is every face, hair and lens point: its centre x and y, then its height, all 0..1 of the image. */
@@ -87,8 +92,9 @@ const FURNITURE = ["chair", "desk", "keyboard", "phone", "monitor"];
 const FURNITURE_STRENGTH = 0.8;
 /** Red dots sit only this far down the image, 0..1: next to the glow at its foot, never in the hair. */
 const ACCENT_BELOW = 0.86;
-/** One in this many dots down there is red. */
+/** One in this many dots down there is red, in an image of this many points. A fuller image has no more of them. */
 const ACCENT_EVERY = 190;
+const ACCENT_COUNT = 20000;
 /** Red is kept off the face and hands, and off the lenses, which are the only violet. */
 const NO_ACCENT = ["lenses", "face", "hands"];
 /** A red dot has to be seen on both themes, so very faint points are skipped. */
@@ -125,6 +131,7 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules, levels: Leve
   const furniture = levels.furniture ?? FURNITURE_STRENGTH;
   const inHead = rules.groups.map((name) => HEAD.includes(name));
   const lensGroup = rules.groups.indexOf("lenses");
+  const accentEvery = ACCENT_EVERY * Math.max(count / ACCENT_COUNT, 1);
   // The share of its cell a dot fills at a given strength.
   const cover = (v: number) => base + (1 - base) * Math.pow(v, power);
 
@@ -183,11 +190,14 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules, levels: Leve
       y >= ACCENT_BELOW &&
       !plain[group] &&
       Math.min(dark, ink) >= ACCENT_MIN_STRENGTH &&
-      hash(i, 7) < 1 / ACCENT_EVERY
+      hash(i, 7) < 1 / accentEvery
     ) {
       kind[i * 3] = ACCENT;
     }
   }
+
+  const lenses: Shape["lenses"] =
+    right > left ? [(left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2] : [0.5, 0.5, 0.5, 0.5];
 
   return {
     count,
@@ -195,10 +205,8 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules, levels: Leve
     position,
     look,
     kind,
-    lenses:
-      right > left
-        ? [(left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2]
-        : [0.5, 0.5, 0.5, 0.5],
+    lenses,
+    focus: rules.focus ?? [lenses[0], lenses[1]],
     group: cloud.group,
     head: head[2] > head[0] ? [(head[0] + head[2]) / 2, (head[1] + head[3]) / 2, head[3] - head[1]] : [0.5, 0.5, 1],
   };

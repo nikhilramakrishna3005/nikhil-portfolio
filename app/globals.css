@@ -73,25 +73,26 @@
 @layer base {
   /*
    * The glow is painted once, on the page itself, and scrolls with it. Sections never set their own.
-   * It is a light behind the portrait: a core behind one shoulder, a fainter rise up that side, and a
-   * wide floor. Each fades in several steps and carries fine grain, so there is no edge and no banding.
+   * It is one soft light, low behind his shoulders: wide, dim, and fading in many small steps with
+   * fine grain over it, so there is no edge and no banding. His outline stands dark against it.
    */
   :root {
     /*
-     * Roughly where the portrait stands on each layout: its height and its top edge. These follow
-     * the sizes set under "Hero" below, in screen units, because the page cannot read the hero's own.
+     * Where the portrait stands on each layout: the top of his hair, the side of the portrait's
+     * square and the square's top edge. These follow the sizes set under "Hero" below, in screen
+     * units, because the page cannot read the hero's own. 0.051 is how far down the square his
+     * hair starts.
      */
-    --figure: clamp(104vw, (100svh - 50.7vw - 12rem) / 0.708, 168vw);
-    --figure-top: calc(50.7vw - 0.5rem - var(--figure) * 0.044);
-    --glow-lean: 0.02;
+    --figure-hair: calc(60.62vw - 0.766rem);
+    --figure: clamp(96vw, (100svh - var(--figure-hair) - 17rem) / 0.679, 148vw);
+    --figure-top: calc(var(--figure-hair) - var(--figure) * 0.051);
     /*
-     * How far down the figure the light sits, how wide it is, and how strong the floor under it is.
-     * On phones the text starts right under the chin, so the light sits behind the jaw and has
-     * faded by the first line. Measured: the muted text keeps 4.5:1 over it on both themes.
+     * How far down the figure the light sits and how wide it is, against the figure. His shoulders
+     * are at about 0.9. On phones the text lies there, and the light is dim enough to sit behind it:
+     * over its brightest point the muted text still has more than 4.5:1 on both themes.
      */
-    --glow-drop: 0.68;
-    --glow-spread: 0.6;
-    --glow-floor: 0.4;
+    --glow-drop: 0.9;
+    --glow-spread: 0.85;
     /* Height of the bar that is fixed to the top of the screen once the hero has gone. */
     --site-bar: 3rem;
     /* Height of the page's last line. The section above it fills the rest of the last screen. */
@@ -101,25 +102,22 @@
   @media (min-width: 640px) {
     :root {
       --site-foot: 4.5rem;
-      --figure: max(16rem, min(100vw, 105svh - 21.3vw - 15.7rem));
-      --figure-top: calc(20.2vw + 0.4rem - var(--figure) * 0.044);
-      --glow-lean: 0.1;
-      --glow-drop: 0.86;
+      --figure-hair: calc(26.544vw + 0.188rem);
+      --figure: max(16rem, min(100vw, (max(100svh, 30rem) - var(--figure-hair) - 12.5rem) / 0.95));
       --glow-spread: 1;
-      --glow-floor: 1;
     }
   }
 
   @media (min-aspect-ratio: 5/4) and (min-width: 640px) {
     :root {
-      --figure: max(16rem, 105svh - 5.1vw - 12.4rem);
-      --figure-top: calc(1.25rem + 4.6vw - var(--figure) * 0.044);
+      --figure-hair: calc(clamp(0.75rem, 2svh, 1.25rem) + (100vw - 2 * clamp(1.5rem, 2.8vw, 2.5rem)) * 0.08603);
+      --figure: max(16rem, min(100vw, (max(100svh, 30rem) - var(--figure-hair) - 12.5rem) / 0.95));
     }
   }
 
   @media (min-aspect-ratio: 8/5) and (min-width: 1000px), (min-aspect-ratio: 2/1) and (min-width: 700px) {
     :root {
-      --figure: 79svh;
+      --figure: calc((100svh - var(--figure-hair)) / 0.955);
     }
   }
 
@@ -128,38 +126,21 @@
     background-image:
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
       radial-gradient(
-        ellipse calc(var(--figure) * 0.6 * var(--glow-spread)) calc(var(--figure) * 0.34 * var(--glow-spread)) at
-          calc(50% - var(--figure) * var(--glow-lean)) calc(var(--figure-top) + var(--figure) * var(--glow-drop)),
-        rgb(var(--glow-core) / calc(0.62 * var(--glow-strength))),
-        rgb(var(--glow-core) / calc(0.4 * var(--glow-strength))) 26%,
-        rgb(var(--glow-core) / calc(0.17 * var(--glow-strength))) 55%,
-        rgb(var(--glow-core) / calc(0.045 * var(--glow-strength))) 80%,
-        transparent
-      ),
-      radial-gradient(
-        ellipse calc(var(--figure) * 0.4) calc(var(--figure) * 0.56) at
-          calc(50% - var(--figure) * var(--glow-lean) * 3) calc(var(--figure-top) + var(--figure) * 0.62),
-        rgb(var(--glow-wash) / calc(0.3 * var(--glow-strength))),
-        rgb(var(--glow-wash) / calc(0.16 * var(--glow-strength))) 34%,
-        rgb(var(--glow-wash) / calc(0.05 * var(--glow-strength))) 68%,
-        transparent
-      ),
-      radial-gradient(
-        ellipse max(72vw, calc(var(--figure) * 0.95)) calc(var(--figure) * 0.44) at 50%
-          calc(var(--figure-top) + var(--figure) * 1.22),
-        rgb(var(--glow-wash) / calc(0.42 * var(--glow-strength) * var(--glow-floor))),
-        rgb(var(--glow-wash) / calc(0.25 * var(--glow-strength) * var(--glow-floor))) 30%,
-        rgb(var(--glow-wash) / calc(0.1 * var(--glow-strength) * var(--glow-floor))) 60%,
-        rgb(var(--glow-wash) / calc(0.025 * var(--glow-strength) * var(--glow-floor))) 84%,
+        ellipse calc(var(--figure) * 0.7 * var(--glow-spread)) calc(var(--figure) * 0.42 * var(--glow-spread)) at 50%
+          calc(var(--figure-top) + var(--figure) * var(--glow-drop)),
+        rgb(var(--glow-core) / calc(0.24 * var(--glow-strength))),
+        rgb(var(--glow-core) / calc(0.2 * var(--glow-strength))) 16%,
+        rgb(var(--glow-core) / calc(0.135 * var(--glow-strength))) 34%,
+        rgb(var(--glow-core) / calc(0.072 * var(--glow-strength))) 52%,
+        rgb(var(--glow-core) / calc(0.03 * var(--glow-strength))) 70%,
+        rgb(var(--glow-core) / calc(0.008 * var(--glow-strength))) 86%,
         transparent
       );
-    background-blend-mode: overlay, normal, normal, normal;
+    background-blend-mode: overlay, normal;
     background-size:
       220px 220px,
-      auto,
-      auto,
       auto;
-    background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+    background-repeat: repeat, no-repeat;
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 1.125rem;
@@ -195,14 +176,14 @@
 }
 
 /*
- * Hero. The name sits at the back, the portrait over it, the rest of the text in front.
- * Everything is placed from a few lengths set here, so the portrait, the name and the
- * part of the name hidden behind the head always agree. The particle field reads where
- * .portrait-frame ends up and draws into it.
+ * Hero. The name across the top, the portrait under it with clear space between the two, the
+ * rest of the text in front. Everything is placed from a few lengths set here, so the name and
+ * the portrait always agree. The particle field reads where .portrait-frame ends up and draws
+ * into it.
  */
 @layer components {
   .hero {
-    /* Phones: the name on three lines, a close crop of the face under it. */
+    /* Phones: the name on three lines, his whole head under it, the text under his chin. */
     --gutter: 1.25rem;
     --leading: 0.82;
     --name-lines: 3;
@@ -210,63 +191,54 @@
     --name-fit: 4.33;
     --name-size: calc((100cqw - 2 * var(--gutter)) / var(--name-fit));
     --name-top: 0.75rem;
-    /* A line's baseline is 0.335em below its middle in this font, and its x-height is 0.527em. */
+    /* A line's baseline is 0.335em below its middle in this font. No letter of the name goes below it. */
     --name-base: calc(var(--name-top) + var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.335));
-    /* How far the hair rises into the last line, as a share of the x-height. */
-    --tuck: 0.36;
-    --hair-top: calc(var(--name-base) - var(--name-size) * 0.527 * var(--tuck));
-    /* Height kept free under the portrait for the text in front. */
-    --foot: 12.5rem;
-    /* A close crop, eased off on short screens so the text under it stays in view. 0.708 is hair to chin. */
-    --frame-size: clamp(104cqw, (100svh - var(--hair-top) - var(--foot)) / 0.708, 168cqw);
+    /* The clear space between the name and the top of his hair, as a share of the name's size. */
+    --clear: 0.24;
+    --hair-top: calc(var(--name-base) + var(--name-size) * var(--clear));
+    /* Height kept free under the portrait for the text in front, and for his neck to break into dots above it. */
+    --foot: 17rem;
+    /*
+     * The head fills what is left. 0.679 of the square is hair to chin and 0.648 is the width of
+     * the hair, so the square can be wider than the screen while the head still fits in it. It is
+     * eased off on short screens so the text under it stays in view.
+     */
+    --frame-size: clamp(96cqw, (100svh - var(--hair-top) - var(--foot)) / 0.679, 148cqw);
     --frame-x: calc(50cqw - var(--frame-size) / 2);
     --frame-y: calc(var(--hair-top) - var(--frame-size) * var(--portrait-top));
-    /* The text in front starts under the chin. */
-    --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.752);
+    /* The text in front starts under the last of the loose dots. */
+    --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.815);
+    /* 0 until the live portrait has formed, then 1. His shadow on the glow comes in with it. */
     --head-cover: 1;
-    /* Both run from 0 to 1 as the portrait leaves for the next section: its outline here, then the name. */
+    /* Both run from 0 to 1 as the portrait leaves for the next section: its shadow here, then the name. */
     --away: 0;
     --leaving: 0;
-    /* 1 where the text in front lies in the portrait's way down, and so goes with the outline. */
+    /* 1 where the text in front lies in the portrait's way down, and so goes with the shadow. */
     --front-yields: 1;
     /* How the portrait breaks into loose dots: untouched above `from`, gone below `to`, as a share of its height. */
-    /* The loose dots end just above the text. */
-    --erode-from: 0.686;
-    --erode-to: 0.738;
+    /* His chin is whole. The neck breaks up right under it, and the loose dots end just above the text. */
+    --erode-from: 0.728;
+    --erode-to: 0.8;
     --erode-bowl: 0.3;
     --erode-drift: 0.02;
     /* 1: only draw the points the screen does not crop away. */
     --field-crop: 1;
+    /* Where the still image fades out, in place of the dots breaking away. */
+    --still-fade: linear-gradient(#000 calc(var(--erode-from) * 100%), transparent calc(var(--erode-to) * 100%));
 
     position: relative;
-    /* On phones the portrait is wider than the screen. Nothing may spill out and add scrolling. */
+    /* On phones the portrait's square is wider than the screen. Nothing may spill out and add scrolling. */
     overflow: clip;
   }
 
-  /* Until the live portrait has formed there is nothing in front of the name. */
+  /* Until the live portrait has formed it throws no shadow. */
   [data-field="live"] .hero {
     --head-cover: 0;
   }
 
   .hero-back {
-    --through: calc(1 - var(--head-cover) * (1 - var(--away)));
     position: absolute;
     inset: 0;
-    /* Hide the name inside the outline of the head: everything, minus the outline, plus what shows through. */
-    mask-image:
-      linear-gradient(rgb(0 0 0 / var(--through)), rgb(0 0 0 / var(--through))),
-      var(--portrait-cover),
-      linear-gradient(#000, #000);
-    mask-size:
-      100% 100%,
-      var(--frame-size) var(--frame-size),
-      100% 100%;
-    mask-position:
-      0 0,
-      var(--frame-x) var(--frame-y),
-      0 0;
-    mask-repeat: no-repeat;
-    mask-composite: add, exclude;
   }
 
   .hero-name {
@@ -301,10 +273,8 @@
 
   /* The still image fades out where the live one breaks into dots. */
   .portrait-frame {
-    mask-image: linear-gradient(
-      #000 calc(var(--erode-from) * 100%),
-      transparent calc(var(--erode-to) * 100%)
-    );
+    mask-image: var(--still-fade);
+    mask-composite: add;
   }
 
   /*
@@ -358,11 +328,15 @@
     gap: 1rem;
   }
 
+  /*
+   * Large enough to hold its own beside the portrait. On a narrow phone it is no larger than lets
+   * it stand on three lines: its longest line is then 13.1em.
+   */
   .hero-statement {
-    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.75rem);
+    font-size: min(clamp(1.575rem, 1.26rem + 1.33cqw, 2.45rem), (100cqw - 2 * var(--gutter)) / 13.1);
     font-weight: 500;
-    line-height: 1.24;
-    letter-spacing: -0.014em;
+    line-height: 1.2;
+    letter-spacing: -0.018em;
     text-wrap: balance;
   }
 
@@ -458,12 +432,11 @@
       --name-top: 1.25rem;
       --name-lines: 2;
       --name-fit: 6.8;
-      --foot: 14.5rem;
+      --foot: 12.5rem;
       --hero-height: max(100svh, 30rem);
-      /* The portrait's lowest dots sit at 0.95 of its frame. */
+      /* His shoulders run to the foot of the square, and have broken into dots before the text. */
       --frame-size: max(16rem, min(100cqw, (var(--hero-height) - var(--hair-top) - var(--foot)) / 0.95));
-      /* The text sits under the shoulders here, so loose dots stop short of it. */
-      --foot-top: calc(var(--frame-y) + var(--frame-size) * 1.03);
+      --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.99);
       --erode-from: 0.8;
       --erode-to: 0.97;
       --erode-bowl: 0.7;
@@ -479,13 +452,22 @@
       display: block;
     }
 
+    /* The sentence has the width of the page. Under it, the two actions on the left and the quiet links on the right. */
     .hero-front {
-      grid-template-columns: minmax(0, 34rem) auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
-      justify-content: space-between;
-      gap: 2rem;
+      gap: 1rem 2rem;
       min-height: var(--hero-height);
       padding-bottom: 1.5rem;
+    }
+
+    .hero-lead {
+      display: contents;
+    }
+
+    .hero-statement {
+      grid-column: 1 / -1;
+      max-width: 44rem;
     }
 
     .hero-aside {
@@ -501,8 +483,7 @@
       --name-top: clamp(0.75rem, 2svh, 1.25rem);
       --name-lines: 1;
       --name-fit: 11.45;
-      --foot: 11.5rem;
-      --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.985);
+      --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.975);
       --erode-to: 0.95;
       --erode-drift: 0.03;
     }
@@ -524,29 +505,46 @@
   }
 
   /*
-   * Wide screens, where there is room beside the shoulders: the portrait fills the height and
-   * the text moves to its left, sized to the space it has so it never runs into the dots.
+   * Wide screens, where there is room beside him: the portrait fills the height under the name
+   * and the text moves to its left, sized to the space it has so it never runs into the dots.
    */
   @media (min-aspect-ratio: 8/5) and (min-width: 1000px), (min-aspect-ratio: 2/1) and (min-width: 700px) {
     .hero {
-      --frame-size: calc((100svh - var(--hair-top) - 14svh) / 0.95);
-      --side: calc(50cqw - var(--frame-size) / 2 - var(--gutter));
+      --frame-size: calc((100svh - var(--hair-top)) / 0.955);
+      /* The room to the left of him at the height of the text: 0.3 of the square is half his width there. */
+      --side: calc(50cqw - var(--frame-size) * 0.3 - var(--gutter));
       --foot-top: 0px;
       --front-yields: 0;
-      /* Room below: the dots can fall a long way. */
-      --erode-to: 0.99;
+      /*
+       * His shoulders break away from the outside in, so the text has the corners of the square
+       * to itself, and the middle of his chest lasts to the foot of the screen. The dots fall a long way.
+       */
+      --erode-from: 0.86;
+      --erode-to: 1;
+      --erode-bowl: 2.4;
       --erode-drift: 0.15;
+      /* The still follows the same curve: all of it down to his jaw, then an oval that narrows to his chest. */
+      --still-fade:
+        linear-gradient(#000 72%, transparent 76%), radial-gradient(ellipse 38.2% 70% at 50% 30%, #000 80%, transparent);
     }
 
     .hero-front {
       grid-template-columns: minmax(0, min(var(--side), 27rem)) auto;
+      justify-content: space-between;
       /* The portrait is sized to the screen here, so the text is too, down to a phone on its side. */
       min-height: max(100svh, 22rem);
     }
 
+    /* The sentence and the two actions are one column again, beside him. */
+    .hero-lead {
+      display: grid;
+    }
+
     /* 10.9em is the longest line of the sentence once it is set on three. */
     .hero-statement {
-      font-size: clamp(1rem, var(--side) / 10.9, 1.75rem);
+      grid-column: auto;
+      max-width: none;
+      font-size: clamp(1.25rem, var(--side) / 10.9, 2.45rem);
     }
 
     .hero-role {

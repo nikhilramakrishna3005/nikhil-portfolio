@@ -43,6 +43,7 @@ uniform float uLight;      // 0 dark theme, 1 light theme
 uniform vec2 uParallax;    // CSS px of shift per unit of depth
 uniform vec2 uFocus;       // where assembly starts, 0..1 of the image
 uniform float uDotScale;   // dot diameter on screen against the stored one
+uniform float uLoose;      // share of the dots that fall as specks when they come loose. The rest just go out
 uniform vec3 uInk;
 uniform vec3 uPeak;        // colour of the brightest dots on the dark theme
 uniform vec3 uLensInk;
@@ -100,6 +101,10 @@ vec2 look(vec4 l, vec3 kind, float e, float height, float y, vec2 cut, float gon
   }
   // A red dot is drawn at full strength, unless the point is not seen at all on this theme.
   if (kind.x > 1.5 && strength > 0.0) strength = max(strength, 0.9);
+  // A fine picture holds many more dots than should fall. Only a share of them do, picked by a number
+  // of the dot's own. The others go out as they come loose, so what falls stays a thin scatter.
+  float falls = step(fract(aSeed.z * 61.0 + aSeed.w * 17.0), uLoose);
+  strength *= 1.0 - (1.0 - falls) * smoothstep(0.0, 0.35, e);
   // Dots that have come loose keep a little light on the dark theme, so cloth goes out in dim specks.
   // The few that turn red stay bright enough to show against the glow.
   float lit = mix(0.26, 0.8, step(aSeed.y, RED_SHARE));
