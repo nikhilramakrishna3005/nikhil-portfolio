@@ -2,6 +2,7 @@
 
 import type { Mode } from "@/lib/seats/simulate";
 import type { Phase } from "@/lib/seats/picture";
+import type { ShotName } from "@/lib/work/shots";
 
 export type Link = { label: string; href: string };
 
@@ -25,6 +26,8 @@ export type NowBuilding = {
   name: string;
   role: string;
   since: string;
+  /** The role and the date in one line, with {role} and {since} filled in. */
+  byline: string;
   summary: string;
 };
 
@@ -41,13 +44,60 @@ export type Project = {
   summary: string;
   stack: string[];
   repo: Link;
-  live?: Link & { note?: string };
+  /** `access` is how to get in where the live site asks for a code. */
+  live?: Link & { note?: string; access?: Link };
   note?: string;
   result?: SimulationResult;
 };
 
 /** A project whose research result may be quoted. */
 export type Researched = Project & { result: SimulationResult };
+
+/** A real screenshot from the project's repository or its live site. Never a drawn one. */
+export type Screenshot = {
+  /** The whole screen. It is always shown whole. */
+  file: ShotName;
+  /** Taken on a phone-sized screen, and shown in the outline of a phone. Any other is shown in the outline of a browser window. */
+  phone?: boolean;
+  /** Read out in place of the picture. */
+  alt: string;
+  caption: string;
+};
+
+/** One stop on a request's way through a system. */
+export type Stop = { name: string; text: string };
+
+/** A project shown at length in the work section. Every sentence comes from its repository. */
+export type Chapter = Project & {
+  /** Its address on the page. */
+  id: string;
+  /** One sentence each: what goes wrong without it, and the hardest engineering decision in it. */
+  problem: string;
+  decision: string;
+  shot: Screenshot;
+  /** "How it works": the stops one request passes, in order, and a line on what follows. */
+  path: Stop[];
+  after: string;
+  /** Where on this page it can be tried, for a project with no live site. */
+  demo?: Link;
+};
+
+export type WorkCopy = {
+  heading: string;
+  /** Names the list of links to the chapters. */
+  index: string;
+  /** Each stands right over the sentence or list it names. */
+  labels: { problem: string; decision: string; stack: string };
+  /** Opens the diagram. */
+  how: string;
+  /** Names the diagram, with the project's {name} filled in. */
+  path: string;
+  /** Follows the name of a repository in a link to it. */
+  source: string;
+  chapters: Chapter[];
+  /** Shown smaller, after the chapters. */
+  more: Project & { detail: string };
+};
 
 /**
  * Text with {names} in it, which the demo fills in as it runs: {contenders}, {seats}, {bots},
@@ -111,10 +161,11 @@ export type Site = {
   nowBuilding: NowBuilding;
   experience: Role[];
   education: Degree[];
-  projects: Project[];
+  projects: WorkCopy;
 };
 
 const github = "https://github.com/nikhilramakrishna3005";
+const email = "nikhilrk3005@gmail.com";
 
 const fairShot: Researched = {
   name: "FairShot",
@@ -139,10 +190,7 @@ export const site: Site = {
   intro: "I focus on the backend.",
   location: "Arlington, Virginia",
   availability: "Open to relocating",
-  email: {
-    label: "nikhilrk3005@gmail.com",
-    href: "mailto:nikhilrk3005@gmail.com",
-  },
+  email: { label: email, href: `mailto:${email}` },
   profiles: [
     { label: "GitHub", href: github },
     {
@@ -223,6 +271,7 @@ export const site: Site = {
     name: "Rhaener AI",
     role: "Founder",
     since: "Oct 2026",
+    byline: "{role}, since {since}.",
     summary:
       "A personal AI platform that learns how people work, learn and grow.",
   },
@@ -266,35 +315,128 @@ export const site: Site = {
       date: "2021",
     },
   ],
-  projects: [
-    fairShot,
-    {
-      name: "DialGuard",
-      summary: "Pre-call policy engine safe under simultaneous requests.",
-      stack: ["Next.js", "TypeScript", "Neon PostgreSQL"],
-      repo: { label: "DialGuard", href: `${github}/DialGuard` },
-      live: {
-        label: "dial-guard.vercel.app",
-        href: "https://dial-guard.vercel.app",
-        note: "Needs an access code.",
+  projects: {
+    heading: "Work",
+    index: "Projects",
+    labels: { problem: "Problem", decision: "Hardest decision", stack: "Stack" },
+    how: "How it works",
+    path: "The path of one request through {name}",
+    source: "on GitHub",
+    chapters: [
+      {
+        ...fairShot,
+        id: "fairshot",
+        problem:
+          "When scarce appointments go to whoever sends the first request, people refreshing a page by hand lose to automation.",
+        decision:
+          "The queue lives in PostgreSQL beside the seats, not in Redis, so using an admission and holding a seat is one transaction: both happen or neither does.",
+        shot: {
+          file: "fairshot-waiting-room",
+          alt: "FairShot waiting room. A ring counts down to the draw, beside the words: You're in. The draw is pending.",
+          caption:
+            "The waiting room. The order is drawn when registration closes, so joining first gives no advantage.",
+        },
+        path: [
+          { name: "Browser", text: "The React app joins the queue while registration is open." },
+          { name: "nginx", text: "Serves the app and passes API calls on to the server." },
+          {
+            name: "Spring Boot, admission",
+            text: "Keeps the queue. Each account gets one entry, and joining early earns no better rank.",
+          },
+          {
+            name: "Spring Boot, allocator",
+            text: "Runs on a timer: draws the order once registration closes, then admits a few at a time, in rank order.",
+          },
+          { name: "PostgreSQL", text: "Using the admission and holding the seat happen in one transaction." },
+        ],
+        after: "If a hold ends unpaid, the seat is offered to the next person in line, not to the fastest request.",
+        // The id of the heading in components/last-seats.tsx.
+        demo: { label: "See the seat demo and its results", href: "#last-seats" },
       },
-    },
-    {
-      name: "TapAct",
-      summary: "Activity tracker with 1v1 duels and offline sync.",
-      stack: ["Next.js", "Supabase"],
-      repo: { label: "TapAct", href: `${github}/TapAct` },
-      live: {
-        label: "tap-act.vercel.app",
-        href: "https://tap-act.vercel.app",
+      {
+        name: "DialGuard",
+        summary: "Pre-call policy engine safe under simultaneous requests.",
+        stack: ["Next.js", "TypeScript", "Neon PostgreSQL"],
+        repo: { label: "DialGuard", href: `${github}/DialGuard` },
+        live: {
+          label: "dial-guard.vercel.app",
+          href: "https://dial-guard.vercel.app",
+          note: "Needs an access code.",
+          access: { label: "Ask for one by email", href: `mailto:${email}` },
+        },
+        id: "dialguard",
+        problem:
+          "Before a sales rep dials, something has to check calling hours, call limits and opt-outs, and say why a call is stopped.",
+        decision:
+          "Each decision locks the person being called, not the rep or the number, so two reps can never both take the last allowed attempt.",
+        shot: {
+          file: "dialguard-race",
+          alt: "DialGuard scenario: two reps, one attempt left. One rep's answer reads Checks passed, got the last attempt. The other reads Don't call, this contact has reached today's call limit.",
+          caption:
+            "Two reps press call at the same moment with one attempt left. Only one gets it. Made-up people, simulated calls.",
+        },
+        path: [
+          {
+            name: "Dial screen",
+            text: "A rep presses call. The request carries a unique key, so a retry never counts twice.",
+          },
+          { name: "API route", text: "Checks the session and the input before any query runs." },
+          {
+            name: "Transaction",
+            text: "Locks the request's key, then the contact. Other requests for that person wait.",
+          },
+          {
+            name: "Policy engine",
+            text: "Pure functions with no database and no clock of their own: allowed, blocked or review.",
+          },
+          {
+            name: "Neon PostgreSQL",
+            text: "Saves the decision with its evidence and, only if allowed, reserves the attempt.",
+          },
+        ],
+        after: "Decisions cannot be changed or deleted. Each keeps the facts and policy versions behind it.",
       },
-    },
-    {
+      {
+        name: "TapAct",
+        summary: "Activity tracker with 1v1 duels and offline sync.",
+        stack: ["Next.js", "Supabase"],
+        repo: { label: "TapAct", href: `${github}/TapAct` },
+        live: {
+          label: "tap-act.vercel.app",
+          href: "https://tap-act.vercel.app",
+        },
+        id: "tapact",
+        problem:
+          "A time tracker has to keep working offline and on several devices, without ever counting the same minutes twice.",
+        decision:
+          "Devices sync the timer segments themselves, not daily totals, because two devices' 30 minutes may be the same 30 minutes.",
+        shot: {
+          file: "tapact-orbit",
+          phone: true,
+          alt: "TapAct on a phone. A ring shows today's tracked time as coloured arcs, with a Coding timer running at its centre.",
+          caption: "The day orbit. Each activity's time today is an arc against the daily target.",
+        },
+        path: [
+          { name: "Tap", text: "Starts or stops a timer. It is saved on the device first, so it works offline." },
+          { name: "Outbox", text: "Each change adds its exact timer segment, which stays until the server confirms it." },
+          { name: "Sync", text: "Runs after changes, on reconnect and on focus. Only one tab syncs at a time." },
+          {
+            name: "Supabase",
+            text: "Database triggers enforce the merge rules, so a stale or repeated upload cannot overwrite newer data.",
+          },
+          { name: "Every device", text: "Rebuilds daily totals from the segments, so time is never counted twice." },
+        ],
+        after: "Duel points are worked out on the server from the same segments. Devices never send points.",
+      },
+    ],
+    more: {
       name: "NutriCart AI",
       summary: "Budget meal planner.",
+      detail:
+        "Chat is only the way in. Plans, stores, basket, meals and nutrition come back as structured sections.",
       stack: ["Next.js", "FastAPI", "Gemini"],
       repo: { label: "nutricart-ai", href: `${github}/nutricart-ai` },
       note: "2nd place at a hackathon.",
     },
-  ],
+  },
 };

@@ -1,0 +1,56 @@
+{
+  "fairshot-waiting-room": {
+    "width": 2880,
+    "height": 1800,
+    "files": [
+      {
+        "file": "fairshot-waiting-room-960.webp",
+        "width": 960
+      },
+      {
+        "file": "fairshot-waiting-room-1280.webp",
+        "width": 1280
+      },
+      {
+        "file": "fairshot-waiting-room-1920.webp",
+        "width": 1920
+      },
+      {
+        "file": "fairshot-waiting-room-2880.webp",
+        "width": 2880
+      }
+    ]
+  },
+  "dialguard-race": {
+    "width": 1440,
+    "height": 1074,
+    "files": [
+      {
+        "file": "dialguard-race-960.webp",
+        "width": 960
+      },
+      {
+        "file": "dialguard-race-1440.webp",
+        "width": 1440
+      }
+    ]
+  },
+  "tapact-orbit": {
+    "width": 1170,
+    "height": 2532,
+    "files": [
+      {
+        "file": "tapact-orbit-640.webp",
+        "width": 640
+      },
+      {
+        "file": "tapact-orbit-900.webp",
+        "width": 900
+      },
+      {
+        "file": "tapact-orbit-1170.webp",
+        "width": 1170
+      }
+    ]
+  }
+}

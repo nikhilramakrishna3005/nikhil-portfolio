@@ -1352,3 +1352,761 @@
     }
   }
 }
+
+/*
+ * Work. Three projects as chapters, then a smaller entry, then a note on what he is building now.
+ * Each chapter is built around one real screenshot and laid out its own way on wide screens: the
+ * picture first with the text beside it, the text first with the picture beside it, and a phone
+ * between two columns of text. On narrow screens all three are one column, in the same order.
+ *
+ * A screenshot is always shown whole, in the outline of a browser window or of a phone. On a
+ * screen 1440 wide and 900 tall, a chapter with its diagram closed fits the screen from its name
+ * to "How it works". The widths of the columns below are what make that so.
+ *
+ * As the page scrolls a chapter comes forward and then recedes. WorkMotion sets --near and --far
+ * on it, both 0 to 1. Only the screenshot changes size. Text is never scaled or blurred, so it
+ * stays sharp the whole time: it only dims with the rest of its chapter.
+ */
+@layer components {
+  .work {
+    --gutter: 1.25rem;
+    /* From one chapter to the next: the same space a section starts with, and no more. */
+    --between: 5rem;
+    container-type: inline-size;
+    padding: 4.5rem var(--gutter) 5rem;
+  }
+
+  .work-top {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 3.5rem;
+  }
+
+  .work-heading {
+    font-size: clamp(4rem, 18cqw, 7.5rem);
+    line-height: 0.92;
+  }
+
+  .work-index {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.5rem;
+  }
+
+  /* A small line that names what is under it. */
+  .work-label,
+  .chapter-facts dt {
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+  }
+
+  .chapters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--between);
+  }
+
+  .chapter {
+    /* 1 once it has come forward, and 1 once it has receded. At rest it stands at the front. */
+    --near: 1;
+    --far: 0;
+    --name-size: clamp(2.75rem, 1.4rem + 6cqw, 4.75rem);
+    /*
+     * How far below the top of its line the capitals start: 0.123em for the name and 0.31em for a
+     * label, measured from the two fonts at these line heights. Where a name, a picture and a label
+     * stand side by side, these put their tops on one line.
+     */
+    --cap: calc(var(--name-size) * 0.123);
+    --label-cap: calc(0.875rem * 0.31);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+    /* A link to a chapter stops a little above it. */
+    scroll-margin-top: 1.5rem;
+    opacity: calc((0.4 + 0.6 * var(--near)) * (1 - 0.55 * var(--far)));
+  }
+
+  /* Whatever has the keyboard's focus can be seen. A click does not hold a chapter at the front. */
+  .chapter:has(:focus-visible) {
+    opacity: 1;
+  }
+
+  .chapter-name {
+    font-size: var(--name-size);
+    line-height: 0.95;
+  }
+
+  .chapter-intro {
+    margin-top: 0.875rem;
+  }
+
+  .chapter-summary {
+    max-width: 22em;
+    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
+    font-weight: 500;
+    line-height: 1.24;
+    letter-spacing: -0.014em;
+    text-wrap: balance;
+  }
+
+  .chapter-note {
+    margin-top: 0.5rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .chapter-figure {
+    display: grid;
+    gap: 0.875rem;
+    min-width: 0;
+  }
+
+  /* The one thing that changes size with depth. A picture can, where text would lose its edge. */
+  .chapter-shot {
+    scale: calc(0.93 + 0.07 * var(--near) - 0.07 * var(--far));
+  }
+
+  .chapter-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /*
+   * The outline of a browser window around a screenshot taken at a desktop's size: a bar with three
+   * dots, a thin rim, rounded corners and a soft shadow, so it stands on the page as the phone
+   * does. No address and no tabs, nothing that is not in the screenshot. The screenshot sits
+   * whole inside the rim and is never cut to fit.
+   */
+  .chapter-shot:not([data-phone]) {
+    --bar: 1.5rem;
+    --bar-dot: 0.375rem;
+    --rim: 0.25rem;
+    --corner: 0.625rem;
+    --dots: color-mix(in oklab, var(--ink) 24%, var(--ground));
+    padding: 0 var(--rim) var(--rim);
+    border: 1px solid color-mix(in oklab, var(--ink) 20%, var(--ground));
+    border-radius: var(--corner);
+    background: color-mix(in oklab, var(--ink) 8%, var(--ground));
+    box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in oklab, var(--ink) 32%, transparent);
+  }
+
+  /* The three dots: one, and two copies of it. Around it, the bar. */
+  .chapter-shot:not([data-phone])::before {
+    display: block;
+    width: var(--bar-dot);
+    height: var(--bar-dot);
+    margin: calc((var(--bar) - var(--bar-dot)) / 2) calc(var(--bar) / 2 - var(--rim));
+    border-radius: 50%;
+    background: var(--dots);
+    box-shadow:
+      calc(var(--bar-dot) * 1.75) 0 var(--dots),
+      calc(var(--bar-dot) * 3.5) 0 var(--dots);
+    content: "";
+  }
+
+  /* Its lower corners follow the frame's. */
+  .chapter-shot:not([data-phone]) img {
+    border-radius: 0.125rem 0.125rem calc(var(--corner) - var(--rim)) calc(var(--corner) - var(--rim));
+  }
+
+  /* On the dark page a light screenshot is turned down a little, so it does not glare. */
+  [data-theme="dark"] .chapter-shot:not([data-phone]) {
+    box-shadow:
+      0 0.5rem 1.25rem -0.5rem rgb(0 0 0 / 0.55),
+      0 2rem 4rem -1.5rem rgb(0 0 0 / 0.85);
+  }
+
+  [data-theme="dark"] .chapter-shot:not([data-phone]) img {
+    filter: brightness(0.88);
+  }
+
+  /*
+   * The outline of a phone around a screenshot taken at a phone's size: a rim and rounded corners,
+   * nothing else. No clock, no notch, nothing that is not in the screenshot.
+   */
+  .chapter-shot[data-phone] {
+    --phone: min(74cqw, 20rem);
+    width: var(--phone);
+    margin-inline: auto;
+    padding: calc(var(--phone) * 0.028);
+    /* Lighter than the page's own lines, so the rim shows around a dark screen. */
+    border: 1px solid color-mix(in oklab, var(--ink) 26%, var(--ground));
+    border-radius: calc(var(--phone) * 0.15);
+    background: color-mix(in oklab, var(--ink) 7%, var(--ground));
+  }
+
+  .chapter-shot[data-phone] img {
+    border-radius: calc(var(--phone) * 0.122);
+  }
+
+  .chapter-figure figcaption {
+    /* Room for one line under a wide screenshot. Under the phone it takes the phone's width. */
+    max-width: 60em;
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  .chapter-facts {
+    display: grid;
+    align-content: start;
+    gap: 1.25rem;
+  }
+
+  .chapter-facts dd {
+    max-width: 36em;
+    margin-top: 0.3rem;
+    /* Stronger than the muted text elsewhere: this is the chapter's reading text. */
+    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    font-size: 1.0625rem;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  /* What it is built with, on one line, a dot between each. */
+  .work-stack {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .work-stack li {
+    display: flex;
+    align-items: center;
+  }
+
+  .work-stack li:not(:last-child)::after {
+    width: 0.25rem;
+    height: 0.25rem;
+    margin-inline: 0.625rem;
+    border-radius: 50%;
+    background: var(--muted);
+    content: "";
+  }
+
+  /* One link to a row: the live site, then the code. */
+  .chapter-links {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+  }
+
+  .chapter-links .text-link {
+    align-items: center;
+  }
+
+  /* Right under the link it is about. */
+  .chapter-access {
+    margin-bottom: 0.5rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  /* A link inside a sentence. */
+  .inline-link {
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: underline 2px var(--action);
+    text-underline-offset: 0.3em;
+  }
+
+  .inline-link:hover {
+    text-decoration-thickness: 4px;
+  }
+
+  /*
+   * "How it works": closed until asked for. It is a <details>, so it opens without scripts and a
+   * search of the page finds what is inside. Its summary is a control in the page's own terms: the
+   * arrow in a red square, as on the hero's button, with its name beside it. No border, no card.
+   */
+  .how summary {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    width: fit-content;
+    padding-inline-end: 0.75rem;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .how summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .how-mark {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    background: var(--action);
+    color: var(--on-action);
+  }
+
+  .how summary:hover .how-mark {
+    background: var(--action-hover);
+  }
+
+  /* The arrow leans the way a press would take it: down to open, up to close. */
+  .how summary:hover .how-arrow {
+    translate: 0 0.1875rem;
+  }
+
+  .how[open] .how-arrow {
+    rotate: 180deg;
+  }
+
+  .how[open] summary:hover .how-arrow {
+    translate: 0 -0.1875rem;
+  }
+
+  .how-body {
+    /* How long the request takes from one stop to the next. */
+    --pace: 0.62s;
+    padding-top: 1.75rem;
+  }
+
+  /*
+   * The path of one request: a dot for each stop, a line from each to the next. On narrow screens
+   * it runs down the page, on wide ones across it. --at is a stop's place in the order, from 0.
+   */
+  .path {
+    --dot: 0.625rem;
+    /* Where a stop's dot sits so that it is level with the middle of its name. */
+    --level: 0.34rem;
+    /* Room left clear between a dot and the line. */
+    --clear: 0.3rem;
+    /* The line to the next stop grows from nothing, along the way the path runs. */
+    --grow-from: 1 0;
+    display: grid;
+  }
+
+  .path li {
+    position: relative;
+    padding: 0 0 1.5rem calc(var(--dot) + 1.125rem);
+  }
+
+  .path li:last-child {
+    padding-bottom: 0;
+  }
+
+  /* The way on, before the request has taken it: a faint line. */
+  .path li:not(:last-child) {
+    background: linear-gradient(var(--line), var(--line)) no-repeat calc(var(--dot) / 2 - 0.5px)
+      calc(var(--level) + var(--dot) + var(--clear)) / 1px calc(100% - var(--dot) - 2 * var(--clear));
+  }
+
+  .path li::before {
+    position: absolute;
+    top: var(--level);
+    left: 0;
+    width: var(--dot);
+    height: var(--dot);
+    border-radius: 50%;
+    background: var(--ink);
+    content: "";
+  }
+
+  /* The way the request took: red, as an underline is. */
+  .path li:not(:last-child)::after {
+    position: absolute;
+    top: calc(var(--level) + var(--dot) + var(--clear));
+    bottom: calc(var(--clear) - var(--level));
+    left: calc(var(--dot) / 2 - 1px);
+    width: 2px;
+    background: var(--action);
+    transform-origin: 0 0;
+    content: "";
+  }
+
+  .path-name {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .path-text {
+    max-width: 30em;
+    margin-top: 0.25rem;
+    color: color-mix(in oklab, var(--ink) 82%, var(--ground));
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  /* What happens after the last stop. */
+  .path-after {
+    max-width: 44em;
+    margin-top: 1.5rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  /* The smaller entry: no picture, one row. */
+  .work-more {
+    display: grid;
+    gap: 1rem;
+    margin-top: var(--between);
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 1.5rem;
+  }
+
+  .work-more-name {
+    font-size: clamp(1.75rem, 1.3rem + 2cqw, 2.5rem);
+    line-height: 1;
+  }
+
+  .work-more-text {
+    max-width: 34em;
+    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    font-size: 1.0625rem;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  .work-more-end {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 0.25rem;
+  }
+
+  /* What he is building now: a note in a sentence, not a project. */
+  .work-now {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 3.5rem;
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .work-now p {
+    max-width: 30em;
+    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.014em;
+    text-wrap: pretty;
+  }
+
+  .work-now strong {
+    margin-inline: 0 0.25em;
+  }
+
+  .work-now span {
+    color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .how-arrow {
+      transition:
+        rotate 0.25s ease-out,
+        translate 0.2s ease-out;
+    }
+
+    /* Where the browser can animate a height it does not know, opening and closing take a moment. */
+    .how {
+      interpolate-size: allow-keywords;
+    }
+
+    .how::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+        content-visibility 0.45s allow-discrete;
+    }
+
+    .how[open]::details-content {
+      block-size: auto;
+    }
+
+    /*
+     * Opening the diagram sends one request down the path, once: each stop comes up as the request
+     * reaches it, then the line to the next is drawn. Closing and opening again plays it again.
+     */
+    .how[open] .path li {
+      animation: stop-reached 0.4s ease-out both;
+      animation-delay: calc(0.3s + var(--at) * var(--pace));
+    }
+
+    .how[open] .path li::before {
+      animation: stop-ring 0.7s ease-out both;
+      animation-delay: calc(0.3s + var(--at) * var(--pace));
+    }
+
+    .how[open] .path li::after {
+      animation: way-taken calc(var(--pace) - 0.12s) ease-in-out both;
+      animation-delay: calc(0.42s + var(--at) * var(--pace));
+    }
+
+    .how[open] .path-after {
+      animation: stop-reached 0.5s ease-out both;
+      animation-delay: calc(0.3s + var(--stops) * var(--pace));
+    }
+  }
+
+  @keyframes stop-reached {
+    from {
+      opacity: 0.3;
+    }
+  }
+
+  @keyframes stop-ring {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--ink) 60%, transparent);
+    }
+
+    to {
+      box-shadow: 0 0 0 0.5rem transparent;
+    }
+  }
+
+  @keyframes way-taken {
+    from {
+      scale: var(--grow-from);
+    }
+  }
+
+  /* Upright tablets and narrow windows: still one column, with the two sentences side by side. */
+  @media (min-width: 640px) {
+    .work {
+      --gutter: 2rem;
+      --between: 6.5rem;
+      padding-block: 6.5rem 7rem;
+    }
+
+    .work-top {
+      margin-bottom: 5rem;
+    }
+
+    .chapter {
+      gap: 2rem;
+    }
+
+    .chapter-shot:not([data-phone]) {
+      --bar: 2rem;
+      --bar-dot: 0.5rem;
+      --rim: 0.3125rem;
+      --corner: 0.75rem;
+    }
+
+    .chapter-shot[data-phone] {
+      --phone: 20rem;
+    }
+
+    .chapter-facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 2.5rem;
+    }
+
+    .chapter-facts > :last-child {
+      grid-column: 1 / -1;
+    }
+
+    .chapter-facts dd {
+      font-size: 1.125rem;
+    }
+
+    .work-more {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 2.5rem;
+    }
+
+    .work-more > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* Where there is room for five stops in a row, the path runs across the page. */
+  @container (min-width: 60rem) {
+    .path {
+      --grow-from: 0 1;
+      grid-template-columns: repeat(var(--stops), minmax(0, 1fr));
+    }
+
+    .path li,
+    .path li:last-child {
+      padding: calc(var(--dot) + 1rem) 1.75rem 0 0;
+    }
+
+    .path li:not(:last-child) {
+      background: linear-gradient(var(--line), var(--line)) no-repeat calc(var(--dot) + var(--clear))
+        calc(var(--dot) / 2 - 0.5px) / calc(100% - var(--dot) - 2 * var(--clear)) 1px;
+    }
+
+    .path li::before {
+      top: 0;
+    }
+
+    .path li:not(:last-child)::after {
+      top: calc(var(--dot) / 2 - 1px);
+      right: var(--clear);
+      bottom: auto;
+      left: calc(var(--dot) + var(--clear));
+      width: auto;
+      height: 2px;
+    }
+
+    .path-after {
+      margin-top: 1.75rem;
+    }
+  }
+
+  /* Wide screens: each chapter in its own layout. */
+  @media (min-width: 1100px) {
+    .work {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      --between: 7rem;
+      padding-block: 7rem 8rem;
+    }
+
+    .work-top {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      margin-bottom: 6rem;
+    }
+
+    .work-index {
+      column-gap: 2rem;
+    }
+
+    .chapter {
+      /* The width of a layout's two columns together: all of it but the gap between them. */
+      --row: calc(100% - 3rem);
+      gap: 2rem 3rem;
+    }
+
+    .chapter-head {
+      grid-area: head;
+    }
+
+    .chapter-figure {
+      grid-area: figure;
+      align-self: start;
+    }
+
+    .chapter-facts {
+      grid-area: facts;
+      grid-template-columns: none;
+    }
+
+    .chapter-links {
+      grid-area: links;
+    }
+
+    .how {
+      grid-area: how;
+    }
+
+    /*
+     * The picture first, the text beside it, the name over both. The picture is as large as the
+     * screen lets the whole chapter be seen at once: seven tenths of the width where the screen is
+     * tall enough, less on a shorter one, never under 58 hundredths. 19rem is what this layout
+     * holds above and below a screenshot, with a little air; --shape is the screenshot's width
+     * over its height. The text keeps a column wide enough to read.
+     */
+    .chapter[data-layout="picture-first"] {
+      --picture: min(
+        var(--row) * 0.7,
+        var(--row) - 20rem,
+        max(var(--row) * 0.58, (100svh - 19rem) * var(--shape) + 0.75rem)
+      );
+      grid-template-columns: var(--picture) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr auto;
+      grid-template-areas:
+        "head head"
+        "figure facts"
+        "figure links"
+        "how how";
+    }
+
+    /* What it is stands on the name's last line, over the text column it leads into. */
+    .chapter[data-layout="picture-first"] .chapter-head {
+      display: grid;
+      grid-template-columns: subgrid;
+      align-items: end;
+      align-items: last baseline;
+    }
+
+    .chapter[data-layout="picture-first"] .chapter-intro {
+      margin-top: 0;
+    }
+
+    /* The first label's capitals start level with the top of the picture. */
+    .chapter[data-layout="picture-first"] .chapter-facts {
+      margin-top: calc(-1 * var(--label-cap));
+    }
+
+    /*
+     * The text first, in a column of its own from the name down, the picture beside it. The
+     * picture takes two thirds of the width, or less on a short screen, as above: this layout
+     * holds 14rem above and below a screenshot. The name is set no larger than the narrowest its
+     * column gets can hold: 5.76 is the width of the longest name here, in em.
+     */
+    .chapter[data-layout="text-first"] {
+      --name-size: min(4.75rem, (100cqw - 3rem) / 3 / 5.76);
+      --picture: min(var(--row) * 2 / 3, max(var(--row) * 0.58, (100svh - 14rem) * var(--shape) + 0.75rem));
+      grid-template-columns: minmax(0, 1fr) var(--picture);
+      grid-template-rows: auto auto 1fr auto;
+      grid-template-areas:
+        "head figure"
+        "facts figure"
+        "links figure"
+        "how how";
+    }
+
+    /* The picture starts level with the top of the name's capitals. */
+    .chapter[data-layout="text-first"] .chapter-figure {
+      margin-top: var(--cap);
+    }
+
+    /*
+     * A phone between two columns of text, both starting level with its top: the name, what it is
+     * and the links on its left, the sentences on its right.
+     */
+    .chapter[data-layout="phone"] {
+      --phone: clamp(17rem, 23cqw, 21rem);
+      grid-template-columns: minmax(0, 1fr) var(--phone) minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas:
+        "head figure facts"
+        "links figure facts"
+        "how how how";
+    }
+
+    .chapter[data-layout="phone"] .chapter-shot {
+      --phone: inherit;
+    }
+
+    .chapter[data-layout="phone"] .chapter-figure {
+      margin-top: var(--cap);
+    }
+
+    .chapter[data-layout="phone"] .chapter-facts {
+      margin-top: calc(var(--cap) - var(--label-cap));
+    }
+
+    /* Three columns, in line with the chapters above. */
+    .work-more {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 3rem;
+    }
+
+    .work-more > :first-child {
+      grid-column: auto;
+    }
+  }
+}
