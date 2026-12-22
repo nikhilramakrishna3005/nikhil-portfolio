@@ -6,17 +6,84 @@ import type { ShotName } from "@/lib/work/shots";
 
 export type Link = { label: string; href: string };
 
+/** A job shown in a line or two. */
 export type Role = {
   title: string;
   company: string;
-  location?: string;
-  start: string;
-  end: string;
+  period: string;
   summary?: string;
-  points?: string[];
 };
 
 export type Degree = { degree: string; school: string; date: string };
+
+/** One side of a comparison of two durations. `minutes` is what the picture draws: one length, or a range. */
+export type Duration = { label: string; value: string; minutes: number | [number, number] };
+
+export type ExperienceCopy = {
+  heading: string;
+  /** The job shown at length. Its id is its address on the page. */
+  main: Role & {
+    id: string;
+    location: string;
+    facts: { label: string; text: string }[];
+    /** One change, shown as two rows of dots on one scale. */
+    query: { label: string; before: Duration; after: Duration; scale: string };
+  };
+  earlier: { label: string; roles: Role[] };
+  education: { label: string; degrees: Degree[] };
+};
+
+/** A skill and where on this page it was used: a project's chapter or a job. */
+export type Skill = { name: string; proof: Link[] };
+
+export type SkillsCopy = {
+  heading: string;
+  /** Says what the links beside each skill are. */
+  note: string;
+  /** Skills grouped by what he does with them. */
+  groups: { title: string; skills: Skill[] }[];
+};
+
+export type ContactCopy = {
+  /** Its two lines. */
+  heading: [string, string];
+  /** The button beside the address, the same once it has worked, and what is said if it cannot. */
+  copy: string;
+  copied: string;
+  failed: string;
+  /** Names the list of links under the address, and gives the profiles in it. The resume follows them. */
+  links: string;
+  profiles: Link[];
+};
+
+export type NavCopy = {
+  /** Names the bar. */
+  label: string;
+  /** The link back to the top, which shows his name. */
+  top: Link;
+  /** The sections the bar lists, in page order. The one being read is marked. */
+  sections: Link[];
+  menu: {
+    /** The button that opens the menu, and the keys that do the same on a Mac and elsewhere. */
+    open: string;
+    keys: { mac: string; other: string };
+    /** Names the menu, and stands in its empty search field. */
+    title: string;
+    search: string;
+    groups: { sections: string; projects: string; actions: string };
+    /** Every section the menu can jump to, in page order. */
+    sections: Link[];
+    /** The two actions, and what is said once the address has been copied, or could not be. */
+    copyEmail: string;
+    copied: string;
+    failed: string;
+    openResume: string;
+    /** Shown when nothing matches what was typed. */
+    empty: string;
+    /** The keys that work in the menu, shown along its foot. */
+    hints: { move: string; choose: string; close: string };
+  };
+};
 
 /** One kind of work, said in a sentence. */
 export type Practice = { title: string; text: string };
@@ -95,8 +162,8 @@ export type WorkCopy = {
   /** Follows the name of a repository in a link to it. */
   source: string;
   chapters: Chapter[];
-  /** Shown smaller, after the chapters. */
-  more: Project & { detail: string };
+  /** Shown smaller, after the chapters. Its id is its address on the page. */
+  more: Project & { id: string; detail: string };
 };
 
 /**
@@ -159,13 +226,53 @@ export type Site = {
   };
   lastSeats: SeatsCopy;
   nowBuilding: NowBuilding;
-  experience: Role[];
-  education: Degree[];
   projects: WorkCopy;
+  experience: ExperienceCopy;
+  skills: SkillsCopy;
+  contact: ContactCopy;
+  nav: NavCopy;
 };
 
 const github = "https://github.com/nikhilramakrishna3005";
 const email = "nikhilrk3005@gmail.com";
+
+/** Addresses on the page. Each section sets its own from here, so a link to it cannot go stale. */
+export const ids = {
+  seats: "last-seats",
+  work: "work",
+  fairShot: "fairshot",
+  dialGuard: "dialguard",
+  tapAct: "tapact",
+  nutriCart: "nutricart-ai",
+  experience: "experience",
+  mercedes: "mercedes-benz",
+  skills: "skills",
+  contact: "contact",
+};
+
+/** Where a skill was used. Each leads to that project's chapter or to that job. */
+const at = {
+  mercedes: { label: "Mercedes-Benz R&D", href: `#${ids.mercedes}` },
+  fairShot: { label: "FairShot", href: `#${ids.fairShot}` },
+  dialGuard: { label: "DialGuard", href: `#${ids.dialGuard}` },
+  tapAct: { label: "TapAct", href: `#${ids.tapAct}` },
+  nutriCart: { label: "NutriCart AI", href: `#${ids.nutriCart}` },
+} satisfies Record<string, Link>;
+
+const profiles = {
+  github: { label: "GitHub", href: github },
+  linkedin: { label: "LinkedIn", href: "https://www.linkedin.com/in/nikhil-rama-krishna3005" },
+} satisfies Record<string, Link>;
+
+/** The sections a visitor can jump to, as the bar and the menu name them. */
+const sections = {
+  top: { label: "Top", href: "#top" },
+  seats: { label: "Who gets the last seats?", href: `#${ids.seats}` },
+  work: { label: "Work", href: `#${ids.work}` },
+  experience: { label: "Experience", href: `#${ids.experience}` },
+  skills: { label: "Skills", href: `#${ids.skills}` },
+  contact: { label: "Contact", href: `#${ids.contact}` },
+} satisfies Record<string, Link>;
 
 const fairShot: Researched = {
   name: "FairShot",
@@ -191,15 +298,9 @@ export const site: Site = {
   location: "Arlington, Virginia",
   availability: "Open to relocating",
   email: { label: email, href: `mailto:${email}` },
-  profiles: [
-    { label: "GitHub", href: github },
-    {
-      label: "LinkedIn",
-      href: "https://www.linkedin.com/in/nikhil-rama-krishna3005",
-    },
-  ],
+  profiles: [profiles.github, profiles.linkedin],
   resume: { label: "Resume", href: "/resume.pdf", format: "PDF" },
-  work: { label: "View work", href: "#work" },
+  work: { label: "View work", href: `#${ids.work}` },
   portrait: "Portrait of Nikhil Rama Krishna, drawn in dots.",
   whatIDo: {
     heading: "What I do",
@@ -275,46 +376,6 @@ export const site: Site = {
     summary:
       "A personal AI platform that learns how people work, learn and grow.",
   },
-  experience: [
-    {
-      title: "Software Engineer",
-      company: "Mercedes-Benz R&D",
-      location: "Bengaluru",
-      start: "Aug 2021",
-      end: "Jul 2024",
-      summary: "Gepard: 15 to 20 microservices, 4 production plants.",
-      points: [
-        "32+ REST APIs in Java and Spring Boot.",
-        "One SQL query cut from about 15 minutes to 7 to 8 minutes.",
-        "Team of 12: code reviews, onboarding, Scrum Master.",
-      ],
-    },
-    {
-      title: "Intern",
-      company: "Mercedes-Benz R&D",
-      start: "Apr 2021",
-      end: "Jul 2021",
-      summary: "6 ProdFlix widgets for factory workers.",
-    },
-    {
-      title: "Intern",
-      company: "GOGAME",
-      start: "Jan 2021",
-      end: "Mar 2021",
-    },
-  ],
-  education: [
-    {
-      degree: "MS Computer Science",
-      school: "George Washington University",
-      date: "Dec 2026",
-    },
-    {
-      degree: "B.Tech Computer Science",
-      school: "CHRIST University",
-      date: "2021",
-    },
-  ],
   projects: {
     heading: "Work",
     index: "Projects",
@@ -325,7 +386,7 @@ export const site: Site = {
     chapters: [
       {
         ...fairShot,
-        id: "fairshot",
+        id: ids.fairShot,
         problem:
           "When scarce appointments go to whoever sends the first request, people refreshing a page by hand lose to automation.",
         decision:
@@ -350,8 +411,7 @@ export const site: Site = {
           { name: "PostgreSQL", text: "Using the admission and holding the seat happen in one transaction." },
         ],
         after: "If a hold ends unpaid, the seat is offered to the next person in line, not to the fastest request.",
-        // The id of the heading in components/last-seats.tsx.
-        demo: { label: "See the seat demo and its results", href: "#last-seats" },
+        demo: { label: "See the seat demo and its results", href: `#${ids.seats}` },
       },
       {
         name: "DialGuard",
@@ -364,7 +424,7 @@ export const site: Site = {
           note: "Needs an access code.",
           access: { label: "Ask for one by email", href: `mailto:${email}` },
         },
-        id: "dialguard",
+        id: ids.dialGuard,
         problem:
           "Before a sales rep dials, something has to check calling hours, call limits and opt-outs, and say why a call is stopped.",
         decision:
@@ -405,7 +465,7 @@ export const site: Site = {
           label: "tap-act.vercel.app",
           href: "https://tap-act.vercel.app",
         },
-        id: "tapact",
+        id: ids.tapAct,
         problem:
           "A time tracker has to keep working offline and on several devices, without ever counting the same minutes twice.",
         decision:
@@ -430,6 +490,7 @@ export const site: Site = {
       },
     ],
     more: {
+      id: ids.nutriCart,
       name: "NutriCart AI",
       summary: "Budget meal planner.",
       detail:
@@ -437,6 +498,137 @@ export const site: Site = {
       stack: ["Next.js", "FastAPI", "Gemini"],
       repo: { label: "nutricart-ai", href: `${github}/nutricart-ai` },
       note: "2nd place at a hackathon.",
+    },
+  },
+  experience: {
+    heading: "Experience",
+    main: {
+      id: ids.mercedes,
+      title: "Software Engineer",
+      company: "Mercedes-Benz R&D",
+      location: "Bengaluru",
+      period: "Aug 2021 to Jul 2024",
+      facts: [
+        { label: "Gepard", text: "15 to 20 microservices, used by 4 production plants." },
+        { label: "APIs", text: "32+ REST APIs in Java and Spring Boot." },
+        { label: "Team", text: "A team of 12: code reviews, onboarding, Scrum Master." },
+      ],
+      query: {
+        label: "One SQL query",
+        before: { label: "Before", value: "about 15 minutes", minutes: 15 },
+        after: { label: "After", value: "7 to 8 minutes", minutes: [7, 8] },
+        scale: "One dot is one minute.",
+      },
+    },
+    earlier: {
+      label: "Earlier",
+      roles: [
+        {
+          title: "Intern",
+          company: "Mercedes-Benz R&D",
+          period: "Apr to Jul 2021",
+          summary: "6 ProdFlix widgets for factory workers.",
+        },
+        { title: "Intern", company: "GOGAME", period: "Jan to Mar 2021" },
+      ],
+    },
+    education: {
+      label: "Education",
+      degrees: [
+        { degree: "MS Computer Science", school: "George Washington University", date: "Dec 2026" },
+        { degree: "B.Tech Computer Science", school: "CHRIST University", date: "2021" },
+      ],
+    },
+  },
+  // Every skill is named in AGENTS.md or used in the code of the repository it links to.
+  skills: {
+    heading: "Skills",
+    note: "Each one links to the project or job that proves it.",
+    groups: [
+      {
+        title: "Build APIs",
+        skills: [
+          { name: "Java", proof: [at.mercedes, at.fairShot] },
+          { name: "Spring Boot", proof: [at.mercedes, at.fairShot] },
+          { name: "REST APIs", proof: [at.mercedes] },
+          { name: "Microservices", proof: [at.mercedes] },
+          { name: "Next.js API routes", proof: [at.dialGuard] },
+          { name: "Python and FastAPI", proof: [at.nutriCart] },
+        ],
+      },
+      {
+        title: "Store data",
+        skills: [
+          { name: "SQL", proof: [at.mercedes, at.fairShot] },
+          { name: "PostgreSQL", proof: [at.fairShot, at.dialGuard] },
+          { name: "Transactions and locks", proof: [at.fairShot, at.dialGuard] },
+          { name: "Supabase", proof: [at.tapAct] },
+        ],
+      },
+      {
+        title: "Build interfaces",
+        skills: [
+          { name: "React", proof: [at.fairShot] },
+          { name: "Next.js", proof: [at.dialGuard, at.tapAct, at.nutriCart] },
+          { name: "TypeScript", proof: [at.dialGuard, at.tapAct] },
+          { name: "Offline sync", proof: [at.tapAct] },
+        ],
+      },
+      {
+        title: "Ship",
+        skills: [
+          { name: "Docker", proof: [at.fairShot] },
+          { name: "nginx", proof: [at.fairShot] },
+          { name: "Vercel", proof: [at.dialGuard, at.tapAct] },
+          { name: "Code reviews", proof: [at.mercedes] },
+          { name: "Scrum", proof: [at.mercedes] },
+        ],
+      },
+      {
+        title: "Test",
+        skills: [
+          { name: "JUnit and Testcontainers", proof: [at.fairShot] },
+          { name: "Concurrency tests", proof: [at.fairShot, at.dialGuard] },
+          { name: "Playwright", proof: [at.fairShot, at.dialGuard] },
+          { name: "Vitest", proof: [at.dialGuard, at.tapAct] },
+          { name: "k6 load tests", proof: [at.fairShot] },
+          { name: "pytest", proof: [at.nutriCart] },
+        ],
+      },
+    ],
+  },
+  contact: {
+    heading: ["Need someone", "on the backend?"],
+    copy: "Copy email",
+    copied: "Copied",
+    failed: "Copying did not work here. Select the address instead.",
+    links: "Elsewhere",
+    profiles: [profiles.linkedin, profiles.github],
+  },
+  nav: {
+    label: "Sections",
+    top: { label: "Nikhil Rama Krishna", href: "#top" },
+    sections: [sections.work, sections.experience, sections.contact],
+    menu: {
+      open: "Menu",
+      keys: { mac: "\u2318K", other: "Ctrl K" },
+      title: "Jump to",
+      search: "Search sections, projects and actions",
+      groups: { sections: "Sections", projects: "Projects", actions: "Actions" },
+      sections: [
+        sections.top,
+        sections.seats,
+        sections.work,
+        sections.experience,
+        sections.skills,
+        sections.contact,
+      ],
+      copyEmail: "Copy email",
+      copied: "Copied",
+      failed: "Copying did not work here",
+      openResume: "Open resume",
+      empty: "Nothing matches.",
+      hints: { move: "Move", choose: "Choose", close: "Close" },
     },
   },
 };

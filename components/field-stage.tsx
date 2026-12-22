@@ -4,11 +4,12 @@ import { useEffect, useRef } from "react";
 import { gsap, motionOK, ScrollTrigger } from "@/lib/motion";
 import type { Palette } from "@/lib/particles/field";
 import { loadPointCloud } from "@/lib/particles/format";
+import { palette } from "@/lib/particles/palette";
 import { arrange, pairPoints } from "@/lib/particles/pairing";
 import { deskLevels, sceneLife } from "@/lib/particles/scene";
 import { buildShape, noErosion, pointsInView, type Erosion, type Frame, type ParticleRules } from "@/lib/particles/shape";
 import { expectField, supportsWebGL } from "@/lib/particles/support";
-import { readColor, readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
+import { readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
 
 type Props = {
   /** Addresses of the two point files: the portrait, and the desk scene it turns into. */
@@ -55,18 +56,6 @@ const TEXT_TAKES = 0.13;
 
 const share = (value: number, from: number, to: number) => Math.min(Math.max((value - from) / (to - from), 0), 1);
 const eased = (t: number) => t * t * (3 - 2 * t);
-
-function palette(theme: Theme): Palette {
-  return {
-    ink: readColor(theme, "--ink"),
-    peak: readColor(theme, "--dot-peak"),
-    // On light, lens dots shade toward that theme's ink so the eyes stay visible.
-    lensInk: readColor("light", "--ink"),
-    violet: readColor(theme, "--violet"),
-    accent: readColor(theme, "--action"),
-    screen: readColor(theme, "--screen-light"),
-  };
-}
 
 /** Starts the live field. Resolves to a function that removes it again. */
 async function startField(

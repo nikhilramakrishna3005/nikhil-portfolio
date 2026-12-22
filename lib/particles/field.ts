@@ -25,6 +25,8 @@ export type FieldOptions = {
   onFail: () => void;
   /** Called when the depth shift changes, with the shift of the nearest points in CSS pixels. */
   onLean?: (x: number, y: number) => void;
+  /** How far the pointer pushes dots, against the full push. Less than 1 for a picture drawn small. */
+  push?: number;
 };
 
 /** Shift of the nearest points when the pointer is at the edge of the image, as a share of its height. */
@@ -460,7 +462,7 @@ export class ParticleField {
     const settled = Math.max(1 - this.progress / PUSH_SETTLED, 1 - (1 - this.progress) / PUSH_SETTLED, 0);
     // His face is much smaller at the desk. The full push there would open a hole the size of an eye.
     const smaller = second ? Math.min(Math.max(Math.sqrt(this.material.uniforms.uMini.value[2]), PUSH_LEAST), 1) : 1;
-    const lift = PUSH_OUT * this.ring * settled * smaller;
+    const lift = PUSH_OUT * this.ring * settled * smaller * (this.options.push ?? 1);
     const reach2 = PUSH_RADIUS * PUSH_RADIUS;
     const glow2 = PUSH_GLOW * PUSH_GLOW;
     const fade = Math.exp(-PUSH_RETURN * elapsed);

@@ -1,6 +1,6 @@
 import { Arrow } from "@/components/arrow";
 import { SeatsDemo } from "@/components/seats-demo";
-import { site } from "@/content/site";
+import { ids, site } from "@/content/site";
 
 /**
  * "Who gets the last seats?": the problem in a sentence, a small simulation to try, and under it
@@ -12,9 +12,9 @@ export function LastSeats() {
   const { result, repo } = research.project;
 
   return (
-    <section className="seats" aria-labelledby="last-seats">
+    <section className="seats" aria-labelledby={ids.seats}>
       <div className="seats-intro">
-        <h2 id="last-seats" className="seats-heading font-wide">
+        <h2 id={ids.seats} className="seats-heading font-wide">
           {heading}
         </h2>
         <p className="seats-problem">{problem}</p>

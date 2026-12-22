@@ -21,8 +21,6 @@ const sizes: Record<Layout, string> = {
 const layoutOf = (chapter: Chapter, index: number): Layout =>
   chapter.shot.phone ? "phone" : index % 2 === 0 ? "picture-first" : "text-first";
 
-const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-
 /**
  * A real screenshot, whole, served as built: WebP at several widths, fetched only as it nears the
  * screen. The files are already the right sizes, so next/image has nothing to add.
@@ -183,7 +181,7 @@ export function Work() {
   const now = site.nowBuilding;
   // The hero's button leads here.
   const id = site.work.href.slice(1);
-  const moreId = slug(more.name);
+  const moreId = more.id;
 
   return (
     <section id={id} className="work" aria-labelledby="work-heading">

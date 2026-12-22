@@ -92,10 +92,15 @@
     --glow-drop: 0.68;
     --glow-spread: 0.6;
     --glow-floor: 0.4;
+    /* Height of the bar that is fixed to the top of the screen once the hero has gone. */
+    --site-bar: 3rem;
+    /* Height of the page's last line. The section above it fills the rest of the last screen. */
+    --site-foot: 7.5rem;
   }
 
   @media (min-width: 640px) {
     :root {
+      --site-foot: 4.5rem;
       --figure: max(16rem, min(100vw, 105svh - 21.3vw - 15.7rem));
       --figure-top: calc(20.2vw + 0.4rem - var(--figure) * 0.044);
       --glow-lean: 0.1;
@@ -166,6 +171,12 @@
     outline: 3px solid var(--violet);
     outline-offset: 4px;
     box-shadow: 0 0 0 9px var(--focus-edge);
+  }
+
+  /* A section the menu has jumped to holds the keyboard's place, and is not itself a control. */
+  main :is(section, article, h2)[tabindex="-1"]:focus-visible {
+    outline: none;
+    box-shadow: none;
   }
 
   ::selection {
@@ -630,8 +641,9 @@
     top: 0;
   }
 
+  /* The heading starts under the bar, which is on the screen by the time this section is. */
   .what-back {
-    padding: 0.875rem var(--gutter) 0.5rem;
+    padding: calc(var(--site-bar) + 0.25rem) var(--gutter) 0.5rem;
   }
 
   .what-heading {
@@ -733,7 +745,7 @@
     }
 
     .what-back {
-      padding-top: 1.25rem;
+      padding-top: calc(var(--site-bar) + 0.5rem);
     }
 
     .what-front {
@@ -882,6 +894,8 @@
     font-size: min(100cqw / var(--fit), 4.5rem);
     line-height: 0.92;
     text-wrap: balance;
+    /* A link to the demo stops with the heading clear of the bar. */
+    scroll-margin-top: calc(var(--site-bar) + 1.5rem);
   }
 
   .seats-problem {
@@ -1395,7 +1409,8 @@
 
   /* A small line that names what is under it. */
   .work-label,
-  .chapter-facts dt {
+  .chapter-facts dt,
+  .job-facts dt {
     color: var(--muted);
     font-size: 0.875rem;
     font-weight: 500;
@@ -1424,8 +1439,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1.75rem;
-    /* A link to a chapter stops a little above it. */
-    scroll-margin-top: 1.5rem;
+    /* A link to a chapter stops a little above it, clear of the bar. */
+    scroll-margin-top: calc(var(--site-bar) + 1.5rem);
     opacity: calc((0.4 + 0.6 * var(--near)) * (1 - 0.55 * var(--far)));
   }
 
@@ -1760,7 +1775,7 @@
     margin-top: var(--between);
     padding-top: 1.75rem;
     border-top: 1px solid var(--line);
-    scroll-margin-top: 1.5rem;
+    scroll-margin-top: calc(var(--site-bar) + 1.5rem);
   }
 
   .work-more-name {
@@ -2108,5 +2123,898 @@
     .work-more > :first-child {
       grid-column: auto;
     }
+  }
+}
+
+/*
+ * Experience. One job at length: its name, three facts, and one change from it shown as two rows
+ * of dots. Then the internships and the degrees, a few lines each.
+ *
+ * On wide screens everything hangs on two columns, one third and two thirds: the facts and the
+ * internships in the first, the comparison and the degrees in the second. The skills section
+ * below keeps the same two.
+ */
+@layer components {
+  .experience {
+    --gutter: 1.25rem;
+    container-type: inline-size;
+    padding: 4.5rem var(--gutter) 5rem;
+  }
+
+  .experience-heading {
+    /* Its width in em, measured from Archivo at this width and weight. */
+    --fit: 6.55;
+    margin-bottom: 3.5rem;
+    font-size: min(100cqw / var(--fit), 7.5rem);
+    line-height: 0.92;
+  }
+
+  .job {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.25rem;
+    /* A link to the job stops a little above it, clear of the bar. */
+    scroll-margin-top: calc(var(--site-bar) + 1.5rem);
+  }
+
+  .job-name {
+    /* The width of its longer word in em, so on a phone that word fills a line. */
+    --fit: 9.1;
+    font-size: min(100cqw / var(--fit), 4.75rem);
+    line-height: 0.95;
+  }
+
+  /* The role, the place and the dates on one line, a dot between each. */
+  .job-terms {
+    margin-top: 0.875rem;
+    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
+    line-height: 1.24;
+    letter-spacing: -0.014em;
+  }
+
+  /* Too narrow for all three: the dates take the second line, and no dot is left hanging before them. */
+  @container (width < 30rem) {
+    .job-terms li:last-child {
+      flex-basis: 100%;
+    }
+
+    .job-terms li:nth-last-child(2)::after {
+      display: none;
+    }
+  }
+
+  .job-facts {
+    display: grid;
+    align-content: start;
+    gap: 1.375rem;
+  }
+
+  .job-facts dd {
+    max-width: 24em;
+    margin-top: 0.3rem;
+    font-size: clamp(1.125rem, 1rem + 0.55cqw, 1.375rem);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+  }
+
+  /*
+   * One query, before and after. Each row is its time in words, then that time as dots: one a
+   * minute, both rows on the same scale, so their lengths compare. QueryRace lights them in turn.
+   */
+  .query {
+    container-type: inline-size;
+    display: grid;
+    align-content: start;
+    gap: 1.75rem;
+    min-width: 0;
+  }
+
+  .query-row {
+    display: grid;
+    gap: 0.875rem;
+    color: var(--ink);
+  }
+
+  /* The longer time stands back, so the eye goes to the shorter one. */
+  .query-row[data-side="before"] {
+    color: color-mix(in oklab, var(--ink) 56%, var(--ground));
+  }
+
+  .query-time {
+    display: grid;
+    gap: 0.125rem;
+  }
+
+  .query-value {
+    display: block;
+    font-size: clamp(1.75rem, 1rem + 4.2cqw, 3.5rem);
+    line-height: 1;
+  }
+
+  .query-dots {
+    --dot: clamp(0.5rem, 2.7cqw, 1.375rem);
+    display: grid;
+    grid-template-columns: repeat(var(--minutes), var(--dot));
+    justify-content: space-between;
+  }
+
+  /* A minute the query does not take is a faint dot, and one it may take a half lit one. */
+  .query-dots i {
+    width: var(--dot);
+    height: var(--dot);
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.14;
+  }
+
+  .query-dots [data-lit="full"] {
+    opacity: 1;
+  }
+
+  .query-dots [data-lit="part"] {
+    opacity: 0.45;
+  }
+
+  .query-scale {
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  /* The internships and the degrees: two short lists, each under a line. */
+  .records {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+    margin-top: 4rem;
+  }
+
+  .record-group {
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .record-group ul {
+    display: grid;
+    gap: 1.125rem;
+    margin-top: 0.75rem;
+  }
+
+  /* What and when on one line, and under them one more line at most. */
+  .record {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 1.5rem;
+  }
+
+  .record-name {
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .record-when {
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .record-text {
+    grid-column: 1 / -1;
+    margin-top: 0.125rem;
+    color: color-mix(in oklab, var(--ink) 82%, var(--ground));
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  @media (min-width: 640px) {
+    .experience {
+      --gutter: 2rem;
+      padding-block: 6.5rem 7rem;
+    }
+
+    .experience-heading {
+      margin-bottom: 5rem;
+    }
+
+    .job {
+      gap: 2.75rem;
+    }
+
+    .job-facts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 2.5rem;
+    }
+
+    .records {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 2.5rem;
+      margin-top: 5rem;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .experience {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      padding-block: 7rem 8rem;
+    }
+
+    .experience-heading {
+      margin-bottom: 6rem;
+    }
+
+    .job {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      grid-template-areas:
+        "head head"
+        "facts query";
+      gap: 3rem;
+    }
+
+    .job-head {
+      grid-area: head;
+    }
+
+    .job-facts {
+      grid-area: facts;
+      grid-template-columns: none;
+      gap: 1.75rem;
+    }
+
+    .query {
+      grid-area: query;
+    }
+
+    .records {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      column-gap: 3rem;
+      margin-top: 6rem;
+    }
+
+    /* The two degrees side by side, under the comparison. */
+    .record-group:last-child ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 3rem;
+    }
+  }
+}
+
+/*
+ * Skills. Five things he does, each with the skills he does it with, and each skill with links to
+ * the project or the job that proves it. A plain list: no levels, no logos, no boxes.
+ */
+@layer components {
+  .skills {
+    --gutter: 1.25rem;
+    container-type: inline-size;
+    padding: 4.5rem var(--gutter) 5rem;
+  }
+
+  .skills-top {
+    display: grid;
+    gap: 0.75rem;
+    margin-bottom: 3rem;
+  }
+
+  .skills-heading {
+    font-size: clamp(4rem, 18cqw, 7.5rem);
+    line-height: 0.92;
+  }
+
+  .skills-note {
+    max-width: 30em;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+
+  .skill-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    padding-block: 1.75rem 2.25rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .skill-group:last-child {
+    padding-bottom: 0;
+  }
+
+  .skill-verb {
+    font-size: clamp(1.75rem, 1.3rem + 2cqw, 2.5rem);
+    line-height: 1;
+  }
+
+  .skill-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+  }
+
+  /* A skill, then where it was used. On a phone they share a line where they fit. */
+  .skill {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+  }
+
+  .skill dt {
+    margin-inline-end: auto;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .skill dd {
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .skill dd:not(:last-child)::after {
+    content: ",";
+  }
+
+  /* Quiet until it is pointed at: there are many of them. The line under it says it is a link. */
+  .proof-link {
+    padding-block: 0.375rem;
+    text-decoration: underline 1px color-mix(in oklab, var(--muted) 55%, var(--ground));
+    text-underline-offset: 0.3em;
+  }
+
+  .proof-link:hover {
+    color: var(--ink);
+    text-decoration: underline 2px var(--action);
+    text-underline-offset: 0.3em;
+  }
+
+  @media (min-width: 640px) {
+    /* Contact centres its content in a screen of its own, so it brings the space between the two. */
+    .skills {
+      --gutter: 2rem;
+      padding-block: 6.5rem 2.5rem;
+    }
+
+    .skills-top {
+      margin-bottom: 4rem;
+    }
+
+    /* Two to a row, each skill over where it was used. */
+    .skill-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem 2.5rem;
+    }
+
+    .skill {
+      column-gap: 0.4rem;
+    }
+
+    .skill dt {
+      flex-basis: 100%;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .skills {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      padding-block: 7rem 2.5rem;
+    }
+
+    .skills-top {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      margin-bottom: 5rem;
+    }
+
+    .skills-note {
+      padding-bottom: 0.5rem;
+    }
+
+    /* What he does in the first third, the skills across the rest, three to a row. */
+    .skill-group {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      gap: 3rem;
+      padding-block: 2rem 2.75rem;
+    }
+
+    .skill-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.5rem 3rem;
+    }
+  }
+}
+
+/*
+ * Contact, the last screen. The question, the address and three links, beside the portrait drawn
+ * once more and smaller. Together with the line under it, the section is one screen tall.
+ *
+ * The portrait is placed by .contact-frame. ContactField lays a canvas over the whole section,
+ * behind the text, and gathers the dots into that place as the section scrolls into view. Nothing
+ * else sits where the portrait does, so no text ever shows through it.
+ */
+@layer components {
+  .contact {
+    --gutter: 1.25rem;
+    /* The side of the portrait's square. */
+    --portrait: min(78cqw, 20rem);
+    container-type: inline-size;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 0.5rem;
+    min-height: calc(100svh - var(--site-foot));
+    padding: calc(var(--site-bar) + 1rem) var(--gutter) 2.5rem;
+    overflow: clip;
+  }
+
+  .contact-field {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .contact-frame {
+    /* How the portrait breaks into loose dots: untouched above `from`, gone below `to`, as a share of its height. */
+    --erode-from: 0.74;
+    --erode-to: 0.96;
+    --erode-bowl: 0.7;
+    --erode-drift: 0.05;
+    width: var(--portrait);
+    height: var(--portrait);
+    /* The still image fades out where the live one breaks into dots. */
+    mask-image: linear-gradient(#000 calc(var(--erode-from) * 100%), transparent calc(var(--erode-to) * 100%));
+  }
+
+  .contact-still {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* The still shows where the live portrait does not: one of the two, for the theme on show. */
+  [data-field="live"] .contact:not([data-still]) .contact-still,
+  .contact[data-live] .contact-still,
+  [data-theme="dark"] .contact-still[data-for="light"],
+  [data-theme="light"] .contact-still[data-for="dark"] {
+    display: none;
+  }
+
+  .contact-text {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .contact-heading {
+    /* The width of its longer line in em, measured from Archivo at this width and weight. */
+    --fit: 9.5;
+    font-size: min(100cqw / var(--fit), 7.5rem);
+    line-height: 0.92;
+  }
+
+  /* Its two lines, as content/site.ts gives them. */
+  .contact-heading span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .contact-reach {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.125rem 2rem;
+  }
+
+  /* The address, as large as one line of the screen can hold it. */
+  .contact-email {
+    /* Its width in em. */
+    --fit: 14.15;
+    font-size: min(100cqw / var(--fit), 3.5rem);
+    line-height: 1.15;
+    white-space: nowrap;
+    text-decoration: underline 0.06em var(--action);
+    text-underline-offset: 0.2em;
+  }
+
+  .contact-email:hover {
+    text-decoration-thickness: 0.12em;
+  }
+
+  /* The button's two names lie one over the other, so it does not change width when it has worked. */
+  .copy-email {
+    cursor: pointer;
+  }
+
+  .copy-email-names > span {
+    grid-area: 1 / 1;
+  }
+
+  .copy-email-names > [data-on="false"] {
+    opacity: 0;
+  }
+
+  .copy-email-failed {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .contact-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.75rem;
+  }
+
+  .contact-links .text-link {
+    align-items: center;
+  }
+
+  /* The page's last line. */
+  .site-footer {
+    --gutter: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.125rem 2rem;
+    min-height: var(--site-foot);
+    margin-inline: var(--gutter);
+    padding-block: 1rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .site-footer p {
+    flex-basis: 100%;
+  }
+
+  .site-footer-name {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  @media (min-width: 640px) {
+    .contact {
+      --gutter: 2rem;
+      --portrait: min(52cqw, 24rem);
+    }
+
+    .site-footer {
+      --gutter: 2rem;
+    }
+
+    .site-footer p {
+      flex-basis: auto;
+    }
+  }
+
+  /* Wide screens: the text on the left, the portrait on the right, their lower edges level. */
+  @media (min-aspect-ratio: 5/4) and (min-width: 900px) {
+    .contact {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      --gap: clamp(2rem, 5cqw, 5rem);
+      --portrait: clamp(17rem, 31cqw, min(30rem, 62svh));
+      grid-template-columns: minmax(0, 1fr) var(--portrait);
+      align-items: end;
+      gap: var(--gap);
+      padding-bottom: 3.5rem;
+    }
+
+    .contact-portrait {
+      order: 2;
+    }
+
+    .contact-text {
+      gap: 2rem;
+      /* The portrait's lowest dots sit a little above the foot of its square. */
+      padding-bottom: calc(var(--portrait) * 0.06);
+    }
+
+    /* Both are sized to the text's column: all of the width but the portrait and the gap. */
+    .contact-heading {
+      font-size: min((100cqw - var(--portrait) - var(--gap)) / var(--fit), 7.5rem);
+    }
+
+    /* The address shares its line with the button, which with the space before it is under 14.5rem wide. */
+    .contact-email {
+      font-size: min((100cqw - var(--portrait) - var(--gap) - 14.5rem) / var(--fit), 3.5rem);
+    }
+
+    .site-footer {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+    }
+  }
+}
+
+/*
+ * Navigation. A slim bar fixed to the top of the screen, which SiteBar brings in once the hero
+ * has gone, and the Cmd+K menu.
+ *
+ * The bar has no edge. It is the page's own colour behind its links and fades out just below
+ * them, so whatever scrolls under it dims and goes, and the glow is never cut by a line.
+ */
+@layer components {
+  .site-bar {
+    --gutter: 1.25rem;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 40;
+    padding-bottom: 1.25rem;
+    background: linear-gradient(
+      var(--ground) var(--site-bar),
+      color-mix(in oklab, var(--ground) 62%, transparent) calc(var(--site-bar) + 0.375rem),
+      color-mix(in oklab, var(--ground) 24%, transparent) calc(var(--site-bar) + 0.8125rem),
+      transparent
+    );
+    /* Only its links take the pointer. The fade under them lets it through. */
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 -0.75rem;
+  }
+
+  /* Whatever has the keyboard's focus can be seen. */
+  .site-bar[data-shown="true"],
+  .site-bar:has(:focus-visible) {
+    visibility: visible;
+    opacity: 1;
+    translate: none;
+  }
+
+  .site-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    height: var(--site-bar);
+    padding-inline: var(--gutter);
+    pointer-events: auto;
+  }
+
+  /* His name leads back to the top. Only where there is room for it. */
+  .site-bar-name {
+    display: none;
+    margin-inline-end: auto;
+    font-family: var(--font-display);
+    font-size: 0.9375rem;
+    font-stretch: 125%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: var(--site-bar);
+    white-space: nowrap;
+  }
+
+  /* On a phone the four links share the width of the screen. */
+  .site-bar-links {
+    display: flex;
+    flex: 1;
+    justify-content: space-between;
+    margin-inline: -0.5rem;
+  }
+
+  .site-bar-link {
+    display: flex;
+    align-items: center;
+    height: var(--site-bar);
+    padding-inline: 0.5rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .site-bar-link:hover {
+    color: var(--ink);
+  }
+
+  /* The section being read: its name in full colour over the red line. */
+  .site-bar-link[aria-current] {
+    color: var(--ink);
+    text-decoration: underline 2px var(--action);
+    text-underline-offset: 0.45em;
+  }
+
+  /* The menu opens from the keyboard, so its button shows only where a keyboard is likely. */
+  .site-bar-menu {
+    display: none;
+    align-items: center;
+    gap: 0.625rem;
+    height: 2.75rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .site-bar-menu:hover {
+    color: var(--ink);
+  }
+
+  .site-bar-menu kbd,
+  .menu-keys kbd {
+    min-width: 1.5rem;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid color-mix(in oklab, var(--ink) 24%, var(--ground));
+    border-radius: 0.25rem;
+    color: color-mix(in oklab, var(--ink) 82%, var(--ground));
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .site-bar {
+      transition:
+        opacity 0.25s ease-out,
+        translate 0.25s ease-out,
+        visibility 0s 0.25s;
+    }
+
+    .site-bar[data-shown="true"],
+    .site-bar:has(:focus-visible) {
+      transition-delay: 0s;
+    }
+  }
+
+  @media (min-width: 640px) {
+    .site-bar {
+      --gutter: 2rem;
+    }
+
+    .site-bar-links {
+      flex: none;
+      gap: 0.75rem;
+      margin-inline-end: auto;
+    }
+
+    .site-bar-menu {
+      display: flex;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .site-bar {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+    }
+
+    .site-bar-name {
+      display: block;
+    }
+
+    .site-bar-links {
+      margin-inline-end: 0;
+    }
+  }
+
+  /* While the menu is open the page behind it stays where it is. */
+  html:has(.menu[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+
+  /*
+   * The menu: a search field over a list, near the top of the screen. The dialog is the panel
+   * itself and its backdrop dims the page, so a click beside the panel lands on the dialog.
+   */
+  .menu {
+    width: min(36rem, 100% - 2rem);
+    max-width: none;
+    /* Tall enough for the whole list where the screen is. */
+    max-height: min(46rem, 100dvh - 10vh - 1.5rem);
+    margin: 10vh auto auto;
+    border: 1px solid color-mix(in oklab, var(--ink) 16%, var(--ground));
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: 0 2rem 5rem -1rem rgb(0 0 0 / 0.7);
+    overflow: hidden;
+  }
+
+  .menu::backdrop {
+    background: color-mix(in oklab, var(--ground) 80%, transparent);
+  }
+
+  .menu-panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: inherit;
+  }
+
+  .menu-search {
+    width: 100%;
+    padding: 1.125rem 1.25rem;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+
+  .menu-search::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  /* The shared ring, drawn inside the panel's edge. */
+  .menu-search:focus-visible {
+    outline-offset: -3px;
+    box-shadow: none;
+  }
+
+  .menu-list {
+    padding-block: 0.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .menu-group {
+    padding: 0.75rem 1.25rem 0.25rem;
+  }
+
+  .menu-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1.25rem;
+    width: 100%;
+    padding: 0.5rem 1.25rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: start;
+    cursor: pointer;
+    /* The marked line stops clear of the list's edges when it is scrolled into view. */
+    scroll-margin-block: 0.5rem;
+  }
+
+  .menu-line > :first-child {
+    flex: none;
+  }
+
+  /* The marked line: a lighter ground, and the red at its start. */
+  .menu-line[aria-selected="true"] {
+    background: color-mix(in oklab, var(--ink) 9%, var(--raised));
+    box-shadow: inset 3px 0 var(--action);
+  }
+
+  .menu-hint {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .menu-empty {
+    padding: 1rem 1.25rem;
+    color: var(--muted);
+  }
+
+  .menu-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  .menu-keys span {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
   }
 }
