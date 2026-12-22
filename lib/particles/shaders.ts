@@ -13,6 +13,8 @@ export const ARRIVE_WINDOW = 0.5;
 export const vertexShader = /* glsl */ `
 #define TRAIL ${TRAIL}
 #define PI 3.141592653589793
+// Share of the dots that turn red as they fall away. A very few, and only where the image breaks up.
+#define RED_SHARE 0.06
 
 uniform vec2 uView;        // canvas size, CSS px
 uniform float uRatio;      // device px per CSS px
@@ -32,7 +34,7 @@ uniform vec4 uLenses;      // box around the lenses of the image on show
 uniform vec3 uGlint;       // place along the sweep, width, strength
 uniform int uTrailCount;
 uniform vec4 uTrail[TRAIL];      // x, y, time of birth, radius
-uniform vec4 uTrailPush[TRAIL];  // push along the pointer's path x, y, push outward
+uniform float uTrailPush[TRAIL]; // push outward, CSS px
 
 attribute vec3 aPositionTo;
 attribute vec4 aLook;
@@ -61,8 +63,10 @@ vec2 look(vec4 l, vec3 kind, float e, float height) {
   float strength = mix(l.z, l.w, uLight);
   // A red dot is drawn at full strength, unless the point is not seen at all on this theme.
   if (kind.x > 1.5 && strength > 0.0) strength = max(strength, 0.9);
-  // Dots that have come loose stay readable on the dark theme, then thin out.
-  strength = mix(strength, max(strength, 0.62 * step(0.004, strength)), smoothstep(0.1, 0.6, e) * (1.0 - uLight));
+  // Dots that have come loose keep a little light on the dark theme, so cloth goes out in dim specks.
+  // The few that turn red stay bright enough to show against the glow.
+  float lit = mix(0.26, 0.8, step(aSeed.y, RED_SHARE));
+  strength = mix(strength, max(strength, lit * step(0.004, strength)), smoothstep(0.1, 0.6, e) * (1.0 - uLight));
   strength *= 1.0 - smoothstep(0.3, 1.0, e * (0.5 + aSeed.w));
   // On the dark theme cloth is drawn in specks too small to follow once loose, so those grow a little.
   float diameter = mix(l.x, l.y, uLight);
@@ -71,9 +75,9 @@ vec2 look(vec4 l, vec3 kind, float e, float height) {
   return vec2(diameter * height * (1.0 - 0.5 * e * aSeed.z), strength);
 }
 
-// e is how far the point has broken away. Some of the dots that fall catch the red light behind.
+// e is how far the point has broken away. A very few of the dots that fall catch the red light behind.
 vec3 tint(vec3 kind, float e) {
-  if (kind.x < 0.5) return mix(uInk, uAccent, smoothstep(0.2, 0.75, e) * step(aSeed.y, 0.4));
+  if (kind.x < 0.5) return mix(uInk, uAccent, smoothstep(0.2, 0.75, e) * step(aSeed.y, RED_SHARE));
   if (kind.x > 1.5) return uAccent;
   // Violet cannot get dark enough on a light ground to show the eyes, so it shades toward ink there.
   return mix(uViolet, mix(uViolet, uLensInk, kind.y), uLight);
@@ -126,7 +130,7 @@ void main() {
 
   at += uParallax * depth;
 
-  // Pointer: each sample kicks nearby points, which then swing back like a damped spring.
+  // Pointer: each sample nudges nearby points outward, and they swing back like a damped spring.
   vec2 push = vec2(0.0);
   for (int i = 0; i < TRAIL; i++) {
     if (i >= uTrailCount) break;
@@ -137,12 +141,13 @@ void main() {
       float age = uTime - s.z;
       float fall = (1.0 - d2) * (1.0 - d2);
       float spring = exp(-4.6 * age) * sin(8.0 * age);
-      // Outward push is zero at the sample itself and strongest part way out, so no hole opens under it.
-      push += (uTrailPush[i].xy + gap / s.w * uTrailPush[i].z) * fall * spring;
+      // The push is zero at the sample itself and grows with distance from it, so the dots under the
+      // pointer spread apart evenly and none of them leaves. field.ts keeps the spread small.
+      push += gap / s.w * uTrailPush[i] * fall * spring;
     }
   }
   float reach = length(push);
-  float limit = 0.045 * height;
+  float limit = 0.011 * height;
   at += push * (limit / max(reach, limit)) * arrive;
 
   float radius = 0.5 * diameter * uRatio;

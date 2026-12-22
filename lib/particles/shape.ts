@@ -44,7 +44,9 @@ export type Shape = {
 
 /** Only cloth breaks into loose dots. The head always keeps its outline. */
 const LOOSE = ["body"];
-/** One in this many dots outside the face is red. */
+/** Red dots sit only this far down the image, 0..1: next to the glow at its foot, never in the hair. */
+const ACCENT_BELOW = 0.86;
+/** One in this many dots down there is red. */
 const ACCENT_EVERY = 190;
 /** Red is kept off the face and hands, and off the lenses, which are the only violet. */
 const NO_ACCENT = ["lenses", "face", "hands"];
@@ -107,6 +109,7 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules): Shape {
       top = Math.min(top, y);
       bottom = Math.max(bottom, y);
     } else if (
+      y >= ACCENT_BELOW &&
       !plain[group] &&
       Math.min(dark, ink) >= ACCENT_MIN_STRENGTH &&
       hash(i, 7) < 1 / ACCENT_EVERY

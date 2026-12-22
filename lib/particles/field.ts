@@ -30,18 +30,24 @@ const PARALLAX_EASE = 0.16;
 const PUSH_RADIUS = 0.12;
 /** Pointer travel between two samples, as a share of the image height. */
 const PUSH_STEP = 0.018;
-const PUSH_OUT = 2.6;
-const PUSH_ALONG = 0.4;
+/** A sample counts this many steps of travel at most, however fast the pointer moves. */
+const PUSH_STEPS = 2;
+/**
+ * Outward push per unit of travel. With the limits above, one sample pushes by 0.018 of the image
+ * height at most. Samples add up, and at their most they spread the dots under the pointer to a
+ * little over half their usual density. So the picture thins there and closes again; no hole opens.
+ */
+const PUSH_OUT = 0.5;
 /** Seconds between two samples at least, so the samples the shader holds always cover a sample's whole life. */
 const PUSH_GAP = 0.05;
-/** A tap pushes as hard as this much pointer travel. */
-const TAP = 0.07;
+/** A tap pushes outward by this share of the image height. */
+const TAP = 0.035;
 const GLINT_SECONDS = 0.9;
 const GLINT_WIDTH = 0.16;
 const GLINT_FIRST = [700, 1300];
 const GLINT_EVERY = [6500, 12000];
 
-type Sample = { x: number; y: number; born: number; radius: number; alongX: number; alongY: number; out: number };
+type Sample = { x: number; y: number; born: number; radius: number; out: number };
 
 const seconds = () => performance.now() / 1000;
 const between = ([low, high]: number[]) => low + Math.random() * (high - low);
@@ -68,7 +74,7 @@ export class ParticleField {
   ];
   private trail: Sample[] = [];
   private trailAt = new Float32Array(TRAIL * 4);
-  private trailPush = new Float32Array(TRAIL * 4);
+  private trailPush = new Float32Array(TRAIL);
   private parallax = { x: 0, y: 0 };
   private parallaxGoal = { x: 0, y: 0 };
   private pointer: { x: number; y: number; time: number } | null = null;
@@ -260,14 +266,10 @@ export class ParticleField {
     const last = this.pointer;
     // After a pause the pointer starts a new stroke, so a jump across the screen is not a push.
     if (last && now - last.time < 0.2) {
-      const dx = x - last.x;
-      const dy = y - last.y;
-      this.travel += Math.hypot(dx, dy);
+      this.travel += Math.hypot(x - last.x, y - last.y);
       const step = PUSH_STEP * frame.height;
       if (this.travel >= step && now - this.sampled >= PUSH_GAP) {
-        const length = Math.hypot(dx, dy) || 1;
-        const weight = Math.min(this.travel, step * 6);
-        this.addSample(x, y, (dx / length) * weight * PUSH_ALONG, (dy / length) * weight * PUSH_ALONG, weight * PUSH_OUT);
+        this.addSample(x, y, Math.min(this.travel, step * PUSH_STEPS) * PUSH_OUT);
         this.travel = 0;
         this.sampled = now;
       }
@@ -288,7 +290,7 @@ export class ParticleField {
 
   /** A tap: one push outward from a point. */
   pulse(x: number, y: number) {
-    this.addSample(x, y, 0, 0, TAP * this.shown.height);
+    this.addSample(x, y, TAP * this.shown.height);
     this.invalidate();
   }
 
@@ -337,9 +339,9 @@ export class ParticleField {
     return Math.min(Math.max(offset, -1), 1) * PARALLAX;
   }
 
-  private addSample(x: number, y: number, alongX: number, alongY: number, out: number) {
+  private addSample(x: number, y: number, out: number) {
     if (this.trail.length === TRAIL) this.trail.shift();
-    this.trail.push({ x, y, born: seconds(), radius: PUSH_RADIUS * this.shown.height, alongX, alongY, out });
+    this.trail.push({ x, y, born: seconds(), radius: PUSH_RADIUS * this.shown.height, out });
   }
 
   private armGlint(delay: number) {
@@ -419,7 +421,7 @@ export class ParticleField {
     uniforms.uTrailCount.value = this.trail.length;
     this.trail.forEach((sample, i) => {
       this.trailAt.set([sample.x, sample.y, sample.born - this.zero, sample.radius], i * 4);
-      this.trailPush.set([sample.alongX, sample.alongY, sample.out, 0], i * 4);
+      this.trailPush[i] = sample.out;
     });
 
     this.renderer.render(this.scene, this.camera);

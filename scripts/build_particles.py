@@ -25,8 +25,9 @@ What it writes:
 Only tone is changed. Features are never redrawn, and any resizing is ordinary
 bicubic interpolation.
 
-Tone is carried by dot size and spacing: skin, hair and cloth get large bright dots in
-the light, small sparse ones in shadow, and none in the deepest hair shadows.
+Tone is carried mostly by dot strength, as in a halftone print: skin dots are evenly
+spaced and close to one size, bright in the light and dim in shadow. Hair is left almost
+black: sparse dim dots on its highlights, a thin rim along its outline, nothing in between.
 
 The coordinates in the PORTRAIT and DESK tables are tied to these two photos. If a photo is
 replaced, they must be measured again.
@@ -73,11 +74,13 @@ VIOLET = (0xB7, 0x9C, 0xFF)
 LENS_LIGHT = {"shade_gamma": 1.5, "min_shade": 0.15, "min_alpha": 0.6}
 
 # Dot size from tone. A dot in one of SIZED_GROUPS fills this share of its cell:
-#     cover(v) = base + (1 - base) * v ^ power,   v = its strength, 0..1
-# The stored size is the dark-theme diameter, cell * cover(brightness). On the light theme
-# the same dot is drawn at cell * cover(ink), which is size * cover(ink) / cover(brightness).
+#     fill * cover(v),   cover(v) = base + (1 - base) * v ^ power,   v = its strength, 0..1
+# A high base keeps the dots close to one size, so tone comes from strength and the field
+# reads as an even print. `fill` is the widest a dot gets, so neighbours never touch.
+# The stored size is the dark-theme diameter, cell * fill * cover(brightness). On the light
+# theme the same dot is drawn at size * cover(ink) / cover(brightness).
 # Dots of the other groups have the stored size on both themes.
-COVER = {"base": 0.08, "power": 2.0}
+COVER = {"base": 0.55, "power": 1.0, "fill": 0.82}
 SIZED_GROUPS = ["face", "hair", "hands", "body"]
 
 # Kinds of point, used only while building.
@@ -130,43 +133,55 @@ PORTRAIT = {
     "local_sigma": 9.0,
     # Tone of skin, hair and cloth, as it should look from a distance: dark and light are
     # (floor, ceiling, gamma) for the two themes. Dot strength and size follow from it.
+    # neck_fade: on the dark theme the neck dims over this many pixels above the cloth, down
+    # to this share, so it sinks into the shirt and its lower edge does not read as a collar.
     "skin_tone": {"range": (0.04, 0.62), "local": 0.30, "sigma": 3.0,
-                  "dark": (0.05, 1.00, 0.90), "light": (0.04, 1.00, 1.30), "neck_gain": (0.54, 0.85)},
+                  "dark": (0.05, 1.00, 0.90), "light": (0.04, 1.00, 1.30), "neck_gain": (0.54, 0.85),
+                  "neck_fade": (16.0, 0.35)},
     # Hair is read at two scales, single curls and whole clumps, plus its plain brightness.
     # fine and coarse are (blur, neighbourhood) in source pixels; mix is their share.
-    # Below `gap` the hair is left black; `top` and above is a full highlight.
+    # Below `gap` the hair is left black; `top` and above is a full highlight. On the dark
+    # theme only the highlights get dots, and those stay dim: the hair is a black shape.
     "hair_tone": {"fine": (0.8, 5.0), "coarse": (1.6, 14.0), "mix": (0.32, 0.43), "contrast": 1.3,
-                  "white": 0.60, "gap": 0.37, "top": 0.82,
-                  "dark": (0.07, 0.80, 1.25), "light": (0.34, 1.00, 0.70), "gap_cut": 0.05,
+                  "white": 0.60, "gap": 0.53, "top": 0.82,
+                  "dark": (0.08, 0.42, 1.30), "light": (0.34, 1.00, 0.70), "gap_cut": 0.05,
                   "key": 0.6, "hairline": (9.0, 0.16)},
+    # fade: the cloth dims from the first y to the second, down to this share of its tone.
     "cloth_tone": {"smooth": 1.5, "around": 10.0, "local": 0.5,
-                   "dark": (0.05, 0.22, 1.0), "light": (0.36, 0.62, 1.0), "key": 0.5},
+                   "dark": (0.05, 0.22, 1.0), "light": (0.36, 0.62, 1.0), "key": 0.5,
+                   "fade": (300, 400, 0.25)},
     "wisp_tone": {"dark": (0.14, 0.42), "light": (0.30, 0.60)},
     # Key light: the gain runs from the first value at the first x to the second at the second x.
     "key": {"x": (150, 268), "gain": (0.62, 1.10)},
-    # Rim light on the outline of hair and shoulders. dir points at the light.
-    "rim": {"amount": 0.62, "width": 2.0, "base": 0.58, "dir": (0.35, -0.94), "sigma": 3.0,
-            "density": 2.0, "cloth": 0.20},
+    # Rim light: a thin line just inside the outline of the hair, so the black shape reads
+    # against the dark ground. dir points at the light.
+    "rim": {"amount": 0.36, "width": 1.3, "base": 0.58, "dir": (0.35, -0.94), "sigma": 3.0,
+            "density": 3.0, "cloth": 0.10},
     # How strongly each area pulls points.
-    "weight": {"face": 1.0, "eyes": 2.2, "beard": 1.8, "hair": 1.2, "neck": 1.5},
+    "weight": {"face": 1.0, "eyes": 2.2, "beard": 1.8, "hair": 1.3, "neck": 1.0},
     "weight_blur": 4.0,
-    "flat": (0.45, 1.8),         # density = flat[0] + flat[1] * detail: fewer, larger dots where smooth
-    "tone_density": {"skin": (0.50, 1.0), "hair": (0.30, 1.0), "cloth": (0.5, 1.0)},
+    # density = flat[0] + flat[1] * detail. Mostly even, so lit skin has no clumps or holes.
+    "flat": (0.85, 0.5),
+    # Hair dots gather on the highlights, so a curl shows as a few dots and the rest stays empty.
+    "tone_density": {"skin": (0.85, 1.0), "hair": (0.0, 2.5), "cloth": (0.5, 1.0)},
+    "head_passes": 24,           # relaxation passes for skin and hair: more is more even
+    # The change in tone that counts as full detail. Measured once (the 97th percentile over
+    # the subject) and then fixed, so retoning one area does not move the points of another.
+    "detail_top": 0.39396965503692627,
     "eyes_grow": 8.0,
     "detail": 1.2,               # for the lenses only
     # Share of all points for the smaller classes.
-    "share_fill": 0.055,         # unseen on dark, they keep the hair shadows solid on light
+    "share_fill": 0.19,          # unseen on dark, they keep the hair solid on light
     "fill_cell": 2.6,
+    "hidden_cap": 3.4,           # widest cell of a dot that only shows on the light theme
     "share_wisp": 0.022,
     "wisp_cell": 2.2,
-    "share_lines": 0.022,        # collar and shoulder line
-    "collar_weight": 0.8,
+    "share_lines": 0.012,        # shoulder line
     "line_dot": 1.0,
-    "line_tone": (0.70, 1.00),   # dark strength: away from the light, facing it
-    "collar_tone": 0.72,
+    "line_tone": (0.26, 0.42),   # dark strength: away from the light, facing it
     "line_light": 1.25,          # line dots are this much wider on the light theme
-    "share_shirt": 0.024,
-    "shirt_fall": 12.0,
+    "share_shirt": 0.04,
+    "shirt_fall": 14.0,
     "tone_blur": (0.5, 1.2),     # patch a dot averages, in source pixels: head, the rest
     "hair_blur": 1.2,            # hair dots average a little wider, so a curl reads as one stroke
     "beard_grain": 2.6,          # how much of the stubble's own fine grain is kept
@@ -175,7 +190,7 @@ PORTRAIT = {
     # does not read as one large black patch: (outline, share of the way, feather).
     "soften": [([(195, 239), (225, 239), (226, 253), (194, 253)], 0.42, 2.5)],
     "cell_max": 5.0,
-    "cell_caps": {"hair": 3.4, "face": 3.6},     # no stray large dots where points are few
+    "cell_caps": {"hair": 1.45, "face": 2.4, "body": 2.2},    # no large dots where points are few
     "max_dot": 6.5,
 }
 
@@ -240,20 +255,23 @@ DESK = {
     "skin_tone": {"range": (0.08, 0.66), "local": 0.35, "sigma": 3.0,
                   "dark": (0.06, 1.00, 1.00), "light": (0.04, 1.00, 1.30), "neck_gain": (1.05, 1.05)},
     "hair_tone": {"fine": (0.6, 4.0), "coarse": (1.4, 11.0), "mix": (0.35, 0.40), "contrast": 1.3,
-                  "white": 0.60, "gap": 0.30, "top": 0.80,
-                  "dark": (0.08, 0.66, 1.00), "light": (0.40, 1.00, 0.70), "gap_cut": 0.0,
+                  "white": 0.60, "gap": 0.50, "top": 0.80,
+                  "dark": (0.08, 0.42, 1.30), "light": (0.40, 1.00, 0.70), "gap_cut": 0.0,
                   "key": 0.0},
     "cloth_tone": {"smooth": 2.5, "around": 14.0, "local": 1.9,
                    "dark": (0.24, 0.72, 1.0), "light": (0.12, 0.85, 0.8), "key": 0.0},
-    "rim": {"amount": 0.30, "width": 4.0, "base": 0.55, "dir": (0.0, -1.0), "sigma": 3.0,
-            "density": 1.0, "cloth": 0.35},
-    "weight": {"face": 1.0, "eyes": 1.7, "beard": 1.25, "hair": 0.5, "neck": 3.0,
+    "rim": {"amount": 0.36, "width": 2.0, "base": 0.55, "dir": (0.0, -1.0), "sigma": 3.0,
+            "density": 3.0, "cloth": 0.35},
+    "weight": {"face": 1.0, "eyes": 1.7, "beard": 1.25, "hair": 0.7, "neck": 3.0,
                "hands": 1.0, "keyboard": 0.3,
                "body": 1.0, "shoes": 1.5, "chair": 0.35, "desk": 0.30, "desk_dark": 0.6, "monitor": 0.10,
                "phone": 0.6},
     "weight_blur": 1.5,
-    "flat": (0.55, 1.5),
-    "tone_density": {"skin": (0.55, 1.0), "hair": (0.15, 1.0), "cloth": (0.55, 1.0)},
+    "flat": (0.85, 0.5),
+    # The hair keeps a thin spread of points in its shadows: unseen on dark, its body on light.
+    "tone_density": {"skin": (0.85, 1.0), "hair": (0.10, 2.5), "cloth": (0.55, 1.0)},
+    "head_passes": 24,
+    "detail_top": 0.4023626446723938,
     "eyes_grow": 5.0,
     "detail": 1.2,
     # Share of all points: head, then hands with keyboard. The rest gets what is left.
@@ -271,7 +289,8 @@ DESK = {
     "tone_blur": (0.6, 1.6),
     "cover": {"lenses": 0.95, "chair": 0.55, "desk": 0.55, "keyboard": 0.7, "phone": 0.7, "monitor": 0.5},
     "cell_max": 6.0,
-    "cell_caps": {"hair": 3.6, "face": 3.6, "hands": 2.8},
+    "cell_caps": {"hair": 1.8, "face": 2.4, "hands": 2.4, "body": 4.6},
+    "hidden_cap": 3.6,
     "max_dot": 4.6,
     # Mask check: (part, kind, coordinates, minimum share that must be kept).
     "parts": [
@@ -430,7 +449,7 @@ def _tone_tables() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     pixel values, so a field of small bright dots looks darker than its strength says.
     These tables undo that, so a tone asked for is the tone seen from a distance."""
     v = np.linspace(0.0, 1.0, 1025)
-    area = 0.907 * np.square(cover(v))              # share of the ground under the dots
+    area = 0.907 * np.square(COVER["fill"] * cover(v))   # share of the ground under the dots
     seen_dark = v * np.power(area, 1 / 2.2)         # light dots on the dark ground
     paper, ink = 0.90, 0.08
     dot = paper + v * (ink - paper)
@@ -815,7 +834,12 @@ def build_tone(name: str, rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray
     # The neck is held back so the face stays the brightest part; less so on the light
     # theme, where a heavy neck would read as a collar.
     ng = t.get("neck_gain", (1.0, 1.0))
-    skin_d = curve(np.clip(n * np.where(neck, ng[0], 1.0), 0.0, 1.0), t["dark"])
+    neck_d = np.where(neck, ng[0], 1.0)
+    if t.get("neck_fade") and cloth.any():
+        reach, low = t["neck_fade"]
+        above = cv2.distanceTransform((~cloth).astype(np.uint8), cv2.DIST_L2, 5) / S
+        neck_d = neck_d * np.where(neck, low + (1.0 - low) * smoothstep(0.0, reach, above), 1.0)
+    skin_d = curve(np.clip(n * neck_d, 0.0, 1.0), t["dark"])
     skin_l = curve(1.0 - np.clip(n * np.where(neck, ng[1], 1.0), 0.0, 1.0), t["light"])
 
     # Hair: each curl is compared with the hair around it, so highlights and shadows
@@ -856,7 +880,7 @@ def build_tone(name: str, rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray
         lo, hi = np.percentile(shaded[cloth], [1, 99])
         norm[cloth] = np.clip((shaded[cloth] - lo) / max(hi - lo, 1e-4), 0.0, 1.0)
     cloth_gain = 1.0 + t["key"] * (gain - 1.0)
-    cloth_d = curve(norm, t["dark"]) * cloth_gain + cfg["rim"]["cloth"] * rim
+    cloth_d = (curve(norm, t["dark"]) * cloth_gain + cfg["rim"]["cloth"] * rim) * cloth_fade(shape, cfg)
     cloth_l = curve(1.0 - norm, t["light"])
 
     # Blend the three where they meet.
@@ -904,6 +928,17 @@ def t_gap(cfg: dict) -> float:
     return cfg["hair_tone"]["gap_cut"]
 
 
+def cloth_fade(shape: tuple[int, int], cfg: dict) -> np.ndarray:
+    """Cloth dims toward the bottom of the frame, so the figure ends in the dark and not at
+    an edge. One column, to multiply a map by."""
+    t = cfg["cloth_tone"].get("fade")
+    if not t:
+        return np.ones((shape[0], 1), dtype=np.float32)
+    y0, y1, low = t
+    ys = (np.arange(shape[0], dtype=np.float32) + 0.5) / cfg["scale"]
+    return (1.0 - (1.0 - low) * smoothstep(y0, y1, ys))[:, None].astype(np.float32)
+
+
 # --------------------------------------------------------------------------
 # Point placement
 # --------------------------------------------------------------------------
@@ -942,13 +977,14 @@ def stipple(weight: np.ndarray, n: int, S: int, rng: np.random.Generator, iters:
     return pts
 
 
-def detail_map(tone: np.ndarray, mask: np.ndarray, S: int) -> np.ndarray:
-    """Where the image changes quickly: eyes, frames, curls, creases. 0..1."""
+def detail_map(tone: np.ndarray, mask: np.ndarray, S: int, top: float | None = None) -> np.ndarray:
+    """Where the image changes quickly: eyes, frames, curls, creases. 0..1.
+    `top` is the change that counts as full detail. Without it, the 97th percentile is used."""
     soft = blur(tone, 0.6 * S)
     gx = cv2.Sobel(soft, cv2.CV_32F, 1, 0, ksize=3)
     gy = cv2.Sobel(soft, cv2.CV_32F, 0, 1, ksize=3)
     mag = np.hypot(gx, gy) * erode(mask, S)
-    top = float(np.percentile(mag[mask], 97)) or 1.0
+    top = top or float(np.percentile(mag[mask], 97)) or 1.0
     return blur(np.clip(mag / top, 0.0, 1.0), 0.8 * S)
 
 
@@ -978,14 +1014,14 @@ def place_points(name: str, rgb: np.ndarray, labels: np.ndarray, parts: dict, to
     is_ = {g: labels == G[g] for g in GROUPS}
     lens = is_["lenses"]
     B, norm, rim, facing = tone["dark"], tone["norm"], tone["rim"], tone["facing"]
-    det = detail_map(B, labels != NONE, S)
+    det = detail_map(B, labels != NONE, S, cfg.get("detail_top"))
 
     eyes = dilate(poly(shape, cfg["lens_rois"], S), int(cfg["eyes_grow"] * S))
     beard = poly(shape, cfg["beard"], S)
 
-    # Skin and hair. Density = pull of the area x detail x tone: fewer, larger dots where
-    # the photo is smooth and bright, more and finer ones where it has detail, few in
-    # shadow, none in the hair gaps.
+    # Skin and hair. Density = pull of the area x detail x tone. On skin the last two count
+    # for little, so the dots are spread close to evenly. In hair they gather on the
+    # highlights, and the gaps get none.
     head_area = is_["face"] | (hair & solid) | (neck if name == "portrait" else np.zeros(shape, dtype=bool))
     pull = np.zeros(shape, dtype=np.float32)
     pull[is_["face"]] = W["face"]
@@ -1006,8 +1042,8 @@ def place_points(name: str, rgb: np.ndarray, labels: np.ndarray, parts: dict, to
 
     xs, ys, kinds, lines = [], [], [], []
 
-    def add(weight: np.ndarray, n: int, kind: int = -1, line: np.ndarray | None = None) -> None:
-        p = stipple(weight, n, S, rng)
+    def add(weight: np.ndarray, n: int, kind: int = -1, line: np.ndarray | None = None, iters: int = 12) -> None:
+        p = stipple(weight, n, S, rng, iters)
         xs.append(p[:, 0])
         ys.append(p[:, 1])
         kinds.append(np.full(len(p), kind))
@@ -1028,36 +1064,34 @@ def place_points(name: str, rgb: np.ndarray, labels: np.ndarray, parts: dict, to
         strands = wisp & ~dilate(solid, S)     # not the soft edge of the outline itself
         add(np.where(strands, np.square(np.clip(parts["alpha"] / 0.45, 0, 1)), 0.0).astype(np.float32), n_wisp, K_WISP)
 
-        # T-shirt: the shoulder line and the collar as lines, then a loose fill that
-        # thins out toward the bottom.
+        # T-shirt: a dim shoulder line, then a loose fill that thins out and dims toward the
+        # bottom. The collar gets no line of its own: the neck ends where the cloth begins.
         outline = cloth & ~erode(solid, 1) & ~dilate(hair | wisp, 3 * S)
         outline[:, :2] = outline[:, -2:] = False
         outline[-2:, :] = False
         collar = cloth & dilate(neck, 1)
         collar[: cfg["collar_min_y"] * S] = False
-        line_w = np.zeros(shape, dtype=np.float32)
-        line_w[outline] = 1.0
-        line_w[collar] = cfg["collar_weight"]
         lt = cfg["line_tone"]
         line_b = lt[0] + (lt[1] - lt[0]) * np.clip((facing - cfg["rim"]["base"]) / (1 - cfg["rim"]["base"]), 0, 1)
-        line_b = np.where(collar & ~outline, cfg["collar_tone"], line_b).astype(np.float32)
+        line_b = (line_b * cloth_fade(shape, cfg)).astype(np.float32)
         n_lines = int(round(count * cfg["share_lines"]))
-        add(line_w, n_lines, K_LINE, line_b)
+        add(outline.astype(np.float32), n_lines, K_LINE, line_b)
 
-        from_line = cv2.distanceTransform((~(outline | collar)).astype(np.uint8), cv2.DIST_L2, 5) / S
-        shirt = (0.06 + np.exp(-from_line / cfg["shirt_fall"])) * (0.6 + 0.8 * det)
+        from_line = cv2.distanceTransform((~outline).astype(np.uint8), cv2.DIST_L2, 5) / S
+        from_top = cv2.distanceTransform((~(outline | collar)).astype(np.uint8), cv2.DIST_L2, 5) / S
+        shirt = (0.06 + np.exp(-from_top / cfg["shirt_fall"])) * (0.6 + 0.8 * det)
         shirt[~(cloth & erode(solid, 1)) | (from_line < 1.5)] = 0.0
         n_shirt = int(round(count * cfg["share_shirt"]))
         add(shirt.astype(np.float32), n_shirt, K_MAIN)
 
-        add(head, count - n_lens - n_fill - n_wisp - n_lines - n_shirt, K_MAIN)
+        add(head, count - n_lens - n_fill - n_wisp - n_lines - n_shirt, K_MAIN, iters=cfg.get("head_passes", 12))
     else:
         n_head = int(round(count * cfg["share_head"]))
         n_hands = int(round(count * cfg["share_hands"]))
         n_rest = count - n_head - n_hands
         n_lens = int(round(n_head * cfg["lens_share"]))
         add(lens_w, n_lens, K_LENS)
-        add(head, n_head - n_lens, K_MAIN)
+        add(head, n_head - n_lens, K_MAIN, iters=cfg.get("head_passes", 12))
 
         hw = np.zeros(shape, dtype=np.float32)
         hw[is_["hands"]] = (W["hands"] * (cfg["flat"][0] + cfg["flat"][1] * det))[is_["hands"]]
@@ -1232,12 +1266,16 @@ def finish_points(name: str, pts: dict, labels: np.ndarray, tone: dict, cfg: dic
 
     sized = np.isin(group, [G[g] for g in SIZED_GROUPS])
     cell = np.clip(spacing, 0.3, cfg["cell_max"])
+    # The caps are for dots that show on the dark theme. A dot that only shows on the light
+    # theme has no neighbours there to match, and keeps the hair solid on light.
+    hidden = bd <= 0.0
     for g, cap in cfg.get("cell_caps", {}).items():
-        cell = np.where(group == G[g], np.minimum(cell, cap), cell)
+        cell = np.where((group == G[g]) & ~hidden, np.minimum(cell, cap), cell)
+    cell = np.where(hidden, np.minimum(cell, cfg.get("hidden_cap", cfg["cell_max"])), cell)
     cell = np.where(kind == K_WISP, np.minimum(cell, cfg.get("wisp_cell", 2.0)), cell)
-    cell = np.where(is_line, cfg["line_dot"] / cover(bd), cell)
-    diam = cell * cover(bd)                       # dark theme
-    diam_light = cell * cover(bl)
+    cell = np.where(is_line, cfg["line_dot"] / (COVER["fill"] * cover(bd)), cell)
+    diam = cell * COVER["fill"] * cover(bd)       # dark theme
+    diam_light = cell * COVER["fill"] * cover(bl)
     # Groups with an even dot size.
     flat_cover = np.array([cfg.get("cover", {}).get(g, cfg.get("lens_cover", 0.95)) for g in GROUPS])[group]
     even = np.clip(spacing * flat_cover, 0.6, cfg["max_dot"])
@@ -1245,7 +1283,7 @@ def finish_points(name: str, pts: dict, labels: np.ndarray, tone: dict, cfg: dic
         even = np.where(edge, np.minimum(np.maximum(spacing * 0.95, 1.0), cfg["edge_dot"]), even)
     if "lens_clear" in cfg:
         # Violet reflection dots shrink with their tone like the face dots around them.
-        even = np.where(is_lens, cell * cover(bd), even)
+        even = np.where(is_lens, cell * COVER["fill"] * cover(bd), even)
     diam = np.where(sized, diam, even)
     diam_light = np.where(sized, diam_light, even)
 

@@ -65,8 +65,8 @@
     "minAlpha": 0.6
   },
   "dotSize": {
-    "base": 0.08,
-    "power": 2.0,
+    "base": 0.55,
+    "power": 1.0,
     "groups": [
       "face",
       "hair",
@@ -79,12 +79,12 @@
       "file": "portrait.bin",
       "width": 400,
       "height": 400,
-      "sizeMax": 0.00667418177930526,
+      "sizeMax": 0.004341513330494169,
       "bounds": [
-        0.002,
-        0.0443,
-        0.9981,
-        0.9937
+        0.0022,
+        0.0437,
+        0.9977,
+        0.994
       ],
       "bytes": 180032,
       "offsets": {
@@ -97,12 +97,12 @@
         "group": 160032
       },
       "groupCounts": {
-        "face": 6475,
-        "hair": 9511,
+        "face": 9290,
+        "hair": 5891,
         "lenses": 1781,
-        "body": 2233
+        "body": 3038
       },
-      "unseenOnDark": 952,
+      "unseenOnDark": 2734,
       "stills": {
         "dark": "portrait-dark.webp",
         "light": "portrait-light.webp"
@@ -113,12 +113,12 @@
       "file": "desk.bin",
       "width": 1536,
       "height": 1024,
-      "sizeMax": 0.00512520544982699,
+      "sizeMax": 0.0044921875,
       "bounds": [
         0.3133,
-        0.0188,
+        0.0187,
         0.8631,
-        0.9846
+        0.9841
       ],
       "bytes": 180032,
       "offsets": {
@@ -131,18 +131,18 @@
         "group": 160032
       },
       "groupCounts": {
-        "face": 3366,
-        "hair": 2971,
-        "lenses": 663,
-        "hands": 2154,
-        "body": 4900,
-        "chair": 1578,
-        "desk": 2490,
-        "keyboard": 846,
+        "face": 4348,
+        "hair": 1999,
+        "lenses": 653,
+        "hands": 2066,
+        "body": 4882,
+        "chair": 1577,
+        "desk": 2506,
+        "keyboard": 934,
         "phone": 320,
-        "monitor": 712
+        "monitor": 715
       },
-      "unseenOnDark": 5,
+      "unseenOnDark": 228,
       "stills": {
         "dark": "desk-dark.webp",
         "light": "desk-light.webp"
