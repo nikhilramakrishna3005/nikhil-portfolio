@@ -1,9 +1,8 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
-import { PortraitField } from "@/components/portrait-field";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { site } from "@/content/site";
-import { particleRules, portraitFiles } from "@/lib/particles/manifest";
+import { portraitFiles } from "@/lib/particles/manifest";
 import type { Theme } from "@/lib/theme";
 
 const themes: Theme[] = ["dark", "light"];
@@ -26,7 +25,8 @@ function Arrow({ className }: { className?: string }) {
 
 /**
  * Three layers: the name at the back, the portrait over it, the rest of the text in front.
- * Sizes and positions are set in app/globals.css under "Hero".
+ * Sizes and positions are set in app/globals.css under "Hero". The live portrait is drawn by
+ * FieldStage into the place of .portrait-frame. The still images here show where it cannot run.
  */
 export function Hero() {
   const [first, ...rest] = site.name.split(" ");
@@ -46,22 +46,26 @@ export function Hero() {
         </h1>
       </div>
 
-      <PortraitField points={portraitFiles.points} rules={particleRules} label={site.portrait}>
-        {themes.map((theme) => (
-          // Served as built. Resizing would soften the dots.
-          <Image
-            key={theme}
-            src={portraitFiles.stills[theme]}
-            alt={site.portrait}
-            width={portraitFiles.width}
-            height={portraitFiles.height}
-            unoptimized
-            fetchPriority="high"
-            data-for={theme}
-            className="portrait-still"
-          />
-        ))}
-      </PortraitField>
+      <div className="portrait-stage">
+        {/* The figure blocks the glow behind it, so the light reads as coming from the back. */}
+        <div className="portrait-shade" />
+        <div className="portrait-frame">
+          {themes.map((theme) => (
+            // Served as built. Resizing would soften the dots.
+            <Image
+              key={theme}
+              src={portraitFiles.stills[theme]}
+              alt={site.portrait}
+              width={portraitFiles.width}
+              height={portraitFiles.height}
+              unoptimized
+              fetchPriority="high"
+              data-for={theme}
+              className="portrait-still"
+            />
+          ))}
+        </div>
+      </div>
 
       <div className="hero-front">
         <div className="hero-lead">

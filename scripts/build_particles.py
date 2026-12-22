@@ -19,8 +19,8 @@ What it writes:
     public/particles/<name>-<theme>.webp   still image drawn from the same points, with the
                                       look the page gives them. `--stills` redraws these
                                       from the stored points without rebuilding anything else.
-    public/particles/portrait-cover.webp   soft outline of the figure, used to hide what is
-                                      behind it. `--covers` redraws it from the stored
+    public/particles/<name>-cover.webp     soft outline of the figure, used to hide what is
+                                      behind it. `--covers` redraws these from the stored
                                       points without rebuilding anything else.
     scripts/previews/                 previews and overlays for checking by eye
 
@@ -83,8 +83,21 @@ LENS_LIGHT = {"shade_gamma": 1.5, "min_shade": 0.15, "min_alpha": 0.6}
 #   highlight_trim   dark theme: the brightest dots are drawn this much smaller, so they do not touch
 #   peak             dark theme: colour of the strongest dots
 #   held_dark        dark theme: groups the tone curve may dim but never brighten
+#   furniture        dark theme: groups drawn dimmer than the figure, by furniture_strength
+#   levels           dark theme, per image: how its parts are weighed so the face comes first
+#                    (deskLevels in scene.ts, applied by buildShape in shape.ts). Shares are of the
+#                    strength as drawn, after the tone curve:
+#                      groups     these groups at this share
+#                      foot       a group's lowest part at a further share, coming in between two heights
+#                      rim        a group's strongest stored dots lifted, the most at `to`, by `lift`
+#                      furniture  replaces furniture_strength
 LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (0xF4, 0xEE, 0xEC),
-        "held_dark": ["hair"]}
+        "held_dark": ["hair"], "furniture": ["chair", "desk", "keyboard", "phone", "monitor"],
+        "furniture_strength": 0.8,
+        "levels": {"desk": {"groups": {"hands": 0.78, "body": 0.7},
+                            "foot": {"group": "body", "from": 0.835, "to": 0.875, "share": 0.36},
+                            "rim": {"group": "hair", "from": 0.4, "to": 0.52, "lift": 0.22},
+                            "furniture": 0.66}}}
 
 # Dot size from tone. A dot in one of SIZED_GROUPS fills this share of its cell:
 #     fill * cover(v),   cover(v) = base + (1 - base) * v ^ power,   v = its strength, 0..1
@@ -1376,7 +1389,32 @@ def live_tone(s: np.ndarray) -> np.ndarray:
     return np.where(s < 0.5, 2.0 * s * s, 1.0 - 2.0 * np.square(1.0 - s))
 
 
-def render(P: dict, width: int, theme: str) -> np.ndarray:
+def live_untone(t: np.ndarray) -> np.ndarray:
+    """The inverse of live_tone."""
+    return np.where(t < 0.5, np.sqrt(np.maximum(t, 0.0) / 2.0), 1.0 - np.sqrt(np.maximum(1.0 - t, 0.0) / 2.0))
+
+
+def live_dark(P: dict, levels: dict) -> np.ndarray:
+    """Dark strengths as the page weighs them before its tone curve: buildShape in lib/particles/shape.ts."""
+    stored = P["dark"].astype(np.float64)
+    furniture = np.isin(P["group"], [G[g] for g in LIVE["furniture"]])
+    dark = np.where(furniture, stored * levels.get("furniture", LIVE["furniture_strength"]), stored)
+    share = np.ones_like(stored)
+    for name, value in levels.get("groups", {}).items():
+        share[P["group"] == G[name]] = value
+    foot = levels.get("foot")
+    if foot:
+        low = smoothstep(foot["from"], foot["to"], P["y"] / P["h"])
+        share = np.where(P["group"] == G[foot["group"]], share * (1.0 + (foot["share"] - 1.0) * low), share)
+    dark = np.where(share != 1.0, live_untone(live_tone(dark) * share), dark)
+    rim = levels.get("rim")
+    if rim:
+        lift = 1.0 + rim["lift"] * smoothstep(rim["from"], rim["to"], stored)
+        dark = np.where(P["group"] == G[rim["group"]], dark * lift, dark)
+    return dark
+
+
+def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.ndarray:
     """Draw the points as antialiased discs, as the page draws them (see LIVE).
 
     Returns straight-alpha RGBA float, 0..1.
@@ -1385,15 +1423,16 @@ def render(P: dict, width: int, theme: str) -> np.ndarray:
     k = width / P["w"]
     lens = P["group"] == G["lenses"]
     scale = np.where(lens, min(LIVE["dot_scale"], LIVE["lens_scale"]), LIVE["dot_scale"])
+    dark = live_dark(P, levels or {})
     if theme == "dark":
-        scale = np.where(lens, scale, scale * (1.0 - LIVE["highlight_trim"] * smoothstep(0.6, 1.0, P["dark"])))
+        scale = np.where(lens, scale, scale * (1.0 - LIVE["highlight_trim"] * smoothstep(0.6, 1.0, dark)))
     radius = theme_diameter(P, theme) * k * 0.5 * scale
     # Tiny dots are drawn larger on an oversized canvas and averaged down.
     ss = int(np.clip(np.ceil(1.5 / max(float(np.median(radius)), 1e-3)), 1, max(1, 4400 // width)))
     Wc, Hc = width * ss, height * ss
     cx, cy, rad = P["x"] * k * ss, P["y"] * k * ss, radius * ss
 
-    strength = (P["dark"] if theme == "dark" else P["light"]).astype(np.float64)
+    strength = (dark if theme == "dark" else P["light"]).astype(np.float64)
     ink = np.array(THEMES[theme]["ink"], dtype=np.float64) / 255.0
     colour = np.tile(ink, (len(cx), 1))
     if theme == "dark":
@@ -1473,11 +1512,11 @@ STILLS = {"portrait": 2000, "desk": 2880}
 
 def save_stills(name: str, P: dict) -> None:
     for theme in THEMES:
-        save_webp(OUT_DIR / f"{name}-{theme}.webp", render(P, STILLS[name], theme))
+        save_webp(OUT_DIR / f"{name}-{theme}.webp", render(P, STILLS[name], theme, LIVE["levels"].get(name)))
 
 
 # Images that get a cover, and its width in pixels. It is scaled up in the page, so it is small.
-COVERS = {"portrait": 512}
+COVERS = {"portrait": 512, "desk": 768}
 
 
 def cover_mask(P: dict, width: int) -> np.ndarray:

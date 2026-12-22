@@ -14,6 +14,9 @@ export type Role = {
 
 export type Degree = { degree: string; school: string; date: string };
 
+/** One kind of work, said in a sentence. */
+export type Practice = { title: string; text: string };
+
 export type NowBuilding = {
   label: string;
   name: string;
@@ -57,6 +60,12 @@ export type Site = {
   work: Link;
   /** Text read out for the portrait. */
   portrait: string;
+  whatIDo: {
+    heading: string;
+    /** Text read out for the picture of him at his desk. */
+    scene: string;
+    practices: Practice[];
+  };
   nowBuilding: NowBuilding;
   experience: Role[];
   education: Degree[];
@@ -87,6 +96,20 @@ export const site: Site = {
   resume: { label: "Resume", href: "/resume.pdf", format: "PDF" },
   work: { label: "View work", href: "#work" },
   portrait: "Portrait of Nikhil Rama Krishna, drawn in dots.",
+  whatIDo: {
+    heading: "What I do",
+    scene: "Nikhil Rama Krishna typing at a desk, drawn in dots.",
+    practices: [
+      {
+        title: "Backend engineering",
+        text: "I design APIs, data models and services in Java, Spring Boot and Python, and test what happens when many requests arrive at once.",
+      },
+      {
+        title: "AI products",
+        text: "I build AI into working products, like NutriCart AI, which plans meals and groceries around a budget.",
+      },
+    ],
+  },
   nowBuilding: {
     label: "Now building",
     name: "Rhaener AI",

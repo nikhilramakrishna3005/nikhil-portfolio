@@ -10,7 +10,7 @@ export const particleRules: ParticleRules = {
 };
 
 const base = "/particles/";
-const { portrait } = manifest.images;
+const { portrait, desk } = manifest.images;
 
 export const portraitFiles = {
   points: base + portrait.file,
@@ -20,4 +20,12 @@ export const portraitFiles = {
   height: portrait.height,
   /** How far down the image the hair starts, 0..1. The name is tucked behind it. */
   top: portrait.bounds[1],
+};
+
+export const deskFiles = {
+  points: base + desk.file,
+  cover: base + desk.cover,
+  stills: { dark: base + desk.stills.dark, light: base + desk.stills.light },
+  width: desk.width,
+  height: desk.height,
 };

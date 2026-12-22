@@ -146,7 +146,8 @@
       "stills": {
         "dark": "desk-dark.webp",
         "light": "desk-light.webp"
-      }
+      },
+      "cover": "desk-cover.webp"
     }
   }
 }

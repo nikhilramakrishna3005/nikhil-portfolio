@@ -17,6 +17,11 @@ export const vertexShader = /* glsl */ `
 // Lens dots already fill their cells almost edge to edge, so they only grow until they touch.
 // Any larger and they would run together and blur the eyes.
 #define LENS_SCALE 1.05
+// How far a point swings off the straight line on its way to the second image, against the length of
+// that line. Every point swings the same way round, so a group travels as a ribbon and not as a cloud.
+#define BOW 0.1
+// How long a point takes to go out of sight at the turn, as a share of the time the second image takes to form.
+#define TURN_FADE 0.03
 // Drawn larger, the brightest dots would touch and close up into flat white. They are drawn this much
 // smaller, the dimmer ones less and less, so lit skin still shows as dots. They stay the largest.
 #define HIGHLIGHT_TRIM 0.08
@@ -26,6 +31,13 @@ uniform float uRatio;      // device px per CSS px
 uniform vec4 uFrame[2];    // where each image sits: x, y, width, height, CSS px
 uniform vec4 uErode[2];    // how each image breaks up: from, to, bowl, drift
 uniform float uProgress;   // 0 shows the first image, 1 the second
+uniform vec3 uMini;        // the first image shrunk onto the head of the second: its corner in CSS px, then its scale
+uniform vec4 uSpan;        // progress over which it shrinks: from, to. Then over which the second forms: from, to
+uniform vec4 uCut;         // each image fades out between two heights, 0..1 down it: from, to, from, to
+uniform vec2 uGone;        // per image, 1: a point that has broken away completely is not drawn in it
+uniform float uTime;       // seconds
+uniform vec3 uScreen;      // colour of the light from the monitor
+uniform float uPulse;      // how strong that light is now, 0..1
 uniform float uAssemble;   // 0 scattered, 1 settled
 uniform float uLight;      // 0 dark theme, 1 light theme
 uniform vec2 uParallax;    // CSS px of shift per unit of depth
@@ -46,6 +58,8 @@ attribute vec3 aKind;
 attribute vec3 aKindTo;
 attribute vec4 aSeed;
 attribute vec3 aPush;      // shift away from the pointer x, y in CSS px, then how much brighter, 0..1
+attribute vec3 aStage;     // when the point sets off for the second image, when it lands and, if above 0, when it goes out of sight: 0..1 of uSpan.zw
+attribute vec3 aLife;      // second image: share of the screen light, share of the typing, place in its rhythm
 
 varying vec4 vColor;
 varying vec3 vDisc;        // radius, edge width, point size: device px
@@ -70,8 +84,14 @@ float tone(float s) {
   return s < 0.5 ? low : high;
 }
 
-// Diameter in CSS px and strength of a point in one image on the current theme.
-vec2 look(vec4 l, vec3 kind, float e, float height) {
+float ease(float t) {
+  return t * t * (3.0 - 2.0 * t);
+}
+
+// Diameter in CSS px and strength of a point in one image on the current theme. The image is cut off
+// between the two heights in cut, and y is how far down it the point sits. Where gone is 1, so is a
+// point that has broken away completely.
+vec2 look(vec4 l, vec3 kind, float e, float height, float y, vec2 cut, float gone) {
   float strength = mix(l.z, l.w, uLight);
   if (kind.x < 0.5) {
     // kind.y is 0 for hair, which may sink but never rise, so it stays a dark shape.
@@ -90,7 +110,8 @@ vec2 look(vec4 l, vec3 kind, float e, float height) {
   if (kind.x < 0.5) diameter *= 1.0 - HIGHLIGHT_TRIM * smoothstep(0.6, 1.0, l.z) * (1.0 - uLight);
   diameter = mix(diameter, max(diameter, 0.0042), smoothstep(0.1, 0.6, e) * (1.0 - uLight));
   // The further a loose dot has fallen, the smaller it is.
-  return vec2(diameter * height * (1.0 - 0.5 * e * aSeed.z), strength);
+  float shown = (1.0 - smoothstep(cut.x, cut.y, y)) * (1.0 - gone * step(1.0, e));
+  return vec2(diameter * height * (1.0 - 0.5 * e * aSeed.z), strength * shown);
 }
 
 // e is how far the point has broken away. A very few of the dots that fall catch the red light behind.
@@ -106,31 +127,52 @@ vec3 tint(vec3 kind, float e, float strength) {
 }
 
 void main() {
-  // Each point leaves for the second image a little earlier or later than its neighbours.
-  float m = smoothstep(0.0, 1.0, clamp(uProgress * 1.4 - aSeed.z * 0.4, 0.0, 1.0));
-
   vec3 from = rest(position, aKind, uFrame[0], uErode[0]);
   vec3 to = rest(aPositionTo, aKindTo, uFrame[1], uErode[1]);
-  vec2 lookFrom = look(aLook, aKind, from.z, uFrame[0].w);
-  vec2 lookTo = look(aLookTo, aKindTo, to.z, uFrame[1].w);
+  vec2 lookFrom = look(aLook, aKind, from.z, uFrame[0].w, position.y, uCut.xy, uGone.x);
+  vec2 lookTo = look(aLookTo, aKindTo, to.z, uFrame[1].w, aPositionTo.y, uCut.zw, uGone.y);
 
-  vec2 at = mix(from.xy, to.xy, m);
+  // The first image turns into the second in two moves. First all of it shrinks, as one picture, onto
+  // the head of the second. Then each point leaves that small picture for its own place, at its own
+  // time: aStage holds when, set so the head forms first and the rest follows in order.
+  float shrink = ease(clamp((uProgress - uSpan.x) / (uSpan.y - uSpan.x), 0.0, 1.0));
+  float forming = (uProgress - uSpan.z) / (uSpan.w - uSpan.z);
+  float way = clamp((forming - aStage.x) / max(aStage.y - aStage.x, 0.001), 0.0, 1.0);
+  float m = ease(way);
+
+  vec2 riding = mix(from.xy, uMini.xy + (from.xy - uFrame[0].xy) * uMini.z, shrink);
+  vec2 hop = to.xy - riding;
+  vec2 at = riding + hop * m + vec2(-hop.y, hop.x) * BOW * sin(m * PI);
   float depth = mix(position.z, aPositionTo.z, m);
-  float diameter = mix(lookFrom.x, lookTo.x, m);
+  float diameter = mix(lookFrom.x * mix(1.0, uMini.z, shrink), lookTo.x, m);
   float strength = mix(lookFrom.y, lookTo.y, m);
-  vec3 colour = mix(tint(aKind, from.z, lookFrom.y), tint(aKindTo, to.z, lookTo.y), m);
-  float height = mix(uFrame[0].w, uFrame[1].w, m);
-
-  // Between the two images the points bow outward, so the move reads as a flight and not a slide.
-  at += (aSeed.xy - 0.5) * sin(m * PI) * 0.16 * height;
+  // Red belongs to the glow the first image stands in. A dot that leaves with it goes back to plain ink.
+  vec3 colourFrom = tint(aKind, from.z, lookFrom.y);
+  if (aKind.x < 0.5 || aKind.x > 1.5) colourFrom = mix(colourFrom, tint(vec3(0.0, aKind.yz), 0.0, lookFrom.y), shrink);
+  vec3 colour = mix(colourFrom, tint(aKindTo, to.z, lookTo.y), m);
+  // A point that leaves the head for somewhere else goes out of sight as the head turns, and comes
+  // back on its way in. So the new head is never seen through what is left of the old one.
+  float unseen = step(0.001, aStage.z) * smoothstep(aStage.z, aStage.z + TURN_FADE, forming);
+  strength *= 1.0 - unseen * (1.0 - smoothstep(0.3, 0.75, way));
 
   // Dots are drawn larger than stored, all by one factor, so their sizes keep their order.
-  vec3 kind = uProgress < 0.5 ? aKind : aKindTo;
+  vec3 kind = m < 0.5 ? aKind : aKindTo;
   float isLens = step(0.5, kind.x) * step(kind.x, 1.5);
   diameter *= mix(uDotScale, min(uDotScale, LENS_SCALE), isLens);
 
+  // Life in the second image, once a point has landed. Hands tap, each finger to its own rhythm, and
+  // the light of the screen falls on what faces it and comes and goes. Dark theme only: on a light
+  // ground there is no dark for a light to show against.
+  float landed = smoothstep(0.9, 1.0, m);
+  float tap = pow(max(sin(uTime * (5.0 + 4.0 * aLife.z) + aLife.z * 40.0), 0.0), 8.0);
+  at.y += aLife.y * tap * 0.0021 * uFrame[1].w * landed;
+  float lit = aLife.x * uPulse * landed * (1.0 - uLight);
+  colour = mix(colour, uScreen, lit * 0.6);
+  strength = min(strength * (1.0 + 0.3 * lit), 1.0);
+  diameter *= 1.0 + 0.05 * lit;
+
   // A band of light crosses the lenses now and then. It only touches lens dots.
-  vec2 here = uProgress < 0.5 ? position.xy : aPositionTo.xy;
+  vec2 here = m < 0.5 ? position.xy : aPositionTo.xy;
   float sweep = dot((here - uLenses.xy) / uLenses.zw, vec2(0.83, -0.55));
   float off = (sweep - uGlint.x) / uGlint.y;
   float band = exp(-off * off) * uGlint.z * isLens;
@@ -144,7 +186,8 @@ void main() {
   float away = 1.0 - arrive;
   // They start as dust all around, gather into a loose, turned copy of the picture, and wind in around
   // the eyes, all turning the same way. Out of focus at first, sharp as they land.
-  vec2 arm = at - (uFrame[0].xy + uFocus * uFrame[0].zw);
+  vec2 eyes = uFrame[0].xy + uFocus * uFrame[0].zw;
+  vec2 arm = at - mix(eyes, uMini.xy + (eyes - uFrame[0].xy) * uMini.z, shrink);
   float turn = away * (1.0 + 0.6 * aSeed.x);
   vec2 wound = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * arm * (1.0 + 0.8 * away) - arm;
   float angle = aSeed.x * 2.0 * PI;

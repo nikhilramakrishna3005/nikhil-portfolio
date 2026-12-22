@@ -16,9 +16,9 @@ export type RGB = [number, number, number];
 
 /**
  * Colours as 0..1 sRGB. `peak` is what the strongest dots reach on the dark theme. `lensInk` is the
- * light theme's ink, which lens dots shade toward on that theme.
+ * light theme's ink, which lens dots shade toward on that theme. `screen` is the light of a monitor.
  */
-export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; accent: RGB };
+export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; accent: RGB; screen: RGB };
 
 export type FieldOptions = {
   /** Called once if the GPU context is lost or the shader cannot be built. */
@@ -50,6 +50,16 @@ const PUSH_RETURN = 7;
 /** A dot this close to where it belongs, in CSS pixels, and this slow, in CSS pixels per second, is put there. */
 const PUSH_REST = 0.03;
 const PUSH_REST_SPEED = 0.5;
+/** With the first image all but gone or the second all but formed, the pointer has its full effect. In between it has none. */
+const PUSH_SETTLED = 0.03;
+/** A smaller picture of him is pushed less, by the square root of how much smaller, and never by less than this. */
+const PUSH_LEAST = 0.5;
+/** The monitor's light: how strong it is at its dimmest, and the seconds one slow swell takes. */
+const PULSE_LOW = 0.4;
+const PULSE_SECONDS = 5.2;
+/** Its small quick changes, as if the page on the screen changed: how much, and seconds between them. */
+const PULSE_FLICKER = 0.22;
+const PULSE_STEP = 0.85;
 const GLINT_SECONDS = 0.9;
 const GLINT_WIDTH = 0.16;
 const GLINT_FIRST = [700, 1300];
@@ -78,6 +88,12 @@ export class ParticleField {
     [0.5, 0.5, 0.5, 0.5],
     [0.5, 0.5, 0.5, 0.5],
   ];
+  private heads: [Shape["head"], Shape["head"]] = [
+    [0.5, 0.5, 1],
+    [0.5, 0.5, 1],
+  ];
+  /** Whether the second image has light or movement of its own, so it has to be drawn all the time. */
+  private alive = false;
   /** Where each drawn point belongs in its image, for both images: x, y, depth. */
   private homes: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
   /** What kind of dot each drawn point is, for both images. */
@@ -140,6 +156,13 @@ export class ParticleField {
         uFrame: { value: new Float32Array(8) },
         uErode: { value: new Float32Array(8) },
         uProgress: { value: 0 },
+        uMini: { value: [0, 0, 1] },
+        uSpan: { value: [0, 1, 0, 1] },
+        uCut: { value: [2, 3, 2, 3] },
+        uGone: { value: [0, 0] },
+        uTime: { value: 0 },
+        uScreen: { value: [1, 1, 1] },
+        uPulse: { value: 0 },
         uAssemble: { value: 0 },
         uLight: { value: 0 },
         uDotScale: { value: DOT_SCALE },
@@ -199,6 +222,9 @@ export class ParticleField {
     this.geometry.setAttribute("aLookTo", to ? take(to.look, 4) : look);
     this.geometry.setAttribute("aKindTo", to ? take(to.kind, 3) : kind);
     this.geometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
+    this.geometry.setAttribute("aStage", to?.stage ? take(to.stage, 3) : new BufferAttribute(new Float32Array(count * 3), 3));
+    this.geometry.setAttribute("aLife", to?.life ? take(to.life, 3) : new BufferAttribute(new Float32Array(count * 3), 3));
+    this.alive = Boolean(to?.life);
     // A new set of points starts with nothing pushed.
     this.homes = [position.array as Float32Array, this.geometry.getAttribute("aPositionTo").array as Float32Array];
     this.kinds = [kind.array as Float32Array, this.geometry.getAttribute("aKindTo").array as Float32Array];
@@ -209,7 +235,9 @@ export class ParticleField {
     this.points.geometry = this.geometry;
 
     this.lensBoxes = [from.lenses, (to ?? from).lenses];
+    this.heads = [from.head, (to ?? from).head];
     this.material.uniforms.uFocus.value = [from.lenses[0], from.lenses[1]];
+    this.placeMini();
     this.invalidate();
   }
 
@@ -231,14 +259,36 @@ export class ParticleField {
   setFrame(which: 0 | 1, frame: Frame) {
     this.frames[which] = frame;
     this.material.uniforms.uFrame.value.set([frame.x, frame.y, frame.width, frame.height], which * 4);
+    this.placeMini();
     this.invalidate();
   }
 
-  setErosion(which: 0 | 1, erosion: Erosion) {
+  /** The first (0) or second (1) image fades out between these two heights, 0..1 down it. */
+  setCut(which: 0 | 1, from: number, to: number) {
+    this.material.uniforms.uCut.value.splice(which * 2, 2, from, to);
+    this.invalidate();
+  }
+
+  /**
+   * How the change from the first image to the second is spread over the progress. The first shrinks
+   * onto the head of the second while the progress runs from 0 to `shrunk`, and the second forms out of
+   * it from `forming` to 1.
+   */
+  setPace(shrunk: number, forming: number) {
+    this.material.uniforms.uSpan.value = [0, shrunk, forming, 1];
+    this.invalidate();
+  }
+
+  /**
+   * How the first (0) or second (1) image breaks into loose dots. With `hideGone`, points that have
+   * broken away completely are not drawn in that image, as when the screen crops it to its head.
+   */
+  setErosion(which: 0 | 1, erosion: Erosion, hideGone = false) {
     this.material.uniforms.uErode.value.set(
       [erosion.from, erosion.to, erosion.bowl, erosion.drift],
       which * 4,
     );
+    this.material.uniforms.uGone.value[which] = hideGone ? 1 : 0;
     this.invalidate();
   }
 
@@ -249,6 +299,7 @@ export class ParticleField {
     uniforms.uLensInk.value = palette.lensInk;
     uniforms.uViolet.value = palette.violet;
     uniforms.uAccent.value = palette.accent;
+    uniforms.uScreen.value = palette.screen;
     uniforms.uLight.value = light ? 1 : 0;
     this.invalidate();
   }
@@ -346,6 +397,28 @@ export class ParticleField {
     return Math.min(Math.max(offset, -1), 1) * PARALLAX;
   }
 
+  /** Where the first image ends up when it has shrunk onto the second: the two heads match in place and height. */
+  private placeMini() {
+    const [first, second] = this.frames;
+    const [here, there] = this.heads;
+    const scale = (second.height * there[2]) / (first.height * here[2]);
+    this.material.uniforms.uMini.value = [
+      second.x + there[0] * second.width - here[0] * first.width * scale,
+      second.y + there[1] * second.height - here[1] * first.height * scale,
+      scale,
+    ];
+  }
+
+  /** The monitor's light now, 0..1: one slow swell with small quick changes on top, the same on every visit. */
+  private pulse(now: number): number {
+    const swell = 0.5 + 0.5 * Math.sin((now / PULSE_SECONDS) * 2 * Math.PI);
+    const step = now / PULSE_STEP;
+    const part = step - Math.floor(step);
+    const blend = part * part * (3 - 2 * part);
+    const flicker = hash(Math.floor(step), 3) * (1 - blend) + hash(Math.floor(step) + 1, 3) * blend;
+    return PULSE_LOW + (1 - PULSE_LOW - PULSE_FLICKER) * swell + PULSE_FLICKER * flicker;
+  }
+
   /**
    * Moves the pushed dots on by one frame. True while any of them is still on its way.
    *
@@ -383,7 +456,11 @@ export class ParticleField {
     const speed = this.pushSpeed;
     const { x: pointerX, y: pointerY } = this.pointer;
     const { x: leanX, y: leanY } = this.parallax;
-    const lift = PUSH_OUT * this.ring;
+    // Between the two images the points are not where either says, so the pointer lets go of them.
+    const settled = Math.max(1 - this.progress / PUSH_SETTLED, 1 - (1 - this.progress) / PUSH_SETTLED, 0);
+    // His face is much smaller at the desk. The full push there would open a hole the size of an eye.
+    const smaller = second ? Math.min(Math.max(Math.sqrt(this.material.uniforms.uMini.value[2]), PUSH_LEAST), 1) : 1;
+    const lift = PUSH_OUT * this.ring * settled * smaller;
     const reach2 = PUSH_RADIUS * PUSH_RADIUS;
     const glow2 = PUSH_GLOW * PUSH_GLOW;
     const fade = Math.exp(-PUSH_RETURN * elapsed);
@@ -524,7 +601,9 @@ export class ParticleField {
     if (this.glintStart >= 0 && now - this.glintStart > GLINT_SECONDS) this.glintStart = -1;
 
     this.render(now);
-    this.moving = drifting || pushing || this.glintStart >= 0;
+    // The second image has a light that comes and goes and hands that move, so while any of it shows
+    // there is always a next frame.
+    this.moving = drifting || pushing || this.glintStart >= 0 || (this.alive && this.progress > 0);
     // Always look once more. An animation on another clock, such as the intro or a scroll, sets its
     // next value before this runs again; stopping here would leave every second one of them undrawn.
     this.schedule();
@@ -534,6 +613,9 @@ export class ParticleField {
     const { uniforms } = this.material;
     uniforms.uParallax.value = [this.parallax.x, this.parallax.y];
     uniforms.uLenses.value = this.lensBoxes[this.progress < 0.5 ? 0 : 1];
+    // Kept small so the shader's sines stay exact. It starts over once an hour.
+    uniforms.uTime.value = now % 3600;
+    uniforms.uPulse.value = this.pulse(now);
 
     const settled = this.assemble >= 1 && (this.progress === 0 || this.progress === 1);
     if (this.glintStart >= 0 && settled) {

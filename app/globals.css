@@ -11,6 +11,8 @@
   --ink: #f3ece8;
   /* The brightest dots of the portrait. */
   --dot-peak: #f4eeec;
+  /* The light a monitor throws on whoever sits at it. Only ever a tint on dots. */
+  --screen-light: #bcd8ff;
   --muted: #ad9c99;
   --line: #3a2427;
   --action: #e5202e;
@@ -30,6 +32,7 @@
   --raised: #f8f4f3;
   --ink: #24090d;
   --dot-peak: #24090d;
+  --screen-light: #24090d;
   --muted: #5f454a;
   --line: #cbb9ba;
   --action: #e5202e;
@@ -210,6 +213,11 @@
     /* The text in front starts under the chin. */
     --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.752);
     --head-cover: 1;
+    /* Both run from 0 to 1 as the portrait leaves for the next section: its outline here, then the name. */
+    --away: 0;
+    --leaving: 0;
+    /* 1 where the text in front lies in the portrait's way down, and so goes with the outline. */
+    --front-yields: 1;
     /* How the portrait breaks into loose dots: untouched above `from`, gone below `to`, as a share of its height. */
     /* The loose dots end just above the text. */
     --erode-from: 0.686;
@@ -219,9 +227,7 @@
     /* 1: only draw the points the screen does not crop away. */
     --field-crop: 1;
 
-    container-type: inline-size;
     position: relative;
-    isolation: isolate;
     /* On phones the portrait is wider than the screen. Nothing may spill out and add scrolling. */
     overflow: clip;
   }
@@ -232,7 +238,7 @@
   }
 
   .hero-back {
-    --through: calc(1 - var(--head-cover));
+    --through: calc(1 - var(--head-cover) * (1 - var(--away)));
     position: absolute;
     inset: 0;
     /* Hide the name inside the outline of the head: everything, minus the outline, plus what shows through. */
@@ -259,6 +265,7 @@
     font-size: var(--name-size);
     line-height: var(--leading);
     white-space: nowrap;
+    opacity: calc(1 - var(--leaving));
   }
 
   .hero-name span {
@@ -295,7 +302,7 @@
    */
   .portrait-shade {
     background: var(--ground);
-    opacity: calc(var(--head-cover) * 0.92);
+    opacity: calc(var(--head-cover) * (1 - var(--away)) * 0.92);
     filter: blur(calc(var(--frame-size) * 0.01));
     mask-image:
       var(--portrait-cover),
@@ -305,16 +312,11 @@
     mask-composite: intersect;
   }
 
-  .portrait-canvas,
+  .field-canvas,
   .portrait-still {
     display: block;
     width: 100%;
     height: 100%;
-  }
-
-  .portrait-canvas {
-    position: absolute;
-    inset: 0;
   }
 
   /* Only one still is ever shown, so only one is ever downloaded. */
@@ -332,6 +334,12 @@
     gap: 0.5rem;
     min-height: 100svh;
     padding: var(--foot-top) var(--gutter) 0.75rem;
+    opacity: calc(1 - var(--away) * var(--front-yields));
+  }
+
+  /* Whatever has the keyboard's focus can be seen. */
+  .hero-front:focus-within {
+    opacity: 1;
   }
 
   .hero-lead {
@@ -513,6 +521,7 @@
       --frame-size: calc((100svh - var(--hair-top) - 14svh) / 0.95);
       --side: calc(50cqw - var(--frame-size) / 2 - var(--gutter));
       --foot-top: 0px;
+      --front-yields: 0;
       /* Room below: the dots can fall a long way. */
       --erode-to: 0.99;
       --erode-drift: 0.15;
@@ -531,6 +540,317 @@
 
     .hero-role {
       display: block;
+    }
+  }
+}
+
+/*
+ * The opening: the hero and "What I do" share one particle field. Its canvas lies over the hero and
+ * the first screen of the section and scrolls with them, then is held still together with the
+ * section. So the dots are placed against the page and never have to chase the scroll.
+ *
+ * The two sections are layered as one: headings at the back, the dots over them, the text in front.
+ * So the sections themselves must not set up layers of their own, and lengths in the hero are
+ * measured against this element.
+ */
+@layer components {
+  .opening {
+    container-type: inline-size;
+    position: relative;
+    isolation: isolate;
+    /* Height of the hero, and of the part of the section that is held still. FieldStage measures both. */
+    --lead: 100svh;
+    --held: 100svh;
+  }
+
+  .field-rail {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .field-stage {
+    position: sticky;
+    top: calc(-1 * var(--lead));
+    height: calc(var(--lead) + var(--held));
+  }
+}
+
+/*
+ * What I do. The heading at the back, him at his desk over it, the two kinds of work in front.
+ * The picture is placed from a few lengths set on .what-pin, so the heading, the outline that hides
+ * part of it and the dots always agree. The particle field reads where .desk-frame ends up.
+ *
+ * While the live field runs the section is taller than the screen, and its content is held still
+ * as the page scrolls through it. Otherwise it is one ordinary screen with the still image.
+ */
+@layer components {
+  .what {
+    --gutter: 1.25rem;
+    /* How long the content is held still, in screens of scroll. */
+    --hold: 0.9;
+    /* 0 while the portrait is still on its way here, 1 once it has landed, and 1 with the scene in place. */
+    --arrived: 1;
+    --scene: 1;
+    /* 1 where the heading lies in the portrait's way down, and so waits for it to pass. */
+    --heading-waits: 1;
+    position: relative;
+  }
+
+  [data-field="live"] .what {
+    --arrived: 0;
+    --scene: 0;
+    height: calc(max(100svh, 26rem) * (1 + var(--hold)));
+  }
+
+  .what-pin {
+    /*
+     * Phones: the heading, a close crop of him under it, the text under that.
+     * The picture is as tall as it takes for this share of it, from the top, to fill the space,
+     * and this point across it sits mid-screen.
+     */
+    --crop: 0.56;
+    --centre: 0.5;
+    --scene-h: calc(100cqh / var(--crop));
+    --scene-w: calc(var(--scene-h) * var(--desk-aspect));
+    --scene-x: calc(50cqw - var(--centre) * var(--scene-w));
+    --scene-y: 0px;
+
+    container-type: size;
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: max(100svh, 26rem);
+    overflow: clip;
+  }
+
+  [data-field="live"] .what-pin {
+    position: sticky;
+    top: 0;
+  }
+
+  .what-back {
+    padding: 0.875rem var(--gutter) 0.5rem;
+  }
+
+  .what-heading {
+    /* Width of the heading on one line in em, measured from Archivo at this width and weight. */
+    --fit: 5.31;
+    font-size: min((100cqw - 2 * var(--gutter)) / var(--fit), 15cqh, 10rem);
+    line-height: 0.9;
+    white-space: nowrap;
+    opacity: calc(1 - var(--heading-waits) * (1 - var(--arrived)));
+  }
+
+  .what-scene {
+    container-type: size;
+    position: relative;
+    overflow: clip;
+  }
+
+  .desk-frame {
+    /* The picture fades out between these two heights, 0..1 down it: the live one and the still alike. */
+    --cut-from: 0.49;
+    --cut-to: 0.56;
+    position: absolute;
+    top: var(--scene-y);
+    left: var(--scene-x);
+    width: var(--scene-w);
+    height: var(--scene-h);
+    mask-image: linear-gradient(#000 calc(var(--cut-from) * 100%), transparent calc(var(--cut-to) * 100%));
+  }
+
+  /* A faint pool of light on the floor, under the desk and the chair. It comes up with the scene. */
+  .desk-floor {
+    position: absolute;
+    /* Centred on the line his soles stand on, so it reads as the floor and not as light on the shoes. */
+    top: calc(var(--scene-y) + var(--scene-h) * 0.885);
+    left: calc(var(--scene-x) + var(--scene-w) * 0.27);
+    width: calc(var(--scene-w) * 0.64);
+    height: calc(var(--scene-h) * 0.2);
+    background: radial-gradient(
+      closest-side,
+      rgb(var(--glow-core) / calc(0.34 * var(--glow-strength))),
+      rgb(var(--glow-wash) / calc(0.2 * var(--glow-strength))) 40%,
+      rgb(var(--glow-wash) / calc(0.06 * var(--glow-strength))) 74%,
+      transparent
+    );
+    opacity: var(--scene);
+  }
+
+  .what-front {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    gap: 1.125rem;
+    padding: 0.5rem var(--gutter) 1.25rem;
+  }
+
+  .what-practice {
+    /* 0 hidden, 1 shown. FieldStage brings each one in as the page scrolls. */
+    --shown: 1;
+    opacity: var(--shown);
+    translate: 0 calc((1 - var(--shown)) * 1.25rem);
+  }
+
+  [data-field="live"] .what-practice {
+    --shown: 0;
+  }
+
+  .what-practice h3 {
+    font-size: clamp(1.25rem, 0.9rem + 1.5cqw, 1.875rem);
+    line-height: 1.05;
+  }
+
+  .what-practice p {
+    max-width: 36ch;
+    margin-top: 0.5rem;
+    /* Stronger than the muted text elsewhere: this is the section's reading text. */
+    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    font-size: 1.0625rem;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  /* Upright tablets and narrow windows: the whole scene, and the two texts side by side under it. */
+  @media (min-width: 640px) {
+    .what {
+      --gutter: 2rem;
+      --hold: 1.1;
+    }
+
+    .what-pin {
+      --centre: 0.588;
+      /* All of the picture, as large as fits both ways. 0.6 of its width holds him and the furniture. */
+      --scene-h: min(100cqh, 100cqw / var(--desk-aspect) / 0.6);
+      --scene-y: calc((100cqh - var(--scene-h)) / 2);
+    }
+
+    .desk-frame {
+      --cut-from: 2;
+      --cut-to: 3;
+    }
+
+    .what-back {
+      padding-top: 1.25rem;
+    }
+
+    .what-front {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2.5rem;
+      padding-bottom: 1.75rem;
+    }
+
+    .what-practice p {
+      font-size: 1.1875rem;
+    }
+  }
+
+  /*
+   * Wide screens: three columns. The heading on the left with the foot of its last letter behind the
+   * back of the chair, him in the middle, the two texts close on his right: one beside the monitor,
+   * one under the far end of the desk, which reaches in between them.
+   */
+  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+    .what {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      --hold: 1.5;
+      --heading-waits: 0;
+    }
+
+    .what-pin {
+      --text-w: clamp(17rem, 25cqw, 24rem);
+      /* Room kept clear between the texts and the edge of the screen. */
+      --edge: clamp(2.5rem, 5.5cqw, 6rem);
+      --scene-h: min(88cqh, 52cqw);
+      --scene-y: calc((100cqh - var(--scene-h)) / 2 + 1cqh);
+      /* The texts start just right of the monitor, which ends 0.79 across the picture. */
+      --text-x: calc(var(--scene-x) + var(--scene-w) * 0.82);
+      --scene-x: calc(100cqw - var(--edge) - var(--text-w) - var(--scene-w) * 0.82);
+      /* The far end of the desk is the only thing that reaches past there, between these two heights. */
+      --desk-top: calc(var(--scene-y) + var(--scene-h) * 0.454);
+      --desk-end: calc(var(--scene-y) + var(--scene-h) * 0.481);
+      /* The left edge of the chair's back, where the heading meets it. */
+      --chair: calc(var(--scene-x) + var(--scene-w) * 0.3177);
+      display: block;
+    }
+
+    /* Put the heading behind the scene: everything, minus the outline, plus what shows through. */
+    .what-back {
+      --through: calc(1 - var(--scene));
+      position: absolute;
+      inset: 0;
+      padding: 0;
+      mask-image:
+        linear-gradient(rgb(0 0 0 / var(--through)), rgb(0 0 0 / var(--through))),
+        var(--desk-cover),
+        linear-gradient(#000, #000);
+      mask-size:
+        100% 100%,
+        var(--scene-w) var(--scene-h),
+        100% 100%;
+      mask-position:
+        0 0,
+        var(--scene-x) var(--scene-y),
+        0 0;
+      mask-repeat: no-repeat;
+      mask-composite: add, exclude;
+    }
+
+    .what-heading {
+      /* Width of its longer line in em. */
+      --fit: 2.97;
+      /*
+       * How far the line runs past the chair's edge, in em. The stem of its last letter ends 0.159em
+       * short of the line's end, so the stem stops just clear of the chair and only the foot of the
+       * letter passes behind it. The word stays whole.
+       */
+      --tuck: 0.119;
+      position: absolute;
+      top: calc(var(--scene-y) + var(--scene-h) * 0.47);
+      right: calc(100cqw - var(--chair) - var(--tuck) * 1em);
+      font-size: min((var(--chair) - var(--gutter)) / (var(--fit) - var(--tuck)), 24cqh);
+      line-height: 0.88;
+      translate: 0 -50%;
+    }
+
+    .what-heading span {
+      display: block;
+    }
+
+    .what-scene {
+      position: absolute;
+      inset: 0;
+    }
+
+    .what-front {
+      --clear: 1.375rem;
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--text-x);
+      display: grid;
+      grid-template-columns: none;
+      /* The first text ends above the end of the desk and the second starts below it. */
+      grid-template-rows: calc(var(--desk-top) - var(--clear)) auto;
+      align-content: start;
+      gap: calc(var(--desk-end) - var(--desk-top) + 2 * var(--clear));
+      width: var(--text-w);
+      padding: 0;
+    }
+
+    .what-practice:first-child {
+      align-self: end;
+    }
+
+    .what-practice h3 {
+      font-size: clamp(1.5rem, 0.9rem + 1.5cqw, 2rem);
+    }
+
+    .what-practice p {
+      max-width: none;
+      font-size: clamp(1.125rem, 0.9rem + 0.4cqw, 1.3125rem);
     }
   }
 }
