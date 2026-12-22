@@ -1,20 +1,25 @@
-/** How many pointer samples the shader can react to at once. */
-export const TRAIL = 28;
-/** Seconds until a pointer sample has no visible effect left. */
-export const TRAIL_LIFE = 1.25;
 /** Share of the intro each single point takes to arrive. The rest is the stagger between points. */
 export const ARRIVE_WINDOW = 0.5;
 
 /*
- * Every dot is a hard disc with a one pixel edge, drawn with plain "over" blending.
- * This is the same drawing as render() in scripts/build_particles.py, so the settled
- * picture matches the stills. No glow is added, so gaps between dots stay empty.
+ * Every dot is a round disc with an edge one device pixel wide, drawn with plain "over" blending.
+ * No glow is added, so gaps between dots stay empty.
+ *
+ * The points are drawn larger than stored (uDotScale), and on the dark theme their strength goes
+ * through tone(), so the lit face reads as bright dots on black. render() in
+ * scripts/build_particles.py draws the stills by the same rules, from its LIVE table: a change to
+ * the dot scale, the tone curve or the highlight trim here belongs there too.
  */
 export const vertexShader = /* glsl */ `
-#define TRAIL ${TRAIL}
 #define PI 3.141592653589793
 // Share of the dots that turn red as they fall away. A very few, and only where the image breaks up.
 #define RED_SHARE 0.06
+// Lens dots already fill their cells almost edge to edge, so they only grow until they touch.
+// Any larger and they would run together and blur the eyes.
+#define LENS_SCALE 1.05
+// Drawn larger, the brightest dots would touch and close up into flat white. They are drawn this much
+// smaller, the dimmer ones less and less, so lit skin still shows as dots. They stay the largest.
+#define HIGHLIGHT_TRIM 0.08
 
 uniform vec2 uView;        // canvas size, CSS px
 uniform float uRatio;      // device px per CSS px
@@ -23,18 +28,16 @@ uniform vec4 uErode[2];    // how each image breaks up: from, to, bowl, drift
 uniform float uProgress;   // 0 shows the first image, 1 the second
 uniform float uAssemble;   // 0 scattered, 1 settled
 uniform float uLight;      // 0 dark theme, 1 light theme
-uniform float uTime;
 uniform vec2 uParallax;    // CSS px of shift per unit of depth
 uniform vec2 uFocus;       // where assembly starts, 0..1 of the image
+uniform float uDotScale;   // dot diameter on screen against the stored one
 uniform vec3 uInk;
+uniform vec3 uPeak;        // colour of the brightest dots on the dark theme
 uniform vec3 uLensInk;
 uniform vec3 uViolet;
 uniform vec3 uAccent;
 uniform vec4 uLenses;      // box around the lenses of the image on show
 uniform vec3 uGlint;       // place along the sweep, width, strength
-uniform int uTrailCount;
-uniform vec4 uTrail[TRAIL];      // x, y, time of birth, radius
-uniform float uTrailPush[TRAIL]; // push outward, CSS px
 
 attribute vec3 aPositionTo;
 attribute vec4 aLook;
@@ -42,6 +45,7 @@ attribute vec4 aLookTo;
 attribute vec3 aKind;
 attribute vec3 aKindTo;
 attribute vec4 aSeed;
+attribute vec3 aPush;      // shift away from the pointer x, y in CSS px, then how much brighter, 0..1
 
 varying vec4 vColor;
 varying vec3 vDisc;        // radius, edge width, point size: device px
@@ -58,9 +62,22 @@ vec3 rest(vec3 p, vec3 kind, vec4 frame, vec4 erode) {
   return vec3(frame.xy + p.xy * frame.zw + fall, e);
 }
 
+// Print contrast for the dark theme. Strengths above the middle rise toward full, those below sink,
+// so lit skin goes near white while shadow stays dark.
+float tone(float s) {
+  float low = 2.0 * s * s;
+  float high = 1.0 - 2.0 * (1.0 - s) * (1.0 - s);
+  return s < 0.5 ? low : high;
+}
+
 // Diameter in CSS px and strength of a point in one image on the current theme.
 vec2 look(vec4 l, vec3 kind, float e, float height) {
   float strength = mix(l.z, l.w, uLight);
+  if (kind.x < 0.5) {
+    // kind.y is 0 for hair, which may sink but never rise, so it stays a dark shape.
+    float toned = tone(strength);
+    strength = mix(mix(min(strength, toned), toned, kind.y), strength, uLight);
+  }
   // A red dot is drawn at full strength, unless the point is not seen at all on this theme.
   if (kind.x > 1.5 && strength > 0.0) strength = max(strength, 0.9);
   // Dots that have come loose keep a little light on the dark theme, so cloth goes out in dim specks.
@@ -70,14 +87,19 @@ vec2 look(vec4 l, vec3 kind, float e, float height) {
   strength *= 1.0 - smoothstep(0.3, 1.0, e * (0.5 + aSeed.w));
   // On the dark theme cloth is drawn in specks too small to follow once loose, so those grow a little.
   float diameter = mix(l.x, l.y, uLight);
+  if (kind.x < 0.5) diameter *= 1.0 - HIGHLIGHT_TRIM * smoothstep(0.6, 1.0, l.z) * (1.0 - uLight);
   diameter = mix(diameter, max(diameter, 0.0042), smoothstep(0.1, 0.6, e) * (1.0 - uLight));
   // The further a loose dot has fallen, the smaller it is.
   return vec2(diameter * height * (1.0 - 0.5 * e * aSeed.z), strength);
 }
 
 // e is how far the point has broken away. A very few of the dots that fall catch the red light behind.
-vec3 tint(vec3 kind, float e) {
-  if (kind.x < 0.5) return mix(uInk, uAccent, smoothstep(0.2, 0.75, e) * step(aSeed.y, RED_SHARE));
+// On the dark theme the strongest dots take the peak colour.
+vec3 tint(vec3 kind, float e, float strength) {
+  if (kind.x < 0.5) {
+    vec3 ink = mix(uInk, uPeak, smoothstep(0.5, 1.0, strength) * (1.0 - uLight));
+    return mix(ink, uAccent, smoothstep(0.2, 0.75, e) * step(aSeed.y, RED_SHARE));
+  }
   if (kind.x > 1.5) return uAccent;
   // Violet cannot get dark enough on a light ground to show the eyes, so it shades toward ink there.
   return mix(uViolet, mix(uViolet, uLensInk, kind.y), uLight);
@@ -96,16 +118,19 @@ void main() {
   float depth = mix(position.z, aPositionTo.z, m);
   float diameter = mix(lookFrom.x, lookTo.x, m);
   float strength = mix(lookFrom.y, lookTo.y, m);
-  vec3 colour = mix(tint(aKind, from.z), tint(aKindTo, to.z), m);
+  vec3 colour = mix(tint(aKind, from.z, lookFrom.y), tint(aKindTo, to.z, lookTo.y), m);
   float height = mix(uFrame[0].w, uFrame[1].w, m);
 
   // Between the two images the points bow outward, so the move reads as a flight and not a slide.
   at += (aSeed.xy - 0.5) * sin(m * PI) * 0.16 * height;
 
-  // A band of light crosses the lenses now and then. It only touches lens dots.
+  // Dots are drawn larger than stored, all by one factor, so their sizes keep their order.
   vec3 kind = uProgress < 0.5 ? aKind : aKindTo;
-  vec2 here = uProgress < 0.5 ? position.xy : aPositionTo.xy;
   float isLens = step(0.5, kind.x) * step(kind.x, 1.5);
+  diameter *= mix(uDotScale, min(uDotScale, LENS_SCALE), isLens);
+
+  // A band of light crosses the lenses now and then. It only touches lens dots.
+  vec2 here = uProgress < 0.5 ? position.xy : aPositionTo.xy;
   float sweep = dot((here - uLenses.xy) / uLenses.zw, vec2(0.83, -0.55));
   float off = (sweep - uGlint.x) / uGlint.y;
   float band = exp(-off * off) * uGlint.z * isLens;
@@ -130,25 +155,12 @@ void main() {
 
   at += uParallax * depth;
 
-  // Pointer: each sample nudges nearby points outward, and they swing back like a damped spring.
-  vec2 push = vec2(0.0);
-  for (int i = 0; i < TRAIL; i++) {
-    if (i >= uTrailCount) break;
-    vec4 s = uTrail[i];
-    vec2 gap = at - s.xy;
-    float d2 = dot(gap, gap) / (s.w * s.w);
-    if (d2 < 1.0) {
-      float age = uTime - s.z;
-      float fall = (1.0 - d2) * (1.0 - d2);
-      float spring = exp(-4.6 * age) * sin(8.0 * age);
-      // The push is zero at the sample itself and grows with distance from it, so the dots under the
-      // pointer spread apart evenly and none of them leaves. field.ts keeps the spread small.
-      push += gap / s.w * uTrailPush[i] * fall * spring;
-    }
-  }
-  float reach = length(push);
-  float limit = 0.011 * height;
-  at += push * (limit / max(reach, limit)) * arrive;
+  // Pointer: field.ts works out how far each dot is pushed away from it. The dots nearest to it, around
+  // the clear middle, are a little brighter and larger, so the opening shows as a ring.
+  at += aPush.xy * arrive;
+  float rim = aPush.z * arrive;
+  strength = min(strength * (1.0 + 0.45 * rim), 1.0);
+  diameter *= 1.0 + 0.1 * rim;
 
   float radius = 0.5 * diameter * uRatio;
   if (strength < 0.004 || radius <= 0.0) {
@@ -183,8 +195,10 @@ varying vec4 vColor;
 varying vec3 vDisc;
 
 void main() {
+  // Distance from the dot's centre in device pixels. The edge is a smooth step one pixel wide when
+  // the dot is in focus, so every dot is a round, sharp disc.
   float d = length(gl_PointCoord - 0.5) * vDisc.z;
-  float a = clamp((vDisc.x - d) / vDisc.y + 0.5, 0.0, 1.0) * vColor.a;
+  float a = (1.0 - smoothstep(vDisc.x - 0.5 * vDisc.y, vDisc.x + 0.5 * vDisc.y, d)) * vColor.a;
   // The canvas holds premultiplied colour.
   gl_FragColor = vec4(vColor.rgb * a, a);
 }

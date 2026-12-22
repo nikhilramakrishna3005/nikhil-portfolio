@@ -2,19 +2,23 @@ import {
   BufferAttribute,
   BufferGeometry,
   Camera,
+  DynamicDrawUsage,
   NormalBlending,
   Points,
   Scene,
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
-import { fragmentShader, TRAIL, TRAIL_LIFE, vertexShader } from "./shaders";
-import { hash, noErosion, type Erosion, type Frame, type Shape } from "./shape";
+import { fragmentShader, vertexShader } from "./shaders";
+import { hash, LENS, noErosion, type Erosion, type Frame, type Shape } from "./shape";
 
 export type RGB = [number, number, number];
 
-/** Colours as 0..1 sRGB. `lensInk` is the light theme's ink, which lens dots shade toward on that theme. */
-export type Palette = { ink: RGB; lensInk: RGB; violet: RGB; accent: RGB };
+/**
+ * Colours as 0..1 sRGB. `peak` is what the strongest dots reach on the dark theme. `lensInk` is the
+ * light theme's ink, which lens dots shade toward on that theme.
+ */
+export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; accent: RGB };
 
 export type FieldOptions = {
   /** Called once if the GPU context is lost or the shader cannot be built. */
@@ -26,28 +30,30 @@ export type FieldOptions = {
 /** Shift of the nearest points when the pointer is at the edge of the image, as a share of its height. */
 const PARALLAX = 0.011;
 const PARALLAX_EASE = 0.16;
-/** Reach of the pointer, as a share of the image height. */
-const PUSH_RADIUS = 0.12;
-/** Pointer travel between two samples, as a share of the image height. */
-const PUSH_STEP = 0.018;
-/** A sample counts this many steps of travel at most, however fast the pointer moves. */
-const PUSH_STEPS = 2;
+/** Dots are drawn this much larger than stored, all by the same factor, so the face reads as dots and not as grain. */
+const DOT_SCALE = 1.25;
+/** Reach of the pointer in CSS pixels. Dots inside it are pushed away from the pointer. */
+const PUSH_RADIUS = 110;
+/** How far a dot right under the pointer is pushed, in CSS pixels. The clear middle is twice this wide. */
+const PUSH_OUT = 8;
+/** Lens dots are pushed by this share of that, so an eye right under the pointer can still be read. */
+const PUSH_LENS = 0.5;
+/** Dots this near the pointer, in CSS pixels, are drawn a little brighter, most of all at the middle. */
+const PUSH_GLOW = 48;
 /**
- * Outward push per unit of travel. With the limits above, one sample pushes by 0.018 of the image
- * height at most. Samples add up, and at their most they spread the dots under the pointer to a
- * little over half their usual density. So the picture thins there and closes again; no hole opens.
+ * The two springs of the push, as rates per second. Both are critically damped, so nothing overshoots
+ * or wobbles. The ring opens at the first rate, in about 0.2 seconds. A dot the pointer has let go of
+ * heads home at the second, and is back in about 0.8 seconds.
  */
-const PUSH_OUT = 0.5;
-/** Seconds between two samples at least, so the samples the shader holds always cover a sample's whole life. */
-const PUSH_GAP = 0.05;
-/** A tap pushes outward by this share of the image height. */
-const TAP = 0.035;
+const PUSH_OPEN = 22;
+const PUSH_RETURN = 7;
+/** A dot this close to where it belongs, in CSS pixels, and this slow, in CSS pixels per second, is put there. */
+const PUSH_REST = 0.03;
+const PUSH_REST_SPEED = 0.5;
 const GLINT_SECONDS = 0.9;
 const GLINT_WIDTH = 0.16;
 const GLINT_FIRST = [700, 1300];
 const GLINT_EVERY = [6500, 12000];
-
-type Sample = { x: number; y: number; born: number; radius: number; out: number };
 
 const seconds = () => performance.now() / 1000;
 const between = ([low, high]: number[]) => low + Math.random() * (high - low);
@@ -72,16 +78,23 @@ export class ParticleField {
     [0.5, 0.5, 0.5, 0.5],
     [0.5, 0.5, 0.5, 0.5],
   ];
-  private trail: Sample[] = [];
-  private trailAt = new Float32Array(TRAIL * 4);
-  private trailPush = new Float32Array(TRAIL);
+  /** Where each drawn point belongs in its image, for both images: x, y, depth. */
+  private homes: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
+  /** What kind of dot each drawn point is, for both images. */
+  private kinds: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
+  /** How far the pointer has pushed each point: x, y in CSS pixels, then how much brighter it is drawn, 0..1. */
+  private push = new BufferAttribute(new Float32Array(0), 3);
+  /** How fast each pushed point is moving: x, y in CSS pixels per second. */
+  private pushSpeed = new Float32Array(0);
   private parallax = { x: 0, y: 0 };
   private parallaxGoal = { x: 0, y: 0 };
-  private pointer: { x: number; y: number; time: number } | null = null;
-  private travel = 0;
-  private sampled = 0;
+  /** Where the pointer was last seen, in CSS pixels from the canvas's top left. */
+  private pointer = { x: 0, y: 0 };
+  /** Whether a pointer is over the page now, and how far its ring has opened, 0..1, with the speed of that. */
+  private pointing = false;
+  private ring = 0;
+  private ringSpeed = 0;
 
-  private zero = seconds();
   private then = 0;
   private raf = 0;
   private running = false;
@@ -129,18 +142,16 @@ export class ParticleField {
         uProgress: { value: 0 },
         uAssemble: { value: 0 },
         uLight: { value: 0 },
-        uTime: { value: 0 },
+        uDotScale: { value: DOT_SCALE },
         uParallax: { value: [0, 0] },
         uFocus: { value: [0.5, 0.5] },
         uInk: { value: [1, 1, 1] },
+        uPeak: { value: [1, 1, 1] },
         uLensInk: { value: [0, 0, 0] },
         uViolet: { value: [1, 1, 1] },
         uAccent: { value: [1, 1, 1] },
         uLenses: { value: [0.5, 0.5, 0.5, 0.5] },
         uGlint: { value: [0, GLINT_WIDTH, 0] },
-        uTrailCount: { value: 0 },
-        uTrail: { value: this.trailAt },
-        uTrailPush: { value: this.trailPush },
       },
     });
     this.points = new Points(this.geometry, this.material);
@@ -188,6 +199,13 @@ export class ParticleField {
     this.geometry.setAttribute("aLookTo", to ? take(to.look, 4) : look);
     this.geometry.setAttribute("aKindTo", to ? take(to.kind, 3) : kind);
     this.geometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
+    // A new set of points starts with nothing pushed.
+    this.homes = [position.array as Float32Array, this.geometry.getAttribute("aPositionTo").array as Float32Array];
+    this.kinds = [kind.array as Float32Array, this.geometry.getAttribute("aKindTo").array as Float32Array];
+    this.push = new BufferAttribute(new Float32Array(count * 3), 3);
+    this.push.setUsage(DynamicDrawUsage);
+    this.pushSpeed = new Float32Array(count * 2);
+    this.geometry.setAttribute("aPush", this.push);
     this.points.geometry = this.geometry;
 
     this.lensBoxes = [from.lenses, (to ?? from).lenses];
@@ -227,6 +245,7 @@ export class ParticleField {
   setTheme(palette: Palette, light: boolean) {
     const { uniforms } = this.material;
     uniforms.uInk.value = palette.ink;
+    uniforms.uPeak.value = palette.peak;
     uniforms.uLensInk.value = palette.lensInk;
     uniforms.uViolet.value = palette.violet;
     uniforms.uAccent.value = palette.accent;
@@ -256,41 +275,29 @@ export class ParticleField {
     if (!settled && value >= 1) this.armGlint(between(GLINT_FIRST));
   }
 
-  /** The pointer, in CSS pixels from the canvas's top left. */
-  pointerAt(x: number, y: number) {
-    const frame = this.shown;
-    const now = seconds();
-    this.parallaxGoal.x = this.lean((x - (frame.x + frame.width / 2)) / frame.height) * frame.height;
-    this.parallaxGoal.y = this.lean((y - (frame.y + frame.height * 0.45)) / frame.height) * frame.height;
-
-    const last = this.pointer;
-    // After a pause the pointer starts a new stroke, so a jump across the screen is not a push.
-    if (last && now - last.time < 0.2) {
-      this.travel += Math.hypot(x - last.x, y - last.y);
-      const step = PUSH_STEP * frame.height;
-      if (this.travel >= step && now - this.sampled >= PUSH_GAP) {
-        this.addSample(x, y, Math.min(this.travel, step * PUSH_STEPS) * PUSH_OUT);
-        this.travel = 0;
-        this.sampled = now;
-      }
-    } else {
-      this.travel = 0;
+  /**
+   * A pointer or a finger, in CSS pixels from the canvas's top left. The dots around it are pushed out
+   * into a ring. With `lean` the picture also turns a little toward it.
+   */
+  pointerAt(x: number, y: number, lean = true) {
+    if (lean) {
+      const frame = this.shown;
+      this.parallaxGoal.x = this.lean((x - (frame.x + frame.width / 2)) / frame.height) * frame.height;
+      this.parallaxGoal.y = this.lean((y - (frame.y + frame.height * 0.45)) / frame.height) * frame.height;
     }
-    this.pointer = { x, y, time: now };
+    this.pointer.x = x;
+    this.pointer.y = y;
+    this.pointing = true;
     this.invalidate();
   }
 
-  /** The pointer has left the page. */
+  /** The pointer has left the page, or the finger has lifted. The dots it pushed go home. */
   pointerAway() {
-    this.pointer = null;
+    this.pointing = false;
+    this.ring = 0;
+    this.ringSpeed = 0;
     this.parallaxGoal.x = 0;
     this.parallaxGoal.y = 0;
-    this.invalidate();
-  }
-
-  /** A tap: one push outward from a point. */
-  pulse(x: number, y: number) {
-    this.addSample(x, y, TAP * this.shown.height);
     this.invalidate();
   }
 
@@ -339,9 +346,128 @@ export class ParticleField {
     return Math.min(Math.max(offset, -1), 1) * PARALLAX;
   }
 
-  private addSample(x: number, y: number, out: number) {
-    if (this.trail.length === TRAIL) this.trail.shift();
-    this.trail.push({ x, y, born: seconds(), radius: PUSH_RADIUS * this.shown.height, out });
+  /**
+   * Moves the pushed dots on by one frame. True while any of them is still on its way.
+   *
+   * With the pointer at distance r from where a dot belongs, the dot is moved straight away from it by
+   * out (1 - r²/reach²)². So the dots under the pointer all move by nearly the same amount: the picture
+   * there opens around a small clear middle and keeps its shape, and at distance R from the pointer
+   * about (R - out) / R of the dots are left. They thin toward the middle and none is lost.
+   * The push is solid: a dot is never left nearer to the pointer than that. What a dot carries beyond
+   * it relaxes on a spring, so dots behind a moving pointer, or under one that has gone, glide home.
+   */
+  private stepPush(elapsed: number): boolean {
+    const count = this.push.count;
+    if (count === 0) return false;
+
+    // The ring opens on a spring of its own when a pointer arrives, so dots glide out of its way.
+    let opening = false;
+    if (this.pointing && this.ring < 1) {
+      const gap = this.ring - 1;
+      const pull = (this.ringSpeed + PUSH_OPEN * gap) * elapsed;
+      const fade = Math.exp(-PUSH_OPEN * elapsed);
+      this.ringSpeed = (this.ringSpeed - PUSH_OPEN * pull) * fade;
+      this.ring = 1 + (gap + pull) * fade;
+      opening = this.ring < 0.998;
+      if (!opening) {
+        this.ring = 1;
+        this.ringSpeed = 0;
+      }
+    }
+
+    const second = this.progress >= 0.5;
+    const home = this.homes[second ? 1 : 0];
+    const kind = this.kinds[second ? 1 : 0];
+    const frame = this.frames[second ? 1 : 0];
+    const out = this.push.array as Float32Array;
+    const speed = this.pushSpeed;
+    const { x: pointerX, y: pointerY } = this.pointer;
+    const { x: leanX, y: leanY } = this.parallax;
+    const lift = PUSH_OUT * this.ring;
+    const reach2 = PUSH_RADIUS * PUSH_RADIUS;
+    const glow2 = PUSH_GLOW * PUSH_GLOW;
+    const fade = Math.exp(-PUSH_RETURN * elapsed);
+    let busy = false;
+    let changed = false;
+
+    for (let i = 0; i < count; i++) {
+      const k = i * 3;
+      let x = out[k];
+      let y = out[k + 1];
+
+      // With no pointer, only the dots still on their way home are of interest.
+      if (lift === 0 && x === 0 && y === 0) continue;
+
+      // Where the pointer wants this dot: `want` pixels from home along the unit vector ux, uy.
+      // `share` is that against the most any dot is pushed, and `near` is 1 at the pointer, 0 beyond its glow.
+      let want = 0;
+      let share = 0;
+      let near = 0;
+      let ux = 1;
+      let uy = 0;
+      const dx = frame.x + home[k] * frame.width + leanX * home[k + 2] - pointerX;
+      const dy = frame.y + home[k + 1] * frame.height + leanY * home[k + 2] - pointerY;
+      const r2 = dx * dx + dy * dy;
+      if (r2 < reach2) {
+        const inside = 1 - r2 / reach2;
+        share = inside * inside * (kind[k] === LENS ? PUSH_LENS : 1);
+        want = lift * share;
+        near = Math.max(1 - r2 / glow2, 0);
+        const r = Math.sqrt(r2);
+        if (r > 0.001) {
+          ux = dx / r;
+          uy = dy / r;
+        }
+      }
+      if (want === 0 && x === 0 && y === 0) continue;
+
+      // A critically damped spring toward that place, solved exactly for the step, so it runs the
+      // same at any frame rate and can never overshoot.
+      const j = i * 2;
+      const goalX = ux * want;
+      const goalY = uy * want;
+      const offX = x - goalX;
+      const offY = y - goalY;
+      const pullX = (speed[j] + PUSH_RETURN * offX) * elapsed;
+      const pullY = (speed[j + 1] + PUSH_RETURN * offY) * elapsed;
+      let vx = (speed[j] - PUSH_RETURN * pullX) * fade;
+      let vy = (speed[j + 1] - PUSH_RETURN * pullY) * fade;
+      x = goalX + (offX + pullX) * fade;
+      y = goalY + (offY + pullY) * fade;
+
+      // The ring pushes at once, like a solid edge, and takes away any speed back toward the pointer.
+      const short = want - (x * ux + y * uy);
+      if (short > 0) {
+        x += ux * short;
+        y += uy * short;
+        const inward = vx * ux + vy * uy;
+        if (inward < 0) {
+          vx -= ux * inward;
+          vy -= uy * inward;
+        }
+      }
+
+      const left = Math.hypot(x - goalX, y - goalY);
+      if (left < PUSH_REST && Math.hypot(vx, vy) < PUSH_REST_SPEED) {
+        x = goalX;
+        y = goalY;
+        vx = 0;
+        vy = 0;
+      } else {
+        busy = true;
+      }
+      out[k] = x;
+      out[k + 1] = y;
+      // Brighter the nearer the pointer, and only as far as the dot is out of its place, so the
+      // light comes and goes with the push.
+      out[k + 2] = share > 0 ? near * near * Math.min(Math.hypot(x, y) / (PUSH_OUT * share), 1) : 0;
+      speed[j] = vx;
+      speed[j + 1] = vy;
+      changed = true;
+    }
+
+    if (changed) this.push.needsUpdate = true;
+    return busy || opening;
   }
 
   private armGlint(delay: number) {
@@ -393,11 +519,12 @@ export class ParticleField {
     }
     if (leaning) this.options.onLean?.(this.parallax.x, this.parallax.y);
 
-    while (this.trail.length && now - this.trail[0].born > TRAIL_LIFE) this.trail.shift();
+    // After a pause the first frame would count the whole pause as one step, so steps are kept short.
+    const pushing = this.stepPush(Math.min(elapsed, 1 / 30));
     if (this.glintStart >= 0 && now - this.glintStart > GLINT_SECONDS) this.glintStart = -1;
 
     this.render(now);
-    this.moving = drifting || this.trail.length > 0 || this.glintStart >= 0;
+    this.moving = drifting || pushing || this.glintStart >= 0;
     // Always look once more. An animation on another clock, such as the intro or a scroll, sets its
     // next value before this runs again; stopping here would leave every second one of them undrawn.
     this.schedule();
@@ -405,7 +532,6 @@ export class ParticleField {
 
   private render(now: number) {
     const { uniforms } = this.material;
-    uniforms.uTime.value = now - this.zero;
     uniforms.uParallax.value = [this.parallax.x, this.parallax.y];
     uniforms.uLenses.value = this.lensBoxes[this.progress < 0.5 ? 0 : 1];
 
@@ -417,12 +543,6 @@ export class ParticleField {
     } else {
       uniforms.uGlint.value = [0, GLINT_WIDTH, 0];
     }
-
-    uniforms.uTrailCount.value = this.trail.length;
-    this.trail.forEach((sample, i) => {
-      this.trailAt.set([sample.x, sample.y, sample.born - this.zero, sample.radius], i * 4);
-      this.trailPush[i] = sample.out;
-    });
 
     this.renderer.render(this.scene, this.camera);
   }

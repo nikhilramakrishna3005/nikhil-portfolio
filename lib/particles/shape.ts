@@ -34,8 +34,9 @@ export type Shape = {
   /** Dot diameter on dark and on light as a share of the image height, then strength on dark and on light. */
   look: Float32Array;
   /**
-   * Kind of dot, then how far a lens dot shades from violet toward ink on the light theme,
-   * then 1 if the point may break away from the image and 0 if it always holds its place.
+   * Kind of dot. Then, for a lens dot, how far it shades from violet toward ink on the light theme;
+   * for any other dot, 1 if the dark theme's tone curve may brighten it and 0 if it may only dim it.
+   * Then 1 if the point may break away from the image and 0 if it always holds its place.
    */
   kind: Float32Array;
   /** Box around the lens points: centre x, centre y, half width, half height. */
@@ -44,6 +45,8 @@ export type Shape = {
 
 /** Only cloth breaks into loose dots. The head always keeps its outline. */
 const LOOSE = ["body"];
+/** Hair stays a dark shape: the tone curve that brightens lit skin never brightens these. */
+const HELD_DARK = ["hair"];
 /** Red dots sit only this far down the image, 0..1: next to the glow at its foot, never in the hair. */
 const ACCENT_BELOW = 0.86;
 /** One in this many dots down there is red. */
@@ -68,6 +71,7 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules): Shape {
   const sized = rules.groups.map((name) => rules.dotSize.groups.includes(name));
   const plain = rules.groups.map((name) => NO_ACCENT.includes(name));
   const loose = rules.groups.map((name) => LOOSE.includes(name));
+  const held = rules.groups.map((name) => HELD_DARK.includes(name));
   const lensGroup = rules.groups.indexOf("lenses");
   // The share of its cell a dot fills at a given strength.
   const cover = (v: number) => base + (1 - base) * Math.pow(v, power);
@@ -100,6 +104,7 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules): Shape {
     // A lens dot never fades out fully on light, so the eyes stay readable.
     look[i * 4 + 3] = lens ? minAlpha + (1 - minAlpha) * ink : ink;
 
+    kind[i * 3 + 1] = held[group] ? 0 : 1;
     kind[i * 3 + 2] = loose[group] ? 1 : 0;
     if (lens) {
       kind[i * 3] = LENS;

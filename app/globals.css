@@ -9,6 +9,8 @@
   --ground: #0a0607;
   --raised: #170c0e;
   --ink: #f3ece8;
+  /* The brightest dots of the portrait. */
+  --dot-peak: #f4eeec;
   --muted: #ad9c99;
   --line: #3a2427;
   --action: #e5202e;
@@ -27,6 +29,7 @@
   --ground: #ebe4e4;
   --raised: #f8f4f3;
   --ink: #24090d;
+  --dot-peak: #24090d;
   --muted: #5f454a;
   --line: #cbb9ba;
   --action: #e5202e;

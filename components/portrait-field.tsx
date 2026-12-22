@@ -20,16 +20,21 @@ type Props = {
 
 /** Seconds for the points to gather into the portrait. */
 const ASSEMBLE = 1.75;
-/** The canvas never holds more device pixels than this, to keep memory in check on very large screens. */
-const MAX_PIXELS = 12_000_000;
+/** The canvas is drawn at the screen's own pixel ratio, up to this. Past it the dots gain nothing. */
+const MAX_RATIO = 2;
+/** The canvas never holds more device pixels than this. A 6K screen at ratio 2 still fits. */
+const MAX_PIXELS = 21_000_000;
 /** How far the name moves against the portrait's depth shift. */
 const NAME_LEAN = 0.6;
 /** Room around the screen kept when cropping, so pushed points do not pop in at the edge. */
 const CROP_MARGIN = 48;
+/** A finger is followed from when it lands until it lifts. */
+const touches = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
 
 function palette(theme: Theme): Palette {
   return {
     ink: readColor(theme, "--ink"),
+    peak: readColor(theme, "--dot-peak"),
     // On light, lens dots shade toward that theme's ink so the eyes stay visible.
     lensInk: readColor("light", "--ink"),
     violet: readColor(theme, "--violet"),
@@ -85,7 +90,7 @@ async function startField(
     const view = stage.getBoundingClientRect();
     const box = frame.getBoundingClientRect();
     if (view.width === 0 || view.height === 0) return;
-    const ratio = Math.min(window.devicePixelRatio, Math.sqrt(MAX_PIXELS / (view.width * view.height)));
+    const ratio = Math.min(window.devicePixelRatio, MAX_RATIO, Math.sqrt(MAX_PIXELS / (view.width * view.height)));
     field.setView(view.width, view.height, Math.round(view.width * ratio), Math.round(view.height * ratio));
 
     const placed = { x: box.left - view.left, y: box.top - view.top, width: box.width, height: box.height };
@@ -128,17 +133,31 @@ async function startField(
     field.draw();
   });
 
-  const where = (event: PointerEvent) => {
+  // The text in front covers the whole hero, so the canvas itself never gets a pointer event. The
+  // window does, wherever the pointer is: over the name, the face or the text. Each place is turned
+  // into the canvas's own coordinates. Every listener is passive, so none can hold up scrolling.
+  let last: { x: number; y: number; lean: boolean } | null = null;
+  const place = () => {
+    if (!last) return;
     const box = stage.getBoundingClientRect();
-    return [event.clientX - box.left, event.clientY - box.top] as const;
+    field.pointerAt(last.x - box.left, last.y - box.top, last.lean);
   };
   const move = (event: PointerEvent) => {
-    if (event.pointerType !== "touch") field.pointerAt(...where(event));
+    // A finger is followed through touch events, which keep coming while the page scrolls under it.
+    if (event.pointerType === "touch") return;
+    last = { x: event.clientX, y: event.clientY, lean: true };
+    place();
   };
-  const tap = (event: PointerEvent) => {
-    if (event.pointerType === "touch") field.pulse(...where(event));
+  const finger = (event: TouchEvent) => {
+    const touch = event.touches[0];
+    if (!touch) return leave();
+    last = { x: touch.clientX, y: touch.clientY, lean: false };
+    place();
   };
-  const leave = () => field.pointerAway();
+  const leave = () => {
+    last = null;
+    field.pointerAway();
+  };
 
   // The points gather, and the name slips behind the head as it forms. Held until the field is ready.
   const intro = gsap
@@ -155,7 +174,8 @@ async function startField(
     stopTheme();
     document.removeEventListener("visibilitychange", sync);
     window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerdown", tap);
+    window.removeEventListener("scroll", place);
+    for (const type of touches) window.removeEventListener(type, finger);
     document.documentElement.removeEventListener("pointerleave", leave);
     field.dispose();
     canvas.remove();
@@ -176,7 +196,9 @@ async function startField(
   seen.observe(stage);
   document.addEventListener("visibilitychange", sync);
   window.addEventListener("pointermove", move, { passive: true });
-  window.addEventListener("pointerdown", tap, { passive: true });
+  // The page moves under a pointer that stays where it is.
+  window.addEventListener("scroll", place, { passive: true });
+  for (const type of touches) window.addEventListener(type, finger, { passive: true });
   document.documentElement.addEventListener("pointerleave", leave);
   sync();
 

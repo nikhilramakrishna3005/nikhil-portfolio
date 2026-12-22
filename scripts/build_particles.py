@@ -16,7 +16,9 @@ What it writes:
                                       as it is. Pass --remask to throw it away and rebuild.
     public/particles/<name>.bin       the points (layout in particles.json)
     public/particles/particles.json   layout, groups and counts
-    public/particles/<name>-<theme>.webp   still image drawn from the same points
+    public/particles/<name>-<theme>.webp   still image drawn from the same points, with the
+                                      look the page gives them. `--stills` redraws these
+                                      from the stored points without rebuilding anything else.
     public/particles/portrait-cover.webp   soft outline of the figure, used to hide what is
                                       behind it. `--covers` redraws it from the stored
                                       points without rebuilding anything else.
@@ -72,6 +74,17 @@ THEMES = {
 VIOLET = (0xB7, 0x9C, 0xFF)
 # How lens dots are drawn on the light theme (the WebGL shader should do the same).
 LENS_LIGHT = {"shade_gamma": 1.5, "min_shade": 0.15, "min_alpha": 0.6}
+
+# How the page draws the stored points, copied from lib/particles (DOT_SCALE in field.ts, the rest
+# in shaders.ts and shape.ts) and --dot-peak in app/globals.css. The stills are drawn the same way,
+# so the page looks the same where the live field cannot run. Change both together.
+#   dot_scale        every dot is drawn this much larger than stored
+#   lens_scale       but lens dots only this much, as they already nearly touch
+#   highlight_trim   dark theme: the brightest dots are drawn this much smaller, so they do not touch
+#   peak             dark theme: colour of the strongest dots
+#   held_dark        dark theme: groups the tone curve may dim but never brighten
+LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (0xF4, 0xEE, 0xEC),
+        "held_dark": ["hair"]}
 
 # Dot size from tone. A dot in one of SIZED_GROUPS fills this share of its cell:
 #     fill * cover(v),   cover(v) = base + (1 - base) * v ^ power,   v = its strength, 0..1
@@ -1357,11 +1370,24 @@ def theme_diameter(P: dict, theme: str) -> np.ndarray:
     return np.where(sized, P["diam"] * cover(P["light"]) / cover(P["dark"]), P["diam"])
 
 
-def render(P: dict, width: int, theme: str, dot_scale: float = 1.0) -> np.ndarray:
-    """Draw the points as antialiased discs. Returns straight-alpha RGBA float, 0..1."""
+def live_tone(s: np.ndarray) -> np.ndarray:
+    """The dark theme's tone curve, tone() in lib/particles/shaders.ts: strengths above the middle
+    rise toward full and those below sink."""
+    return np.where(s < 0.5, 2.0 * s * s, 1.0 - 2.0 * np.square(1.0 - s))
+
+
+def render(P: dict, width: int, theme: str) -> np.ndarray:
+    """Draw the points as antialiased discs, as the page draws them (see LIVE).
+
+    Returns straight-alpha RGBA float, 0..1.
+    """
     height = int(round(width * P["h"] / P["w"]))
     k = width / P["w"]
-    radius = theme_diameter(P, theme) * k * 0.5 * dot_scale
+    lens = P["group"] == G["lenses"]
+    scale = np.where(lens, min(LIVE["dot_scale"], LIVE["lens_scale"]), LIVE["dot_scale"])
+    if theme == "dark":
+        scale = np.where(lens, scale, scale * (1.0 - LIVE["highlight_trim"] * smoothstep(0.6, 1.0, P["dark"])))
+    radius = theme_diameter(P, theme) * k * 0.5 * scale
     # Tiny dots are drawn larger on an oversized canvas and averaged down.
     ss = int(np.clip(np.ceil(1.5 / max(float(np.median(radius)), 1e-3)), 1, max(1, 4400 // width)))
     Wc, Hc = width * ss, height * ss
@@ -1370,7 +1396,13 @@ def render(P: dict, width: int, theme: str, dot_scale: float = 1.0) -> np.ndarra
     strength = (P["dark"] if theme == "dark" else P["light"]).astype(np.float64)
     ink = np.array(THEMES[theme]["ink"], dtype=np.float64) / 255.0
     colour = np.tile(ink, (len(cx), 1))
-    lens = P["group"] == G["lenses"]
+    if theme == "dark":
+        toned = live_tone(strength)
+        held = np.isin(P["group"], [G[g] for g in LIVE["held_dark"]])
+        strength = np.where(lens, strength, np.where(held, np.minimum(strength, toned), toned))
+        peak = np.array(LIVE["peak"], dtype=np.float64) / 255.0
+        t = smoothstep(0.5, 1.0, strength)[:, None]
+        colour = ink * (1.0 - t) + peak * t
     violet = np.array(VIOLET, dtype=np.float64) / 255.0
     colour[lens] = violet
     if theme == "light":
@@ -1433,6 +1465,15 @@ def save_webp(path: Path, rgba: np.ndarray) -> None:
     # The picture is almost all transparency, so that channel decides the file size.
     # alpha_quality 70 halves the file; the error is under 2 of 255 on average.
     im.save(path, format="WEBP", quality=84, alpha_quality=70, method=6)
+
+
+# Width of each still image in pixels.
+STILLS = {"portrait": 2000, "desk": 2880}
+
+
+def save_stills(name: str, P: dict) -> None:
+    for theme in THEMES:
+        save_webp(OUT_DIR / f"{name}-{theme}.webp", render(P, STILLS[name], theme))
 
 
 # Images that get a cover, and its width in pixels. It is scaled up in the page, so it is small.
@@ -1558,10 +1599,17 @@ def main() -> None:
     ap.add_argument("--debug", action="store_true", help="also save the tone maps to scripts/previews")
     ap.add_argument("--covers", action="store_true",
                     help="only redraw the cover images from the stored points, and note them in particles.json")
+    ap.add_argument("--stills", action="store_true",
+                    help="only redraw the still images from the stored points; nothing else is written")
     args = ap.parse_args()
 
     for d in (MASK_DIR, PREVIEW_DIR, OUT_DIR):
         d.mkdir(parents=True, exist_ok=True)
+    if args.stills:
+        for name in STILLS:
+            save_stills(name, read_bin(OUT_DIR / f"{name}.bin"))
+            print(f"{name}: " + ", ".join(f"{name}-{theme}.webp" for theme in THEMES))
+        return
     if args.covers:
         path = OUT_DIR / "particles.json"
         stored = json.loads(path.read_text())
@@ -1660,9 +1708,7 @@ def main() -> None:
             print(f"  lens points outside a lens: {stray}; other points inside a lens: {others}")
             all_ok &= stray == 0 and others == 0
 
-        still_w = 2000 if name == "portrait" else 2880
-        for theme in THEMES:
-            save_webp(OUT_DIR / f"{name}-{theme}.webp", render(P, still_w, theme))
+        save_stills(name, P)
         save_overlays(name, B["rgb_src"], B["alpha_src"], B["rgb"], B["labels"])
         save_previews(name, P, B["rgb_src"], B["alpha_src"])
 
