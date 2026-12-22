@@ -1,5 +1,8 @@
 /** All copy and links for the site. Facts come from AGENTS.md; add nothing that is not there. */
 
+import type { Mode } from "@/lib/seats/simulate";
+import type { Phase } from "@/lib/seats/picture";
+
 export type Link = { label: string; href: string };
 
 export type Role = {
@@ -43,6 +46,45 @@ export type Project = {
   result?: SimulationResult;
 };
 
+/** A project whose research result may be quoted. */
+export type Researched = Project & { result: SimulationResult };
+
+/**
+ * Text with {names} in it, which the demo fills in as it runs: {contenders}, {seats}, {bots},
+ * {people}, {seconds} and {rule}. Every number that goes in comes from the browser simulation.
+ */
+export type Template = string;
+
+/** The demo after "What I do". Its numbers are its own. The research result is quoted apart from it. */
+export type SeatsCopy = {
+  heading: string;
+  /** One sentence: what goes wrong. */
+  problem: string;
+  /** Says what the demo is, so its numbers are not taken for research. */
+  label: string;
+  /** Text read out for the picture. */
+  picture: string;
+  zones: { crowd: string; gate: string; seats: string };
+  rule: string;
+  modes: Record<Mode, { name: string; rule: Template }>;
+  bots: { label: string; value: Template; spoken: Template };
+  start: string;
+  replay: string;
+  reset: string;
+  kinds: { people: string; bots: string };
+  /** In place of the counts of a rule that has not run, once the other has. */
+  notRun: string;
+  /** Shown in place of the results until both rules have run. */
+  compare: string;
+  /** One line under the picture: before a run, at each step of it, and after. */
+  status: Record<Phase, string> & { ready: Template; done: Template };
+  /** Read out by screen readers as a run goes on. */
+  spoken: { started: Template; tally: Template; reset: string };
+  /** Shown once both rules have run. */
+  summary: string;
+  research: { label: string; project: Researched; source: string };
+};
+
 export type Site = {
   /** Live address, used for link previews. */
   url: string;
@@ -66,6 +108,7 @@ export type Site = {
     scene: string;
     practices: Practice[];
   };
+  lastSeats: SeatsCopy;
   nowBuilding: NowBuilding;
   experience: Role[];
   education: Degree[];
@@ -73,6 +116,21 @@ export type Site = {
 };
 
 const github = "https://github.com/nikhilramakrishna3005";
+
+const fairShot: Researched = {
+  name: "FairShot",
+  summary: "Random-draw reservation queue.",
+  stack: ["Java", "Spring Boot", "PostgreSQL", "React"],
+  repo: { label: "fairshot", href: `${github}/fairshot` },
+  note: "Research prototype, simulated users only.",
+  result: {
+    setting: "In a simulation with patient customers",
+    benefit:
+      "27.7% of simulated people got a booking, instead of 18.8% with first come, first served.",
+    cost: "The median wait for a booking rose from 5 to 157 seconds.",
+    limit: "If customers leave within a minute, the queue fails.",
+  },
+};
 
 export const site: Site = {
   url: "https://nikhil-ramakrishna-portfolio-phi.vercel.app",
@@ -109,6 +167,56 @@ export const site: Site = {
         text: "I build AI into working products, like NutriCart AI, which plans meals and groceries around a budget.",
       },
     ],
+  },
+  lastSeats: {
+    heading: "Who gets the last seats?",
+    problem: "When slots open, bots win because they're faster than people.",
+    label: "Simplified browser simulation",
+    picture:
+      "Dots leave a crowd, line up at a gate and fill a block of seats. People are off-white dots, bots are red dots.",
+    zones: { crowd: "Crowd", gate: "Gate", seats: "Seats" },
+    rule: "Rule",
+    modes: {
+      "first-come": {
+        name: "First come, first served",
+        rule: "Whoever reaches the gate first gets in first.",
+      },
+      draw: {
+        name: "Random draw",
+        rule: "Everyone who arrives in the first {seconds} seconds joins the queue. A draw then sets the order.",
+      },
+    },
+    bots: {
+      label: "Bots",
+      value: "{bots} of {contenders}",
+      spoken: "{bots} bots, {people} people",
+    },
+    start: "Start",
+    replay: "Replay",
+    reset: "Reset",
+    kinds: { people: "People", bots: "Bots" },
+    notRun: "Not run yet",
+    compare: "Run both rules to compare.",
+    status: {
+      ready: "{contenders} dots, {seats} seats. Press Start.",
+      open: "Gate open.",
+      window: "Window open. Everyone who arrives now joins the queue.",
+      drawing: "Window closed. Drawing the order.",
+      entering: "Gate open. Entering in drawn order.",
+      sold: "Sold out.",
+      done: "Sold out. People got {people} of {seats} seats, bots got {bots}.",
+    },
+    spoken: {
+      started: "{rule} started.",
+      tally: "People {people}, bots {bots}.",
+      reset: "Reset.",
+    },
+    summary: "Same crowd, same arrival times. Only the rule changed.",
+    research: {
+      label: "FairShot research result",
+      project: fairShot,
+      source: "on GitHub",
+    },
   },
   nowBuilding: {
     label: "Now building",
@@ -159,20 +267,7 @@ export const site: Site = {
     },
   ],
   projects: [
-    {
-      name: "FairShot",
-      summary: "Random-draw reservation queue.",
-      stack: ["Java", "Spring Boot", "PostgreSQL", "React"],
-      repo: { label: "fairshot", href: `${github}/fairshot` },
-      note: "Research prototype, simulated users only.",
-      result: {
-        setting: "In a simulation with patient customers",
-        benefit:
-          "27.7% of simulated people got a booking, instead of 18.8% with first come, first served.",
-        cost: "The median wait for a booking rose from 5 to 157 seconds.",
-        limit: "If customers leave within a minute, the queue fails.",
-      },
-    },
+    fairShot,
     {
       name: "DialGuard",
       summary: "Pre-call policy engine safe under simultaneous requests.",

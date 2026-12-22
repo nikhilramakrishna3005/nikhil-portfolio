@@ -1,5 +1,6 @@
 import { FieldStage } from "@/components/field-stage";
 import { Hero } from "@/components/hero";
+import { LastSeats } from "@/components/last-seats";
 import { WhatIDo } from "@/components/what-i-do";
 import { site } from "@/content/site";
 import { deskFiles, particleRules, portraitFiles } from "@/lib/particles/manifest";
@@ -17,6 +18,7 @@ export default function Page() {
           labels={{ portrait: site.portrait, desk: site.whatIDo.scene }}
         />
       </div>
+      <LastSeats />
     </main>
   );
 }

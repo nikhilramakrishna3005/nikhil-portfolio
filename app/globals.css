@@ -854,3 +854,478 @@
     }
   }
 }
+
+/*
+ * Who gets the last seats? A small simulation in the same dots: a crowd, a gate, a block of seats.
+ * The heading and the problem stand above. The picture is the main thing. On narrow screens it
+ * takes the full width, with the controls and then the results under it. On wide ones it takes
+ * about two thirds, with the controls and the results beside it. Last comes the result of the real
+ * research, on the picture's left edge.
+ *
+ * The picture is drawn on a canvas by SeatsPicture, which lays its parts out to fit .seats-stage:
+ * from left to right where the stage is wider than tall, from the top down where it is taller.
+ * It has no frame and no ground of its own: the dots sit on the page, as the portrait's do.
+ */
+@layer components {
+  .seats {
+    --gutter: 1.25rem;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+    padding: 4.5rem var(--gutter) 5rem;
+  }
+
+  .seats-heading {
+    /* Width of its longer line in em when it is set on two, measured from Archivo at this width and weight. */
+    --fit: 7.62;
+    font-size: min(100cqw / var(--fit), 4.5rem);
+    line-height: 0.92;
+    text-wrap: balance;
+  }
+
+  .seats-problem {
+    max-width: 24em;
+    margin-top: 1rem;
+    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
+    font-weight: 500;
+    line-height: 1.24;
+    letter-spacing: -0.014em;
+    text-wrap: balance;
+  }
+
+  /* A small line that names what is under it. */
+  .seats-label {
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+  }
+
+  /*
+   * Taller than wide here, so the picture runs from the top down and its dots stay a fair size on
+   * a phone. From 640px it is wider than tall and runs from left to right.
+   */
+  .seats-stage {
+    position: relative;
+    aspect-ratio: 7 / 8;
+    max-height: 30rem;
+    margin-top: 0.5rem;
+  }
+
+  .seats-stage canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /*
+   * Crowd, Gate, Seats: each stands on the picture, right over the part it names. SeatsPicture
+   * gives the point and keeps room for the text: LABEL_BAND and LABEL_BESIDE in lib/seats/picture.ts
+   * go with the sizes here.
+   */
+  .seats-zone {
+    position: absolute;
+    padding-bottom: 0.5rem;
+    color: color-mix(in oklab, var(--ink) 86%, var(--ground));
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -50% -100%;
+  }
+
+  /* Where the picture runs down, the gate is a line across it, and its label starts that line. */
+  .seats-stage[data-flow="down"] [data-zone="gate"] {
+    padding-bottom: 0;
+    translate: 0 -50%;
+  }
+
+  /* Room for two lines, so nothing below moves as a run goes on. */
+  .seats-status {
+    min-height: 2.9em;
+    margin-top: 0.75rem;
+    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  /* Close under the picture, so a phone shows both at once. */
+  .seats-controls {
+    display: grid;
+    align-content: start;
+    gap: 0.875rem;
+    margin-top: -0.625rem;
+  }
+
+  .seats-modes {
+    min-width: 0;
+  }
+
+  .seats-modes legend {
+    margin-bottom: 0.125rem;
+  }
+
+  /* The two rules side by side where there is room, else one under the other. */
+  .seats-choices {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.75rem;
+  }
+
+  .seats-mode {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    color: var(--muted);
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+
+  .seats-mode:has(:checked) {
+    color: var(--ink);
+  }
+
+  /* The choice is a dot in a ring, as a taken seat is in the picture. */
+  .seats-mode input {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .seats-mode input::before {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+    scale: 0;
+  }
+
+  .seats-mode input:checked::before {
+    scale: 1;
+  }
+
+  /* Room for the longer of the two rules, so nothing below moves when the choice changes. */
+  .seats-rule {
+    min-height: 2.9em;
+    margin-top: 0.25rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  /* One row: its name, the control, its value. */
+  .seats-bots {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 1rem;
+  }
+
+  .seats-bots output {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * The bots control: a thin line with a red dot on it, red up to the dot. --at is how far along
+   * the dot is, 0 to 1, and the red ends under its middle.
+   */
+  .seats-range {
+    --thumb: 1.25rem;
+    --fill: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)));
+    width: 100%;
+    height: 2.75rem;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .seats-range::-webkit-slider-runnable-track {
+    height: 2px;
+    background: linear-gradient(to right, var(--action) var(--fill), var(--line) var(--fill));
+  }
+
+  .seats-range::-webkit-slider-thumb {
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-top: calc(1px - var(--thumb) / 2);
+    border-radius: 50%;
+    background: var(--action);
+    box-shadow: 0 0 0 4px var(--ground);
+    appearance: none;
+  }
+
+  .seats-range::-moz-range-track {
+    height: 2px;
+    background: var(--line);
+  }
+
+  .seats-range::-moz-range-progress {
+    height: 2px;
+    background: var(--action);
+  }
+
+  .seats-range::-moz-range-thumb {
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 0;
+    border-radius: 50%;
+    background: var(--action);
+    box-shadow: 0 0 0 4px var(--ground);
+  }
+
+  .seats-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.75rem;
+  }
+
+  .seats-actions button {
+    cursor: pointer;
+  }
+
+  .seats-actions [aria-disabled="true"] {
+    color: var(--muted);
+    cursor: default;
+    text-decoration: none;
+  }
+
+  /*
+   * The results: one quiet line until a run begins, then the two rules side by side. Sizes inside
+   * follow its own width, since it is a narrow column on wide screens and a full row elsewhere.
+   */
+  .seats-results {
+    container-type: inline-size;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .seats-board {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(1.25rem, 5cqw, 2.5rem);
+    margin-bottom: 1rem;
+  }
+
+  .seats-result {
+    color: var(--muted);
+  }
+
+  /* The rule on show stands out. The other waits. */
+  .seats-result[data-on="true"] {
+    color: var(--ink);
+  }
+
+  /* Room for two lines, which the longer name takes in a narrow column. */
+  .seats-result h3 {
+    min-height: 2.5em;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .seats-result dl {
+    display: flex;
+    gap: clamp(0.75rem, 5cqw, 2.5rem);
+    margin-top: 0.25rem;
+  }
+
+  /* Wide enough for two digits, so the second count does not move as the first one grows. */
+  .seats-result dl > div {
+    min-width: 4.1rem;
+  }
+
+  .seats-result dt {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  /* The key to the picture: a person is an off-white dot, a bot a red one. */
+  .seats-result dt::before,
+  .seats-strip i {
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: var(--ink);
+    content: "";
+  }
+
+  .seats-result [data-kind="bots"] dt::before,
+  .seats-strip [data-kind="bots"] {
+    background: var(--action);
+  }
+
+  .seats-result dd {
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 11cqw, 3.5rem);
+    font-stretch: 125%;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  /* One dot a seat, twenty to a row. */
+  .seats-strip {
+    display: grid;
+    grid-template-columns: repeat(20, 0.375rem);
+    justify-content: space-between;
+    row-gap: 0.25rem;
+    max-width: 13.5rem;
+    margin-top: 0.625rem;
+  }
+
+  .seats-strip i:not([data-kind]) {
+    opacity: 0.16;
+  }
+
+  /* In place of the counts of a rule that has not run yet. */
+  .seats-wait {
+    margin-top: 0.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+
+  /* The line under the results: what to do until both rules have run, then what the two show. */
+  .seats-summary {
+    color: var(--muted);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
+  .seats-summary[data-ready="true"] {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .seats-research {
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .seats-research p:not(.seats-label) {
+    max-width: 44em;
+    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  @container (min-width: 36rem) {
+    .seats-strip {
+      grid-template-columns: repeat(40, 0.375rem);
+      max-width: 26rem;
+    }
+  }
+
+  /* Upright tablets and narrow windows: the picture from left to right, the controls in one row under it. */
+  @media (min-width: 640px) {
+    .seats {
+      --gutter: 2rem;
+      gap: 2.25rem;
+      padding-block: 6.5rem 7rem;
+    }
+
+    /* Its full width even where its height is held back: the picture then spreads its parts. */
+    .seats-stage {
+      width: 100%;
+      aspect-ratio: 1.86;
+      max-height: min(40rem, 84svh);
+    }
+
+    .seats-status {
+      min-height: 1.45em;
+    }
+
+    .seats-controls {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      column-gap: 2.5rem;
+      margin-top: 0;
+    }
+
+    .seats-modes {
+      grid-row: span 2;
+    }
+  }
+
+  /* From here the heading fits on one line. Its width in em is the whole question's. */
+  @container (min-width: 56rem) {
+    .seats-heading {
+      --fit: 14.17;
+      font-size: min(100cqw / var(--fit), 7.5rem);
+    }
+
+    .seats-problem {
+      max-width: none;
+    }
+  }
+
+  /*
+   * Wide screens: two columns under the heading. The picture and, under it, the research result
+   * on the left. The controls and, under them, the results on the right, so the counts run beside
+   * the picture. Spare height goes to the row the results start in.
+   */
+  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+    .seats {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      grid-template-columns: minmax(0, 2.6fr) minmax(23rem, 1fr);
+      grid-template-areas:
+        "intro intro"
+        "main controls"
+        "main results"
+        "research results";
+      grid-template-rows: auto auto 1fr auto;
+      gap: 2.25rem 3rem;
+      padding-block: 7rem 8rem;
+    }
+
+    .seats-intro {
+      grid-area: intro;
+    }
+
+    .seats-main {
+      grid-area: main;
+    }
+
+    .seats-controls {
+      grid-area: controls;
+      grid-template-columns: none;
+      gap: 1.25rem;
+    }
+
+    .seats-modes {
+      grid-row: auto;
+    }
+
+    .seats-results {
+      grid-area: results;
+    }
+
+    .seats-research {
+      grid-area: research;
+      margin-top: 1rem;
+    }
+  }
+}

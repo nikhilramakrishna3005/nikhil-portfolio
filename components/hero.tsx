@@ -1,27 +1,12 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
+import { Arrow } from "@/components/arrow";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { site } from "@/content/site";
 import { portraitFiles } from "@/lib/particles/manifest";
 import type { Theme } from "@/lib/theme";
 
 const themes: Theme[] = ["dark", "light"];
-
-/** Points down. Turn it with a rotate class. */
-function Arrow({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      className={`size-[0.8em] shrink-0 ${className ?? ""}`}
-    >
-      <path d="M8 2v11.5M3 8.75 8 13.75l5-5" />
-    </svg>
-  );
-}
 
 /**
  * Three layers: the name at the back, the portrait over it, the rest of the text in front.
