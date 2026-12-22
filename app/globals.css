@@ -868,39 +868,77 @@
 }
 
 /*
- * Who gets the last seats? A small simulation in the same dots: a crowd, a gate, a block of seats.
- * The heading and the problem stand above. The picture is the main thing. On narrow screens it
- * takes the full width, with the controls and then the results under it. On wide ones it takes
- * about two thirds, with the controls and the results beside it. Last comes the result of the real
- * research, on the picture's left edge.
+ * From the featured project on, every section of the home page is one screen on a wide display:
+ * it starts under the bar and ends within the height of the screen, so nothing in it has to be
+ * scrolled to. These are the lengths those sections share. On narrow screens they are ordinary
+ * sections, kept short.
+ */
+@layer components {
+  :root {
+    /* A section's own space above and below, and the size of its heading. */
+    --section-top: 3.5rem;
+    --section-foot: 3.5rem;
+    --section-heading: clamp(2.75rem, 13vw, 4.75rem);
+  }
+
+  @media (min-width: 640px) {
+    :root {
+      --section-top: 5rem;
+      --section-foot: 5rem;
+    }
+  }
+
+  /* One screen: the heading starts just under the bar, and sizes ease off on a shorter screen. */
+  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+    :root {
+      --section-top: calc(var(--site-bar) + clamp(0.75rem, 3svh, 1.75rem));
+      --section-foot: clamp(1.25rem, 4svh, 2.5rem);
+      --section-heading: clamp(3rem, 8.4svh, 4.75rem);
+    }
+  }
+}
+
+/*
+ * Featured project. FairShot by name with the problem in a sentence, then a small simulation of
+ * its idea in the same dots as the portrait: a crowd, a gate, a block of seats. Last comes the
+ * result of the real research in a line, with the way to the code and to the full chapter.
+ *
+ * The picture is the main thing. On narrow screens it takes the full width, with the controls and
+ * then the results under it. On wide ones it takes about two thirds, with the controls and the
+ * results beside it, and the whole section is one screen.
  *
  * The picture is drawn on a canvas by SeatsPicture, which lays its parts out to fit .seats-stage:
  * from left to right where the stage is wider than tall, from the top down where it is taller.
  * It has no frame and no ground of its own: the dots sit on the page, as the portrait's do.
  */
 @layer components {
-  .seats {
+  .featured {
     --gutter: 1.25rem;
     container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.75rem;
-    padding: 4.5rem var(--gutter) 5rem;
+    gap: 1.5rem;
+    padding: var(--section-top) var(--gutter) var(--section-foot);
   }
 
-  .seats-heading {
-    /* Width of its longer line in em when it is set on two, measured from Archivo at this width and weight. */
-    --fit: 7.62;
-    font-size: min(100cqw / var(--fit), 4.5rem);
-    line-height: 0.92;
-    text-wrap: balance;
-    /* A link to the demo stops with the heading clear of the bar. */
-    scroll-margin-top: calc(var(--site-bar) + 1.5rem);
+  .featured-intro {
+    display: grid;
+    gap: 0.75rem;
   }
 
-  .seats-problem {
+  /* What the section is, and under it the project's name. */
+  .featured-heading {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .featured-name {
+    font-size: var(--section-heading);
+    line-height: 0.95;
+  }
+
+  .featured-problem {
     max-width: 24em;
-    margin-top: 1rem;
     font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
     font-weight: 500;
     line-height: 1.24;
@@ -917,15 +955,66 @@
     letter-spacing: 0.01em;
   }
 
+  /* Over the picture: what it is, and at the far end which dots are which. */
+  .seats-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.375rem 1.5rem;
+  }
+
+  .seats-key {
+    display: flex;
+    gap: 1.125rem;
+    color: color-mix(in oklab, var(--ink) 86%, var(--ground));
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .seats-key li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  /* What the picture is: a live demo, said first and in full colour, then what kind. A red dot leads it. */
+  .seats-live {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.625rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+
+  .seats-live strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .seats-live strong::before {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--action);
+    content: "";
+  }
+
   /*
    * Taller than wide here, so the picture runs from the top down and its dots stay a fair size on
    * a phone. From 640px it is wider than tall and runs from left to right.
    */
   .seats-stage {
     position: relative;
-    aspect-ratio: 7 / 8;
-    max-height: 30rem;
-    margin-top: 0.5rem;
+    aspect-ratio: 5 / 6;
+    max-height: 28rem;
+    margin-top: 0.75rem;
   }
 
   .seats-stage canvas {
@@ -935,7 +1024,7 @@
   }
 
   /*
-   * Crowd, Gate, Seats: each stands on the picture, right over the part it names. SeatsPicture
+   * Crowd, Queue, Gate, Seats: each stands on the picture, right over the part it names. SeatsPicture
    * gives the point and keeps room for the text: LABEL_BAND and LABEL_BESIDE in lib/seats/picture.ts
    * go with the sizes here.
    */
@@ -966,12 +1055,18 @@
     line-height: 1.45;
   }
 
-  /* Close under the picture, so a phone shows both at once. */
+  /* The controls and, under them, the results. Close under the picture, so a phone shows both at once. */
+  .seats-side {
+    display: grid;
+    align-content: start;
+    gap: 1.25rem;
+    margin-top: -0.75rem;
+  }
+
   .seats-controls {
     display: grid;
     align-content: start;
-    gap: 0.875rem;
-    margin-top: -0.625rem;
+    gap: 0.75rem;
   }
 
   .seats-modes {
@@ -1125,7 +1220,7 @@
    */
   .seats-results {
     container-type: inline-size;
-    padding-top: 1.25rem;
+    padding-top: 1rem;
     border-top: 1px solid var(--line);
   }
 
@@ -1133,7 +1228,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(1.25rem, 5cqw, 2.5rem);
-    margin-bottom: 1rem;
+    margin-bottom: 0.75rem;
   }
 
   .seats-result {
@@ -1145,18 +1240,23 @@
     color: var(--ink);
   }
 
-  /* Room for two lines, which the longer name takes in a narrow column. */
   .seats-result h3 {
-    min-height: 2.5em;
     font-size: 0.9375rem;
     font-weight: 600;
     line-height: 1.25;
   }
 
+  /* Too narrow for the longer name on one line: room for two, so the counts stay level. */
+  @container (width < 24rem) {
+    .seats-result h3 {
+      min-height: 2.5em;
+    }
+  }
+
   .seats-result dl {
     display: flex;
     gap: clamp(0.75rem, 5cqw, 2.5rem);
-    margin-top: 0.25rem;
+    margin-top: 0.375rem;
   }
 
   /* Wide enough for two digits, so the second count does not move as the first one grows. */
@@ -1174,6 +1274,7 @@
   }
 
   /* The key to the picture: a person is an off-white dot, a bot a red one. */
+  .seats-key li::before,
   .seats-result dt::before,
   .seats-strip i {
     flex: none;
@@ -1184,6 +1285,7 @@
     content: "";
   }
 
+  .seats-key [data-kind="bots"]::before,
   .seats-result [data-kind="bots"] dt::before,
   .seats-strip [data-kind="bots"] {
     background: var(--action);
@@ -1191,7 +1293,7 @@
 
   .seats-result dd {
     font-family: var(--font-display);
-    font-size: clamp(2rem, 11cqw, 3.5rem);
+    font-size: clamp(2rem, 10.5cqw, 3rem);
     font-stretch: 125%;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -1206,7 +1308,7 @@
     justify-content: space-between;
     row-gap: 0.25rem;
     max-width: 13.5rem;
-    margin-top: 0.625rem;
+    margin-top: 0.5rem;
   }
 
   .seats-strip i:not([data-kind]) {
@@ -1235,19 +1337,21 @@
   /* The result in words, under the counts. */
   .seats-outcome {
     color: color-mix(in oklab, var(--ink) 88%, var(--ground));
-    line-height: 1.45;
+    font-size: 1rem;
+    line-height: 1.4;
     text-wrap: pretty;
   }
 
   /* Before any run: what to do. After both: what the two results show. */
   .seats-summary {
     color: var(--muted);
+    font-size: 1rem;
     line-height: 1.4;
     text-wrap: pretty;
   }
 
   .seats-outcome + .seats-summary {
-    margin-top: 0.5rem;
+    margin-top: 0.375rem;
   }
 
   .seats-summary[data-ready="true"] {
@@ -1255,19 +1359,45 @@
     font-weight: 500;
   }
 
-  .seats-research {
+  /* The research result in a line, and beside it the way to the code and to the full chapter. */
+  .featured-research {
     display: grid;
     gap: 0.5rem;
-    padding-top: 1.5rem;
+    padding-top: 1rem;
     border-top: 1px solid var(--line);
   }
 
-  .seats-research p:not(.seats-label) {
-    max-width: 44em;
+  .featured-result {
+    max-width: 46em;
+    margin-top: 0.25rem;
     color: color-mix(in oklab, var(--ink) 88%, var(--ground));
-    font-size: 1.0625rem;
+    font-size: 1rem;
     line-height: 1.5;
     text-wrap: pretty;
+  }
+
+  .featured-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 2rem;
+  }
+
+  .featured-links .text-link {
+    align-items: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Live: the dot breathes. */
+    .seats-live strong::before {
+      animation: live-dot 1.8s ease-in-out infinite alternate;
+    }
+  }
+
+  @keyframes live-dot {
+    to {
+      opacity: 0.35;
+    }
   }
 
   @container (min-width: 36rem) {
@@ -1279,27 +1409,29 @@
 
   /* Upright tablets and narrow windows: the picture from left to right, the controls in one row under it. */
   @media (min-width: 640px) {
-    .seats {
+    .featured {
       --gutter: 2rem;
-      gap: 2.25rem;
-      padding-block: 6.5rem 7rem;
+      gap: 2rem;
     }
 
     /* Its full width even where its height is held back: the picture then spreads its parts. */
     .seats-stage {
       width: 100%;
       aspect-ratio: 1.86;
-      max-height: min(40rem, 84svh);
+      max-height: min(36rem, 80svh);
     }
 
     .seats-status {
       min-height: 1.45em;
     }
 
+    .seats-side {
+      margin-top: 0;
+    }
+
     .seats-controls {
       grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
       column-gap: 2.5rem;
-      margin-top: 0;
     }
 
     .seats-modes {
@@ -1307,68 +1439,427 @@
     }
   }
 
-  /* From here the heading fits on one line. Its width in em is the whole question's. */
-  @container (min-width: 56rem) {
-    .seats-heading {
-      --fit: 14.17;
-      font-size: min(100cqw / var(--fit), 7.5rem);
-    }
-
-    .seats-problem {
-      max-width: none;
-    }
-  }
-
   /*
-   * Wide screens: two columns under the heading. The picture and, under it, the research result
-   * on the left. The controls and, under them, the results on the right, so the counts run beside
-   * the picture. Spare height goes to the row the results start in.
+   * Wide screens: one screen. The name and the problem on one line across the top. Under them the
+   * picture on the left, about two thirds of the width, and the controls and the results beside
+   * it. The research result closes the screen, in the same two columns.
    */
   @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
-    .seats {
+    .featured {
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      grid-template-columns: minmax(0, 2.6fr) minmax(23rem, 1fr);
+      grid-template-columns: minmax(0, 2.15fr) minmax(21rem, 1fr);
       grid-template-areas:
         "intro intro"
-        "main controls"
-        "main results"
-        "research results";
-      grid-template-rows: auto auto 1fr auto;
-      gap: 2.25rem 3rem;
-      padding-block: 7rem 8rem;
+        "main side"
+        "research research";
+      grid-template-rows: auto 1fr auto;
+      gap: clamp(0.875rem, 2.4svh, 1.5rem) 3rem;
+      min-height: 100svh;
     }
 
-    .seats-intro {
+    /* The problem stands on the name's baseline, over the column of controls it leads into. */
+    .featured-intro {
       grid-area: intro;
+      grid-template-columns: subgrid;
+      align-items: end;
+      align-items: last baseline;
+      gap: 0 3rem;
+    }
+
+    .featured-problem {
+      font-size: clamp(1.125rem, 2.5svh, 1.375rem);
     }
 
     .seats-main {
       grid-area: main;
     }
 
+    /* As tall as the screen leaves it: 25rem is what the section holds above and below the picture. */
+    .seats-stage {
+      max-height: max(16rem, 100svh - 25rem);
+      margin-top: 0.625rem;
+    }
+
+    .seats-status {
+      margin-top: 0.5rem;
+    }
+
+    /* The first control starts level with the top of the picture, under the line that names it. */
+    .seats-side {
+      grid-area: side;
+      gap: clamp(0.75rem, 2svh, 1.125rem);
+      padding-top: 1.75rem;
+    }
+
     .seats-controls {
-      grid-area: controls;
       grid-template-columns: none;
-      gap: 1.25rem;
+      gap: clamp(0.375rem, 1.2svh, 0.75rem);
     }
 
     .seats-modes {
       grid-row: auto;
     }
 
-    .seats-results {
-      grid-area: results;
+    .seats-mode {
+      min-height: 2.25rem;
     }
 
-    .seats-research {
+    .seats-range {
+      height: 2.25rem;
+    }
+
+    .featured-research {
       grid-area: research;
-      margin-top: 1rem;
+      grid-template-columns: subgrid;
+      align-items: end;
+      gap: 0 3rem;
+    }
+
+    .featured-result {
+      max-width: none;
     }
   }
 }
 
 /*
- * Work. Three projects as chapters, then a smaller entry, then a note on what he is building now.
+ * More work. Three projects as tiles side by side, each a link to its chapter on the projects
+ * page: its name, what it is in a line, a small animation of its own idea, and what it is built
+ * with. They are not cards: no box, no fill, only a line over each, and the same rows across all
+ * three so names, pictures and stacks stand level. Then the button to the projects page, and a
+ * line on what he is building now. On wide screens the whole section is one screen.
+ *
+ * The animations are drawn by TileScene as SVG, 400 wide and 320 tall, in the page's colours.
+ */
+@layer components {
+  .more {
+    --gutter: 1.25rem;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+    padding: var(--section-top) var(--gutter) var(--section-foot);
+  }
+
+  .more-heading {
+    font-size: var(--section-heading);
+    line-height: 0.95;
+  }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+
+  .tile {
+    padding-top: 1.125rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .tile-link {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  /* The name carries the arrow that says the tile leads somewhere. */
+  .tile-name {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    font-size: clamp(1.75rem, 1.3rem + 2cqw, 2.25rem);
+    line-height: 1.05;
+  }
+
+  .tile-arrow {
+    color: var(--action);
+    font-size: 0.62em;
+  }
+
+  .tile-link:hover .tile-name {
+    text-decoration: underline 0.07em var(--action);
+    text-underline-offset: 0.2em;
+  }
+
+  .tile-link:hover .tile-arrow {
+    translate: 0.3rem 0;
+  }
+
+  .tile-summary {
+    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    font-size: 1rem;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
+  .tile-stack {
+    font-size: 0.9375rem;
+  }
+
+  /* The animation. It keeps its shape, as wide as the tile where the tile's height allows. */
+  .tile-scene {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 20rem;
+    margin-block: 0.25rem;
+  }
+
+  /* Its parts, in the page's colours. Words in it are sized against the 400 by 320 box it is drawn in. */
+  .scene-label {
+    fill: color-mix(in oklab, var(--ink) 86%, var(--ground));
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .scene-quiet {
+    fill: var(--muted);
+  }
+
+  .scene-strong {
+    fill: var(--ink);
+    font-weight: 600;
+  }
+
+  .scene-word {
+    fill: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .scene-on-ink {
+    fill: var(--ground);
+  }
+
+  .scene-ink {
+    fill: var(--ink);
+  }
+
+  .scene-ring,
+  .scene-outline,
+  .scene-guide,
+  .scene-way,
+  .scene-stop,
+  .scene-mark,
+  .scene-over,
+  .scene-track,
+  .scene-arc,
+  .scene-head,
+  .scene-head-edge {
+    fill: none;
+  }
+
+  .scene-ring {
+    stroke: color-mix(in oklab, var(--ink) 55%, var(--ground));
+    stroke-width: 1.5;
+  }
+
+  .scene-outline {
+    stroke: color-mix(in oklab, var(--ink) 72%, var(--ground));
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* A way a request can take, and over it the way it took. */
+  .scene-guide {
+    stroke: var(--line);
+    stroke-width: 1.5;
+  }
+
+  .scene-way {
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-dasharray: 1;
+  }
+
+  /* Stopped, or over: the page's red, as a line. */
+  .scene-stop,
+  .scene-over {
+    stroke: var(--action);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+
+  .scene-mark {
+    stroke: var(--ink);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* The orbit: its track, the arcs on it, and the dot at the end of the running one. */
+  .scene-track {
+    stroke: var(--line);
+    stroke-width: 10;
+  }
+
+  .scene-arc {
+    stroke: var(--ink);
+    stroke-width: 10;
+    stroke-linecap: round;
+  }
+
+  .scene-arc-past {
+    stroke: color-mix(in oklab, var(--ink) 36%, var(--ground));
+  }
+
+  .scene-head,
+  .scene-head-edge {
+    stroke: var(--ink);
+    stroke-width: 20;
+    stroke-linecap: round;
+  }
+
+  .scene-head-edge {
+    stroke: var(--ground);
+    stroke-width: 32;
+  }
+
+  .scene-digits {
+    fill: var(--ink);
+    font-family: var(--font-display);
+    font-size: 54px;
+    font-stretch: 125%;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+
+  .scene-basket {
+    stroke-width: 2;
+  }
+
+  /* The button to the projects page. Its arrow points the way it leads. */
+  .more-all {
+    justify-self: start;
+  }
+
+  .action:hover .action-arrow-right {
+    translate: 0.25rem 0;
+  }
+
+  /* What he is building now: a note in a line, not a project. */
+  .more-now {
+    display: grid;
+    gap: 0.375rem;
+    padding-top: 1.125rem;
+    border-top: 1px solid var(--line);
+    font-size: clamp(1.0625rem, 0.95rem + 0.5cqw, 1.25rem);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+  }
+
+  .more-now strong {
+    margin-inline: 0 0.3em;
+  }
+
+  .more-now-by {
+    color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tile-arrow,
+    .action-arrow-right {
+      transition: translate 0.2s ease-out;
+    }
+  }
+
+  @media (min-width: 640px) {
+    .more {
+      --gutter: 2rem;
+      gap: 2.5rem;
+    }
+
+    /* A tablet has room for the picture beside the words. */
+    .tile-link {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+      grid-template-rows: auto auto 1fr;
+      column-gap: 2.5rem;
+    }
+
+    .tile-scene {
+      grid-area: 1 / 2 / 4 / 3;
+    }
+
+    .tile-stack {
+      align-self: start;
+    }
+  }
+
+  /*
+   * Wide screens: one screen. The heading and the button across the top, the three tiles under
+   * them, the note along the foot. Each tile is the same four rows, shared across all three.
+   */
+  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+    .more {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "heading all"
+        "tiles tiles"
+        "now now";
+      grid-template-rows: auto 1fr auto;
+      gap: clamp(1rem, 3svh, 1.75rem) 3rem;
+      min-height: 100svh;
+    }
+
+    .more-heading {
+      grid-area: heading;
+    }
+
+    .more-all {
+      grid-area: all;
+      align-self: end;
+      margin-bottom: 0.375rem;
+    }
+
+    /* Spare height goes over and under the tiles alike, not into them. */
+    .tiles {
+      grid-area: tiles;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: repeat(4, auto);
+      align-self: center;
+      gap: 0 3rem;
+    }
+
+    .tile,
+    .tile-link {
+      display: grid;
+      grid-row: span 4;
+      grid-template-columns: none;
+      grid-template-rows: subgrid;
+      gap: 0;
+    }
+
+    .tile-name {
+      font-size: clamp(1.75rem, 4.2svh, 2.25rem);
+    }
+
+    .tile-summary {
+      margin-top: 0.5rem;
+    }
+
+    /* As wide as its tile, and never so tall that the section outgrows the screen. */
+    .tile-scene {
+      grid-area: auto;
+      max-height: max(12rem, 100svh - 32rem);
+      margin-block: clamp(0.5rem, 2.4svh, 1.5rem) clamp(0.5rem, 1.6svh, 1rem);
+    }
+
+    .more-now {
+      grid-area: now;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: baseline;
+      column-gap: 1.5rem;
+    }
+  }
+}
+
+/*
+ * Projects page. The heading and the list of projects, then three projects as chapters and a
+ * smaller entry, each at an address of its own, and the way back home at the foot.
  * Each chapter is built around one real screenshot and laid out its own way on wide screens: the
  * picture first with the text beside it, the text first with the picture beside it, and a phone
  * between two columns of text. On narrow screens all three are one column, in the same order.
@@ -1385,15 +1876,27 @@
   .work {
     --gutter: 1.25rem;
     /* From one chapter to the next: the same space a section starts with, and no more. */
-    --between: 5rem;
+    --between: 4.5rem;
     container-type: inline-size;
-    padding: 4.5rem var(--gutter) 5rem;
+    /* The bar is on the screen from the start here, so the page begins under it. */
+    padding: calc(var(--site-bar) + 1rem) var(--gutter) 3.5rem;
   }
 
   .work-top {
     display: grid;
-    gap: 0.5rem;
-    margin-bottom: 3.5rem;
+    gap: 0.25rem;
+    margin-bottom: 3rem;
+  }
+
+  /* The way back home, at the foot of the page. The bar holds it the whole way down. */
+  .work-back {
+    font-weight: 600;
+  }
+
+  .work-foot {
+    margin-top: var(--between);
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
   }
 
   .work-heading {
@@ -1537,7 +2040,7 @@
   }
 
   [data-theme="dark"] .chapter-shot:not([data-phone]) img {
-    filter: brightness(0.88);
+    filter: brightness(0.8) contrast(1.04);
   }
 
   /*
@@ -1798,32 +2301,6 @@
     gap: 0.25rem;
   }
 
-  /* What he is building now: a note in a sentence, not a project. */
-  .work-now {
-    display: grid;
-    gap: 0.5rem;
-    margin-top: 3.5rem;
-    padding-top: 1.75rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .work-now p {
-    max-width: 30em;
-    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
-    font-weight: 500;
-    line-height: 1.3;
-    letter-spacing: -0.014em;
-    text-wrap: pretty;
-  }
-
-  .work-now strong {
-    margin-inline: 0 0.25em;
-  }
-
-  .work-now span {
-    color: var(--muted);
-  }
-
   @media (prefers-reduced-motion: no-preference) {
     .how-arrow {
       transition:
@@ -1899,12 +2376,11 @@
   @media (min-width: 640px) {
     .work {
       --gutter: 2rem;
-      --between: 6.5rem;
-      padding-block: 6.5rem 7rem;
+      padding-block: calc(var(--site-bar) + 2rem) 5rem;
     }
 
     .work-top {
-      margin-bottom: 5rem;
+      margin-bottom: 4rem;
     }
 
     .chapter {
@@ -1984,14 +2460,14 @@
   @media (min-width: 1100px) {
     .work {
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      --between: 7rem;
-      padding-block: 7rem 8rem;
+      padding-block: calc(var(--site-bar) + 2rem) 5rem;
     }
 
+    /* The list of projects beside the heading, on its baseline. */
     .work-top {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
-      margin-bottom: 6rem;
+      margin-bottom: 4.5rem;
     }
 
     .work-index {
@@ -2138,15 +2614,13 @@
   .experience {
     --gutter: 1.25rem;
     container-type: inline-size;
-    padding: 4.5rem var(--gutter) 5rem;
+    padding: var(--section-top) var(--gutter) var(--section-foot);
   }
 
   .experience-heading {
-    /* Its width in em, measured from Archivo at this width and weight. */
-    --fit: 6.55;
-    margin-bottom: 3.5rem;
-    font-size: min(100cqw / var(--fit), 7.5rem);
-    line-height: 0.92;
+    margin-bottom: 2.25rem;
+    font-size: var(--section-heading);
+    line-height: 0.95;
   }
 
   .job {
@@ -2268,7 +2742,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 2.5rem;
-    margin-top: 4rem;
+    margin-top: 3rem;
   }
 
   .record-group {
@@ -2313,11 +2787,10 @@
   @media (min-width: 640px) {
     .experience {
       --gutter: 2rem;
-      padding-block: 6.5rem 7rem;
     }
 
     .experience-heading {
-      margin-bottom: 5rem;
+      margin-bottom: 3rem;
     }
 
     .job {
@@ -2332,18 +2805,13 @@
     .records {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: 2.5rem;
-      margin-top: 5rem;
+      margin-top: 4rem;
     }
   }
 
   @media (min-width: 1100px) {
     .experience {
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      padding-block: 7rem 8rem;
-    }
-
-    .experience-heading {
-      margin-bottom: 6rem;
     }
 
     .job {
@@ -2351,7 +2819,7 @@
       grid-template-areas:
         "head head"
         "facts query";
-      gap: 3rem;
+      gap: 2.5rem 3rem;
     }
 
     .job-head {
@@ -2361,7 +2829,7 @@
     .job-facts {
       grid-area: facts;
       grid-template-columns: none;
-      gap: 1.75rem;
+      gap: 1.5rem;
     }
 
     .query {
@@ -2371,13 +2839,89 @@
     .records {
       grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
       column-gap: 3rem;
-      margin-top: 6rem;
     }
 
     /* The two degrees side by side, under the comparison. */
     .record-group:last-child ul {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: 3rem;
+    }
+  }
+
+  /*
+   * One screen: the heading, the job with its name and terms on one line, and along the foot the
+   * internships and the degrees. Spare height goes between the job and that foot.
+   */
+  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+    .experience {
+      display: flex;
+      flex-direction: column;
+      min-height: 100svh;
+    }
+
+    .experience-heading {
+      margin-bottom: 0;
+    }
+
+    /* Centred in the height left between the heading and the foot. */
+    .job {
+      gap: clamp(1rem, 4.4svh, 2.5rem) 3rem;
+      margin-block: auto;
+      padding-block: clamp(1rem, 3svh, 1.75rem) 0;
+    }
+
+    .job-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.25rem 2rem;
+    }
+
+    .job-name {
+      font-size: clamp(2.25rem, 6.2svh, 3.5rem);
+    }
+
+    .job-terms {
+      margin-top: 0;
+      font-size: clamp(1.125rem, 2.6svh, 1.5rem);
+    }
+
+    .job-facts {
+      gap: clamp(0.75rem, 3svh, 1.75rem);
+    }
+
+    .job-facts dd {
+      font-size: clamp(1.0625rem, 2.4svh, 1.375rem);
+    }
+
+    .query {
+      gap: clamp(0.75rem, 2.8svh, 1.625rem);
+    }
+
+    .query-row {
+      gap: clamp(0.5rem, 1.5svh, 0.875rem);
+    }
+
+    .query-value {
+      font-size: clamp(1.75rem, 5.6svh, 3.25rem);
+    }
+
+    .query-dots {
+      --dot: clamp(0.5rem, 2.3svh, 1.3125rem);
+    }
+
+    .records {
+      margin-top: 0;
+      padding-top: clamp(1rem, 3svh, 1.75rem);
+    }
+
+    .record-group {
+      padding-top: 1rem;
+    }
+
+    .record-group ul {
+      gap: 0.75rem;
+      margin-top: 0.5rem;
     }
   }
 }
@@ -2390,18 +2934,18 @@
   .skills {
     --gutter: 1.25rem;
     container-type: inline-size;
-    padding: 4.5rem var(--gutter) 5rem;
+    padding: var(--section-top) var(--gutter) var(--section-foot);
   }
 
   .skills-top {
     display: grid;
     gap: 0.75rem;
-    margin-bottom: 3rem;
+    margin-bottom: 2.25rem;
   }
 
   .skills-heading {
-    font-size: clamp(4rem, 18cqw, 7.5rem);
-    line-height: 0.92;
+    font-size: var(--section-heading);
+    line-height: 0.95;
   }
 
   .skills-note {
@@ -2415,8 +2959,8 @@
   .skill-group {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.25rem;
-    padding-block: 1.75rem 2.25rem;
+    gap: 1rem;
+    padding-block: 1.375rem 1.75rem;
     border-top: 1px solid var(--line);
   }
 
@@ -2477,11 +3021,11 @@
     /* Contact centres its content in a screen of its own, so it brings the space between the two. */
     .skills {
       --gutter: 2rem;
-      padding-block: 6.5rem 2.5rem;
+      padding-bottom: 2.5rem;
     }
 
     .skills-top {
-      margin-bottom: 4rem;
+      margin-bottom: 3rem;
     }
 
     /* Two to a row, each skill over where it was used. */
@@ -2499,32 +3043,46 @@
     }
   }
 
+  /*
+   * Wide screens: one screen, and less. The five things he does stand side by side, each a column
+   * under its own line: what he does, then each skill over where it was used.
+   */
   @media (min-width: 1100px) {
     .skills {
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      padding-block: 7rem 2.5rem;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-content: start;
+      column-gap: clamp(1.5rem, 2.6cqw, 2.5rem);
     }
 
     .skills-top {
+      grid-column: 1 / -1;
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
-      margin-bottom: 5rem;
+      margin-bottom: clamp(1.5rem, 4.4svh, 2.5rem);
     }
 
     .skills-note {
-      padding-bottom: 0.5rem;
+      padding-bottom: 0.375rem;
     }
 
-    /* What he does in the first third, the skills across the rest, three to a row. */
     .skill-group {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-      gap: 3rem;
-      padding-block: 2rem 2.75rem;
+      align-content: start;
+      gap: clamp(1rem, 2.6svh, 1.5rem);
+      padding-block: 1.125rem 0;
+    }
+
+    /* Sized to its column, so the longest of the five stays on one line and every list starts level. */
+    .skill-verb {
+      font-size: min(1.75rem, 1.95cqw);
+      line-height: 1.05;
+      white-space: nowrap;
     }
 
     .skill-list {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 1.5rem 3rem;
+      grid-template-columns: none;
+      gap: clamp(0.625rem, 1.9svh, 1.0625rem);
     }
   }
 }
@@ -2802,9 +3360,15 @@
     margin-inline: -0.5rem;
   }
 
+  /* A link that needs more room than a phone has waits for a wider screen. */
+  .site-bar-links [data-room] {
+    display: none;
+  }
+
   .site-bar-link {
     display: flex;
     align-items: center;
+    gap: 0.4rem;
     height: var(--site-bar);
     padding-inline: 0.5rem;
     color: var(--muted);
@@ -2880,6 +3444,15 @@
       margin-inline-end: auto;
     }
 
+    .site-bar-links [data-room="some"] {
+      display: block;
+    }
+
+    /* The pages and the file stand a little apart from the sections before them. */
+    .site-bar-links :not([data-kind="page"]) + [data-kind="page"] {
+      margin-inline-start: 0.75rem;
+    }
+
     .site-bar-menu {
       display: flex;
     }
@@ -2899,6 +3472,12 @@
     }
   }
 
+  @media (min-width: 1100px) {
+    .site-bar-links [data-room="most"] {
+      display: block;
+    }
+  }
+
   /* While the menu is open the page behind it stays where it is. */
   html:has(.menu[open]) {
     overflow: hidden;
@@ -2913,8 +3492,8 @@
     width: min(36rem, 100% - 2rem);
     max-width: none;
     /* Tall enough for the whole list where the screen is. */
-    max-height: min(46rem, 100dvh - 10vh - 1.5rem);
-    margin: 10vh auto auto;
+    max-height: min(50rem, 100dvh - 6vh - 1.5rem);
+    margin: 6vh auto auto;
     border: 1px solid color-mix(in oklab, var(--ink) 16%, var(--ground));
     background: var(--raised);
     color: var(--ink);

@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { NavCopy } from "@/content/site";
 import { copyText } from "@/lib/clipboard";
+import { hrefOn, isPage } from "@/lib/nav/href";
 import { narrow, stepped, type MenuGroup, type MenuItem } from "@/lib/nav/menu";
 
 type Props = {
+  /** The page the menu is shown on. A line that leads to a place on it scrolls there. */
+  page: string;
   groups: MenuGroup[];
   copy: NavCopy["menu"];
   /** The address "Copy email" copies. */
@@ -25,7 +29,7 @@ const CLOSE_AFTER = 900;
  * readers follow the mark, since the field names the marked line as its active one. A pointer can
  * choose any line directly.
  */
-export function CommandMenu({ groups, copy, email, onDone }: Props) {
+export function CommandMenu({ page, groups, copy, email, onDone }: Props) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   /** Whether the address was copied, once that has been tried. */
@@ -123,16 +127,25 @@ export function CommandMenu({ groups, copy, email, onDone }: Props) {
                   {item.hint && <span className="menu-hint">{("action" in item && outcome) || item.hint}</span>}
                 </>
               );
-              return "action" in item ? (
-                <button key={item.id} type="button" {...shared} onClick={copyEmail}>
-                  {body}
-                </button>
-              ) : item.href.startsWith("#") ? (
-                <a key={item.id} href={item.href} {...shared} onClick={() => jump(item.href)}>
+              if ("action" in item) {
+                return (
+                  <button key={item.id} type="button" {...shared} onClick={copyEmail}>
+                    {body}
+                  </button>
+                );
+              }
+              // A place on this page, another page of the site, or a file.
+              const to = hrefOn(page, item.href);
+              return to.startsWith("#") ? (
+                <a key={item.id} href={to} {...shared} onClick={() => jump(to)}>
                   {body}
                 </a>
+              ) : isPage(to) ? (
+                <Link key={item.id} href={to} {...shared} onClick={onDone}>
+                  {body}
+                </Link>
               ) : (
-                <a key={item.id} href={item.href} {...shared} onClick={onDone}>
+                <a key={item.id} href={to} {...shared} onClick={onDone}>
                   {body}
                 </a>
               );

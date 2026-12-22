@@ -1,8 +1,10 @@
-import { ids, site } from "@/content/site";
+import { SiteLink } from "@/components/site-link";
+import { ids, pages, site } from "@/content/site";
 
 /**
- * Skills, grouped by what he does with them. Each one is followed by links to the project or the
- * job on this page that proves it. No levels, no logos. Sizes and layouts are set in
+ * Skills, grouped by what he does with them. Each one is followed by links to what proves it: a
+ * project's chapter on the projects page, or the job on this one. No levels, no logos. On a wide
+ * screen the five groups stand side by side in one screen. Sizes and layouts are set in
  * app/globals.css under "Skills".
  */
 export function Skills() {
@@ -28,9 +30,9 @@ export function Skills() {
                 <dt>{skill.name}</dt>
                 {skill.proof.map((proof) => (
                   <dd key={proof.href}>
-                    <a href={proof.href} className="proof-link">
+                    <SiteLink href={proof.href} page={pages.home} className="proof-link">
                       {proof.label}
-                    </a>
+                    </SiteLink>
                   </dd>
                 ))}
               </div>

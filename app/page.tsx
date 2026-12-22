@@ -1,20 +1,20 @@
 import { Contact } from "@/components/contact";
 import { Experience } from "@/components/experience";
+import { Featured } from "@/components/featured";
 import { FieldStage } from "@/components/field-stage";
 import { Hero } from "@/components/hero";
-import { LastSeats } from "@/components/last-seats";
+import { MoreWork } from "@/components/more-work";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { Skills } from "@/components/skills";
 import { WhatIDo } from "@/components/what-i-do";
-import { Work } from "@/components/work";
-import { site } from "@/content/site";
+import { pages, site } from "@/content/site";
 import { deskFiles, particleRules, portraitFiles } from "@/lib/particles/manifest";
 
 export default function Page() {
   return (
     <>
-      <SiteNav />
+      <SiteNav page={pages.home} />
       <main id="main" tabIndex={-1} className="outline-none">
         {/* The two sections share one particle field, which FieldStage lays over both. */}
         <div className="opening">
@@ -26,8 +26,9 @@ export default function Page() {
             labels={{ portrait: site.portrait, desk: site.whatIDo.scene }}
           />
         </div>
-        <LastSeats />
-        <Work />
+        {/* From here each section is one screen on a wide display. The full projects are on their own page. */}
+        <Featured />
+        <MoreWork />
         <Experience />
         <Skills />
         {/* The portrait forms once more here, on a small field of its own. See ContactField. */}

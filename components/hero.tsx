@@ -2,7 +2,8 @@ import Image from "next/image";
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { site } from "@/content/site";
+import { pages, site } from "@/content/site";
+import { hrefOn } from "@/lib/nav/href";
 import { portraitFiles } from "@/lib/particles/manifest";
 import type { Theme } from "@/lib/theme";
 
@@ -58,7 +59,7 @@ export function Hero() {
             <span className="hero-role text-muted">{site.role}.</span> {site.statement}
           </p>
           <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
-            <a href={site.work.href} className="action">
+            <a href={hrefOn(pages.home, site.work.href)} className="action">
               <span>{site.work.label}</span>
               <span className="action-end">
                 <Arrow className="action-arrow" />

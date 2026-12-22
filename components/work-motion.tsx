@@ -19,9 +19,9 @@ const share = (value: number) => Math.min(Math.max(value, 0), 1);
 const eased = (t: number) => t * t * (3 - 2 * t);
 
 /**
- * Gives each chapter of the work section its depth as the page scrolls: --near runs from 0 to 1 as
+ * Gives each chapter of the projects page its depth as the page scrolls: --near runs from 0 to 1 as
  * it comes forward, --far from 0 to 1 as it recedes. What they do is set in app/globals.css under
- * "Work": the screenshot changes size and the chapter dims. Text is never scaled or blurred.
+ * "Projects page": the screenshot changes size and the chapter dims. Text is never scaled or blurred.
  *
  * Nothing here remembers anything, so scrolling back undoes it exactly. Without this, and where
  * motion is not welcome, every chapter simply stands at the front.

@@ -33,7 +33,7 @@ export type ExperienceCopy = {
   education: { label: string; degrees: Degree[] };
 };
 
-/** A skill and where on this page it was used: a project's chapter or a job. */
+/** A skill and where it was used: a project's chapter on the projects page, or a job on the home page. */
 export type Skill = { name: string; proof: Link[] };
 
 export type SkillsCopy = {
@@ -56,13 +56,24 @@ export type ContactCopy = {
   profiles: Link[];
 };
 
+/**
+ * A link in the bar. `room` says how wide the screen has to be for it: "some" from a tablet up,
+ * "most" on a desktop. Without it the link is always there. `work` marks a section about projects:
+ * on the projects page the way back home stands in its place.
+ */
+export type BarLink = Link & { room?: "some" | "most"; work?: boolean };
+
 export type NavCopy = {
   /** Names the bar. */
   label: string;
-  /** The link back to the top, which shows his name. */
+  /** His name, which leads to the top of the home page. */
   top: Link;
-  /** The sections the bar lists, in page order. The one being read is marked. */
-  sections: Link[];
+  /** The way back home, shown on every other page. */
+  home: Link;
+  /** The home page's sections the bar lists, in page order. The one being read is marked. */
+  sections: BarLink[];
+  /** The projects page. */
+  projects: Link;
   menu: {
     /** The button that opens the menu, and the keys that do the same on a Mac and elsewhere. */
     open: string;
@@ -71,8 +82,13 @@ export type NavCopy = {
     title: string;
     search: string;
     groups: { sections: string; projects: string; actions: string };
-    /** Every section the menu can jump to, in page order. */
+    /** The first line: the top of the home page, as it is named on that page and on any other. */
+    top: string;
+    home: string;
+    /** Every section of the home page the menu can jump to, in page order. */
     sections: Link[];
+    /** The projects page as a whole, listed before each project. */
+    allProjects: string;
     /** The two actions, and what is said once the address has been copied, or could not be. */
     copyEmail: string;
     copied: string;
@@ -134,7 +150,7 @@ export type Screenshot = {
 /** One stop on a request's way through a system. */
 export type Stop = { name: string; text: string };
 
-/** A project shown at length in the work section. Every sentence comes from its repository. */
+/** A project shown at length on the projects page. Every sentence comes from its repository. */
 export type Chapter = Project & {
   /** Its address on the page. */
   id: string;
@@ -145,12 +161,17 @@ export type Chapter = Project & {
   /** "How it works": the stops one request passes, in order, and a line on what follows. */
   path: Stop[];
   after: string;
-  /** Where on this page it can be tried, for a project with no live site. */
+  /** Where it can be tried, for a project with no live site. */
   demo?: Link;
 };
 
+/** The projects page. */
 export type WorkCopy = {
   heading: string;
+  /** For search results and link previews. */
+  description: string;
+  /** The way back to the home page, above the heading and again at the foot. */
+  back: Link;
   /** Names the list of links to the chapters. */
   index: string;
   /** Each stands right over the sentence or list it names. */
@@ -168,20 +189,20 @@ export type WorkCopy = {
 
 /**
  * Text with {names} in it, which the demo fills in as it runs: {contenders}, {seats}, {bots},
- * {people}, {seconds} and {rule}. Every number that goes in comes from the browser simulation.
+ * {people}, {seconds}, {left} and {rule}. Every number that goes in comes from the browser simulation.
  */
 export type Template = string;
 
-/** The demo after "What I do". Its numbers are its own. The research result is quoted apart from it. */
+/** The seat demo. Its numbers are its own. The research result is quoted apart from it. */
 export type SeatsCopy = {
-  heading: string;
-  /** One sentence: what goes wrong. */
-  problem: string;
-  /** Says what the demo is, so its numbers are not taken for research. */
+  /** Says what the demo is: a live demo of the project. */
   label: string;
+  /** And what kind, so its numbers are not taken for research. */
+  note: string;
   /** Text read out for the picture. */
   picture: string;
-  zones: { crowd: string; gate: string; seats: string };
+  /** `left` names the crowd once the seats are gone: those who did not get one, back where they stood. */
+  zones: { crowd: string; queue: string; gate: string; seats: string; left: Template };
   rule: string;
   /** For each rule: its name, what it does, and the button that runs it once the other has run. */
   modes: Record<Mode, { name: string; rule: Template; run: string }>;
@@ -198,7 +219,61 @@ export type SeatsCopy = {
   spoken: { started: Template; tally: Template; reset: string };
   /** Shown once both rules have run. */
   summary: string;
-  research: { label: string; project: Researched; source: string };
+};
+
+/** The featured project: what it is, the problem, the demo to try, and the research result in a line. */
+export type FeaturedCopy = {
+  /** Names the section. */
+  label: string;
+  project: Researched;
+  /** One sentence: what goes wrong. */
+  problem: string;
+  demo: SeatsCopy;
+  /** Names the research result. */
+  research: string;
+  /** Its repository, and its chapter on the projects page. */
+  code: Link;
+  details: Link;
+};
+
+/*
+ * The small animation on a tile, built from the project's own idea. `alt` is read out in its place.
+ * The rest are the few words drawn in it.
+ */
+/** Two reps press call at once with one attempt left. Only one call goes through. */
+export type CallsScene = {
+  kind: "calls";
+  alt: string;
+  /** Over the contact, before and after the attempt is taken. */
+  left: string;
+  none: string;
+  /** On each button, and under it. */
+  call: string;
+  reps: [string, string];
+  allowed: string;
+  blocked: string;
+};
+/** A timer runs at the centre of a ring, which fills as the time adds up. */
+export type OrbitScene = { kind: "orbit"; alt: string; activity: string };
+/** Groceries fill a basket while a budget is spent, and stop short of going over it. */
+export type BasketScene = { kind: "basket"; alt: string; budget: string; within: string; over: string };
+
+/** A project in a few lines on the home page. It leads to its chapter on the projects page. */
+export type Tile = {
+  id: string;
+  name: string;
+  /** One line. */
+  summary: string;
+  stack: string[];
+  href: string;
+  scene: CallsScene | OrbitScene | BasketScene;
+};
+
+export type MoreWorkCopy = {
+  heading: string;
+  /** The button to the projects page. */
+  all: Link;
+  tiles: Tile[];
 };
 
 export type Site = {
@@ -214,7 +289,7 @@ export type Site = {
   email: Link;
   profiles: Link[];
   resume: Link & { format: string };
-  /** Link to the projects section. */
+  /** The hero's button, which leads to the featured project. */
   work: Link;
   /** Text read out for the portrait. */
   portrait: string;
@@ -224,7 +299,8 @@ export type Site = {
     scene: string;
     practices: Practice[];
   };
-  lastSeats: SeatsCopy;
+  featured: FeaturedCopy;
+  moreWork: MoreWorkCopy;
   nowBuilding: NowBuilding;
   projects: WorkCopy;
   experience: ExperienceCopy;
@@ -236,10 +312,13 @@ export type Site = {
 const github = "https://github.com/nikhilramakrishna3005";
 const email = "nikhilrk3005@gmail.com";
 
-/** Addresses on the page. Each section sets its own from here, so a link to it cannot go stale. */
+/** The site's pages. */
+export const pages = { home: "/", projects: "/projects" };
+
+/** Addresses on a page. Each section sets its own from here, so a link to it cannot go stale. */
 export const ids = {
-  seats: "last-seats",
-  work: "work",
+  featured: "featured",
+  moreWork: "more-work",
   fairShot: "fairshot",
   dialGuard: "dialguard",
   tapAct: "tapact",
@@ -250,13 +329,20 @@ export const ids = {
   contact: "contact",
 };
 
+/*
+ * Every link inside the site is written in full, page and place: "/#skills", "/projects#tapact".
+ * The page it is shown on shortens it to the place alone where that is on the same page. See lib/nav/href.ts.
+ */
+const onHome = (id: string) => `${pages.home}#${id}`;
+const onProjects = (id: string) => `${pages.projects}#${id}`;
+
 /** Where a skill was used. Each leads to that project's chapter or to that job. */
 const at = {
-  mercedes: { label: "Mercedes-Benz R&D", href: `#${ids.mercedes}` },
-  fairShot: { label: "FairShot", href: `#${ids.fairShot}` },
-  dialGuard: { label: "DialGuard", href: `#${ids.dialGuard}` },
-  tapAct: { label: "TapAct", href: `#${ids.tapAct}` },
-  nutriCart: { label: "NutriCart AI", href: `#${ids.nutriCart}` },
+  mercedes: { label: "Mercedes-Benz R&D", href: onHome(ids.mercedes) },
+  fairShot: { label: "FairShot", href: onProjects(ids.fairShot) },
+  dialGuard: { label: "DialGuard", href: onProjects(ids.dialGuard) },
+  tapAct: { label: "TapAct", href: onProjects(ids.tapAct) },
+  nutriCart: { label: "NutriCart AI", href: onProjects(ids.nutriCart) },
 } satisfies Record<string, Link>;
 
 const profiles = {
@@ -264,14 +350,13 @@ const profiles = {
   linkedin: { label: "LinkedIn", href: "https://www.linkedin.com/in/nikhil-rama-krishna3005" },
 } satisfies Record<string, Link>;
 
-/** The sections a visitor can jump to, as the bar and the menu name them. */
+/** The home page's sections a visitor can jump to, as the menu names them. */
 const sections = {
-  top: { label: "Top", href: "#top" },
-  seats: { label: "Who gets the last seats?", href: `#${ids.seats}` },
-  work: { label: "Work", href: `#${ids.work}` },
-  experience: { label: "Experience", href: `#${ids.experience}` },
-  skills: { label: "Skills", href: `#${ids.skills}` },
-  contact: { label: "Contact", href: `#${ids.contact}` },
+  featured: { label: "Featured project", href: onHome(ids.featured) },
+  moreWork: { label: "More work", href: onHome(ids.moreWork) },
+  experience: { label: "Experience", href: onHome(ids.experience) },
+  skills: { label: "Skills", href: onHome(ids.skills) },
+  contact: { label: "Contact", href: onHome(ids.contact) },
 } satisfies Record<string, Link>;
 
 const fairShot: Researched = {
@@ -300,7 +385,7 @@ export const site: Site = {
   email: { label: email, href: `mailto:${email}` },
   profiles: [profiles.github, profiles.linkedin],
   resume: { label: "Resume", href: "/resume.pdf", format: "PDF" },
-  work: { label: "View work", href: `#${ids.work}` },
+  work: { label: "View work", href: onHome(ids.featured) },
   portrait: "Portrait of Nikhil Rama Krishna, drawn in dots.",
   whatIDo: {
     heading: "What I do",
@@ -316,56 +401,107 @@ export const site: Site = {
       },
     ],
   },
-  lastSeats: {
-    heading: "Who gets the last seats?",
-    problem: "When slots open, bots win because they're faster than people.",
-    label: "Simplified browser simulation",
-    picture:
-      "Dots leave a crowd, line up at a gate and fill a block of seats. People are off-white dots, bots are red dots.",
-    zones: { crowd: "Crowd", gate: "Gate", seats: "Seats" },
-    rule: "Rule",
-    modes: {
-      "first-come": {
-        name: "First come, first served",
-        rule: "Whoever reaches the gate first gets in first.",
-        run: "Run first come, first served",
+  featured: {
+    label: "Featured project",
+    project: fairShot,
+    problem: "Bots take scarce appointment slots because they are faster than people.",
+    demo: {
+      label: "Live demo of my project",
+      note: "A simplified simulation that runs in your browser.",
+      picture:
+        "Dots leave a crowd, queue at a gate and fill a block of seats. People are off-white dots, bots are red dots. Those left without a seat go back to where they stood.",
+      zones: { crowd: "Crowd", queue: "Queue", gate: "Gate", seats: "Seats", left: "{left} without a seat" },
+      rule: "Rule",
+      modes: {
+        "first-come": {
+          name: "First come, first served",
+          rule: "Whoever reaches the gate first gets in first.",
+          run: "Run first come, first served",
+        },
+        draw: {
+          name: "Random draw",
+          rule: "Everyone who arrives in the first {seconds} seconds joins the queue. A draw then sets the order.",
+          run: "Run random draw",
+        },
       },
-      draw: {
-        name: "Random draw",
-        rule: "Everyone who arrives in the first {seconds} seconds joins the queue. A draw then sets the order.",
-        run: "Run random draw",
+      bots: {
+        label: "Bots",
+        value: "{bots} of {contenders}",
+        spoken: "{bots} bots, {people} people",
       },
+      start: "Start",
+      replay: "Replay",
+      reset: "Reset",
+      kinds: { people: "People", bots: "Bots" },
+      compare: "Run both rules to compare.",
+      status: {
+        ready: "{contenders} dots, {seats} seats. Press Start.",
+        open: "Gate open.",
+        window: "Window open. Everyone who arrives now joins the queue.",
+        drawing: "Window closed. Drawing the order.",
+        entering: "Gate open. Entering in drawn order.",
+        sold: "Sold out.",
+        done: "Sold out. People got {people} of {seats} seats, bots got {bots}.",
+      },
+      spoken: {
+        started: "{rule} started.",
+        tally: "People {people}, bots {bots}.",
+        reset: "Reset.",
+      },
+      summary: "Same crowd, same arrival times. Only the rule changed.",
     },
-    bots: {
-      label: "Bots",
-      value: "{bots} of {contenders}",
-      spoken: "{bots} bots, {people} people",
-    },
-    start: "Start",
-    replay: "Replay",
-    reset: "Reset",
-    kinds: { people: "People", bots: "Bots" },
-    compare: "Run both rules to compare.",
-    status: {
-      ready: "{contenders} dots, {seats} seats. Press Start.",
-      open: "Gate open.",
-      window: "Window open. Everyone who arrives now joins the queue.",
-      drawing: "Window closed. Drawing the order.",
-      entering: "Gate open. Entering in drawn order.",
-      sold: "Sold out.",
-      done: "Sold out. People got {people} of {seats} seats, bots got {bots}.",
-    },
-    spoken: {
-      started: "{rule} started.",
-      tally: "People {people}, bots {bots}.",
-      reset: "Reset.",
-    },
-    summary: "Same crowd, same arrival times. Only the rule changed.",
-    research: {
-      label: "FairShot research result",
-      project: fairShot,
-      source: "on GitHub",
-    },
+    research: "FairShot research result",
+    code: { label: "Code", href: fairShot.repo.href },
+    details: { label: "Full project details", href: onProjects(ids.fairShot) },
+  },
+  moreWork: {
+    heading: "More work",
+    all: { label: "See all projects", href: pages.projects },
+    tiles: [
+      {
+        id: ids.dialGuard,
+        name: "DialGuard",
+        summary: "Pre-call policy engine safe under simultaneous requests.",
+        stack: ["Next.js", "TypeScript", "Neon PostgreSQL"],
+        href: onProjects(ids.dialGuard),
+        scene: {
+          kind: "calls",
+          alt: "Two reps press call at the same moment with one attempt left. One call goes through and the other is blocked.",
+          left: "1 attempt left",
+          none: "0 attempts left",
+          call: "Call",
+          reps: ["Rep 1", "Rep 2"],
+          allowed: "Allowed",
+          blocked: "Blocked",
+        },
+      },
+      {
+        id: ids.tapAct,
+        name: "TapAct",
+        summary: "Activity tracker with 1v1 duels and offline sync.",
+        stack: ["Next.js", "Supabase"],
+        href: onProjects(ids.tapAct),
+        scene: {
+          kind: "orbit",
+          alt: "A timer runs at the centre of a ring, which fills as the time adds up.",
+          activity: "Coding",
+        },
+      },
+      {
+        id: ids.nutriCart,
+        name: "NutriCart AI",
+        summary: "Budget meal planner. 2nd place at a hackathon.",
+        stack: ["Next.js", "FastAPI", "Gemini"],
+        href: onProjects(ids.nutriCart),
+        scene: {
+          kind: "basket",
+          alt: "Groceries drop into a basket while a budget is spent. The one that would go over the budget is left out.",
+          budget: "Budget",
+          within: "Within budget",
+          over: "Over budget",
+        },
+      },
+    ],
   },
   nowBuilding: {
     label: "Now building",
@@ -377,7 +513,10 @@ export const site: Site = {
       "A personal AI platform that learns how people work, learn and grow.",
   },
   projects: {
-    heading: "Work",
+    heading: "Projects",
+    description:
+      "FairShot, DialGuard, TapAct and NutriCart AI: the problem each one solves, its hardest decision, its stack and how it works.",
+    back: { label: "Home", href: pages.home },
     index: "Projects",
     labels: { problem: "Problem", decision: "Hardest decision", stack: "Stack" },
     how: "How it works",
@@ -411,7 +550,7 @@ export const site: Site = {
           { name: "PostgreSQL", text: "Using the admission and holding the seat happen in one transaction." },
         ],
         after: "If a hold ends unpaid, the seat is offered to the next person in line, not to the fastest request.",
-        demo: { label: "See the seat demo and its results", href: `#${ids.seats}` },
+        demo: { label: "Try the live demo and see its results", href: onHome(ids.featured) },
       },
       {
         name: "DialGuard",
@@ -606,23 +745,27 @@ export const site: Site = {
     profiles: [profiles.linkedin, profiles.github],
   },
   nav: {
-    label: "Sections",
-    top: { label: "Nikhil Rama Krishna", href: "#top" },
-    sections: [sections.work, sections.experience, sections.contact],
+    label: "Site",
+    top: { label: "Nikhil Rama Krishna", href: pages.home },
+    home: { label: "Home", href: pages.home },
+    sections: [
+      { label: "Featured", href: sections.featured.href, work: true },
+      { label: "More work", href: sections.moreWork.href, work: true, room: "most" },
+      sections.experience,
+      { ...sections.skills, room: "most" },
+      sections.contact,
+    ],
+    projects: { label: "Projects", href: pages.projects },
     menu: {
       open: "Menu",
       keys: { mac: "\u2318K", other: "Ctrl K" },
       title: "Jump to",
       search: "Search sections, projects and actions",
       groups: { sections: "Sections", projects: "Projects", actions: "Actions" },
-      sections: [
-        sections.top,
-        sections.seats,
-        sections.work,
-        sections.experience,
-        sections.skills,
-        sections.contact,
-      ],
+      top: "Top",
+      home: "Home",
+      sections: [sections.featured, sections.moreWork, sections.experience, sections.skills, sections.contact],
+      allProjects: "All projects",
       copyEmail: "Copy email",
       copied: "Copied",
       failed: "Copying did not work here",

@@ -8,13 +8,13 @@ import { defaults, simulate, type Mode, type Outcome, type Tally } from "@/lib/s
 import { fill } from "@/lib/text";
 import { subscribeToTheme } from "@/lib/theme";
 
-type Props = { copy: Omit<SeatsCopy, "heading" | "problem" | "research"> };
+type Props = { copy: SeatsCopy };
 
 /** A run that is playing: which one, how far it has got and the seats taken so far. */
 type Run = { turn: number; phase: Phase; tally: Tally };
 
 const modes: Mode[] = ["first-come", "draw"];
-const zones = ["crowd", "gate", "seats"] as const;
+const zones = ["crowd", "queue", "gate", "seats"] as const;
 /** The stops of the bots control. People stay the larger part of the crowd at every one. */
 const BOTS = { min: 10, max: 80, step: 10 };
 /** The canvas is drawn at the screen's own pixel ratio, up to this. Past it the dots gain nothing. */
@@ -36,8 +36,9 @@ function Glyph({ replay }: { replay: boolean }) {
 }
 
 /**
- * The picture, the controls and the two results. The simulation in lib/seats/simulate.ts works out
- * who gets a seat, and SeatsPicture draws it. This holds what the visitor chose and what has run.
+ * The picture and, beside it, the controls and the two results. The simulation in
+ * lib/seats/simulate.ts works out who gets a seat, and SeatsPicture draws it. This holds what the
+ * visitor chose and what has run.
  *
  * Both rules run on the same crowd, so their results can stand side by side. Changing the number of
  * bots changes the crowd, and clears them.
@@ -61,7 +62,14 @@ export function SeatsDemo({ copy }: Props) {
 
   const outcome = useMemo(() => simulate({ ...defaults, bots }, mode), [bots, mode]);
   const { contenders, seats } = defaults;
-  const numbers = { contenders, seats, bots, people: contenders - bots, seconds: defaults.window / 1000 };
+  const numbers = {
+    contenders,
+    seats,
+    bots,
+    people: contenders - bots,
+    seconds: defaults.window / 1000,
+    left: Math.max(contenders - seats, 0),
+  };
   const result = results[mode];
   const done = result !== undefined;
   const turn = run?.turn ?? 0;
@@ -206,13 +214,29 @@ export function SeatsDemo({ copy }: Props) {
   };
 
   const status = run ? copy.status[run.phase] : result ? copy.status.sold : fill(copy.status.ready, numbers);
+  // Once the seats are gone the crowd is those left without one, and its label says so.
+  const soldOut = run ? run.phase === "sold" : done;
+  const zoneName = (zone: (typeof zones)[number]) =>
+    zone === "crowd" && soldOut && numbers.left > 0 ? fill(copy.zones.left, numbers) : copy.zones[zone];
   const compared = modes.every((each) => results[each]);
   const share = (bots - BOTS.min) / (BOTS.max - BOTS.min);
 
   return (
     <>
       <div className="seats-main">
-        <p className="seats-label">{copy.label}</p>
+        <div className="seats-top">
+          <p className="seats-live">
+            <strong>{copy.label}</strong> <span>{copy.note}</span>
+          </p>
+          {/* Which dots are which. The picture's own description says the same to those who cannot see it. */}
+          <ul className="seats-key" aria-hidden="true">
+            {(["people", "bots"] as const).map((kind) => (
+              <li key={kind} data-kind={kind}>
+                {copy.kinds[kind]}
+              </li>
+            ))}
+          </ul>
+        </div>
         <div ref={stage} className="seats-stage" role="img" aria-label={copy.picture} data-flow={marks?.flow}>
           <canvas ref={canvas} aria-hidden="true" />
           {marks &&
@@ -224,110 +248,112 @@ export function SeatsDemo({ copy }: Props) {
                 aria-hidden="true"
                 style={{ left: marks[zone].x, top: marks[zone].y }}
               >
-                {copy.zones[zone]}
+                {zoneName(zone)}
               </span>
             ))}
         </div>
         <p className="seats-status">{status}</p>
       </div>
 
-      <div className="seats-controls">
-        <fieldset className="seats-modes">
-          <legend className="seats-label">{copy.rule}</legend>
-          <div className="seats-choices">
-            {modes.map((each) => (
-              <label key={each} className="seats-mode">
-                <input type="radio" name="seats-rule" value={each} checked={each === mode} onChange={() => choose(each)} />
-                <span>{copy.modes[each].name}</span>
-              </label>
-            ))}
-          </div>
-          <p className="seats-rule">{fill(copy.modes[mode].rule, numbers)}</p>
-        </fieldset>
+      <div className="seats-side">
+        <div className="seats-controls">
+          <fieldset className="seats-modes">
+            <legend className="seats-label">{copy.rule}</legend>
+            <div className="seats-choices">
+              {modes.map((each) => (
+                <label key={each} className="seats-mode">
+                  <input type="radio" name="seats-rule" value={each} checked={each === mode} onChange={() => choose(each)} />
+                  <span>{copy.modes[each].name}</span>
+                </label>
+              ))}
+            </div>
+            <p className="seats-rule">{fill(copy.modes[mode].rule, numbers)}</p>
+          </fieldset>
 
-        <div className="seats-bots">
-          <label htmlFor={botsId} className="seats-label">
-            {copy.bots.label}
-          </label>
-          <input
-            id={botsId}
-            type="range"
-            className="seats-range"
-            min={BOTS.min}
-            max={BOTS.max}
-            step={BOTS.step}
-            value={bots}
-            aria-valuetext={fill(copy.bots.spoken, numbers)}
-            style={{ "--at": share } as CSSProperties}
-            onChange={(event) => changeBots(Number(event.target.value))}
-          />
-          <output htmlFor={botsId}>{fill(copy.bots.value, numbers)}</output>
+          <div className="seats-bots">
+            <label htmlFor={botsId} className="seats-label">
+              {copy.bots.label}
+            </label>
+            <input
+              id={botsId}
+              type="range"
+              className="seats-range"
+              min={BOTS.min}
+              max={BOTS.max}
+              step={BOTS.step}
+              value={bots}
+              aria-valuetext={fill(copy.bots.spoken, numbers)}
+              style={{ "--at": share } as CSSProperties}
+              onChange={(event) => changeBots(Number(event.target.value))}
+            />
+            <output htmlFor={botsId}>{fill(copy.bots.value, numbers)}</output>
+          </div>
+
+          <div className="seats-actions">
+            <button ref={starter} type="button" className="action" onClick={() => begin(mode)}>
+              <span>{run || done ? copy.replay : copy.start}</span>
+              <span className="action-end">
+                <Glyph replay={run !== null || done} />
+              </span>
+            </button>
+            <button type="button" className="quiet-link" aria-disabled={!resettable} onClick={reset}>
+              {copy.reset}
+            </button>
+          </div>
         </div>
 
-        <div className="seats-actions">
-          <button ref={starter} type="button" className="action" onClick={() => begin(mode)}>
-            <span>{run || done ? copy.replay : copy.start}</span>
-            <span className="action-end">
-              <Glyph replay={run !== null || done} />
-            </span>
-          </button>
-          <button type="button" className="quiet-link" aria-disabled={!resettable} onClick={reset}>
-            {copy.reset}
-          </button>
-        </div>
-      </div>
+        <div className="seats-results">
+          {/* Nothing has run: no scoreboard yet, only the line below. */}
+          {resettable && (
+            <div className="seats-board">
+              {modes.map((each) => {
+                const tally = each === mode && run ? run.tally : results[each];
+                return (
+                  <section key={each} className="seats-result" data-on={each === mode} aria-label={copy.modes[each].name}>
+                    <h3>{copy.modes[each].name}</h3>
+                    {tally ? (
+                      <>
+                        <dl>
+                          {(["people", "bots"] as const).map((kind) => (
+                            <div key={kind} data-kind={kind}>
+                              <dt>{copy.kinds[kind]}</dt>
+                              <dd>{tally[kind]}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        {/* The same count as dots: people first, then bots, then seats still empty. */}
+                        <div className="seats-strip" aria-hidden="true">
+                          {Array.from({ length: seats }, (_, index) => (
+                            <i
+                              key={index}
+                              data-kind={index < tally.people ? "people" : index < tally.people + tally.bots ? "bots" : undefined}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <button type="button" className="quiet-link seats-other" aria-disabled={run !== null} onClick={() => runOther(each)}>
+                        <Glyph replay={false} />
+                        {copy.modes[each].run}
+                      </button>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+          {/* The result in words, for the rule on show. Then what the two results show together. */}
+          {result && !run && <p className="seats-outcome">{outcomeText(result)}</p>}
+          {(compared || !resettable) && (
+            <p className="seats-summary" data-ready={compared}>
+              {compared ? copy.summary : copy.compare}
+            </p>
+          )}
 
-      <div className="seats-results">
-        {/* Nothing has run: no scoreboard yet, only the line below. */}
-        {resettable && (
-          <div className="seats-board">
-            {modes.map((each) => {
-              const tally = each === mode && run ? run.tally : results[each];
-              return (
-                <section key={each} className="seats-result" data-on={each === mode} aria-label={copy.modes[each].name}>
-                  <h3>{copy.modes[each].name}</h3>
-                  {tally ? (
-                    <>
-                      <dl>
-                        {(["people", "bots"] as const).map((kind) => (
-                          <div key={kind} data-kind={kind}>
-                            <dt>{copy.kinds[kind]}</dt>
-                            <dd>{tally[kind]}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {/* The same count as dots: people first, then bots, then seats still empty. */}
-                      <div className="seats-strip" aria-hidden="true">
-                        {Array.from({ length: seats }, (_, index) => (
-                          <i
-                            key={index}
-                            data-kind={index < tally.people ? "people" : index < tally.people + tally.bots ? "bots" : undefined}
-                          />
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <button type="button" className="quiet-link seats-other" aria-disabled={run !== null} onClick={() => runOther(each)}>
-                      <Glyph replay={false} />
-                      {copy.modes[each].run}
-                    </button>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        )}
-        {/* The result in words, for the rule on show. Then what the two results show together. */}
-        {result && !run && <p className="seats-outcome">{outcomeText(result)}</p>}
-        {(compared || !resettable) && (
-          <p className="seats-summary" data-ready={compared}>
-            {compared ? copy.summary : copy.compare}
+          <p role="status" className="sr-only">
+            {said}
           </p>
-        )}
-
-        <p role="status" className="sr-only">
-          {said}
-        </p>
+        </div>
       </div>
     </>
   );

@@ -1,29 +1,48 @@
-import { SiteBar } from "@/components/site-bar";
-import { site } from "@/content/site";
+import { SiteBar, type BarItem } from "@/components/site-bar";
+import { pages, site } from "@/content/site";
 import type { MenuGroup } from "@/lib/nav/menu";
 
 /**
- * The page's navigation: a slim bar that comes in once the hero has gone, and the Cmd+K menu.
+ * A page's navigation: a slim bar and the Cmd+K menu. On the home page the bar comes in once the
+ * hero has gone. On any other page it is there from the start, and begins with the way back home.
  * This gathers what both list from content/site.ts and hands it to SiteBar, which runs in the
  * browser. Sizes and looks are set in app/globals.css under "Navigation".
+ *
+ * Every link is given in full, page and place. SiteBar and the menu shorten the ones that lead to
+ * a place on the page they are shown on.
  */
-export function SiteNav() {
-  const { menu, ...bar } = site.nav;
+export function SiteNav({ page }: { page: string }) {
+  const { menu, sections, home, projects, label, top } = site.nav;
   const { chapters, more } = site.projects;
+  const atHome = page === pages.home;
+
+  // Away from home, the way back stands where the sections about projects do on the home page.
+  const links: BarItem[] = [
+    ...(atHome ? [] : [{ ...home, kind: "back" as const }]),
+    ...sections.filter((section) => atHome || !section.work).map(({ label, href, room }) => ({ label, href, room })),
+    { ...projects, kind: "page" as const, current: page === projects.href },
+    { label: site.resume.label, href: site.resume.href, kind: "page" as const, room: "some" as const },
+  ];
 
   const groups: MenuGroup[] = [
     {
       title: menu.groups.sections,
-      items: menu.sections.map((section) => ({ id: `to-${section.href.slice(1)}`, label: section.label, href: section.href })),
+      items: [
+        { id: "to-home", label: atHome ? menu.top : menu.home, href: pages.home },
+        ...menu.sections.map((section) => ({ id: `to-${section.href.split("#")[1]}`, label: section.label, href: section.href })),
+      ],
     },
     {
       title: menu.groups.projects,
-      items: [...chapters, more].map((project) => ({
-        id: `project-${project.id}`,
-        label: project.name,
-        hint: project.summary,
-        href: `#${project.id}`,
-      })),
+      items: [
+        { id: "all-projects", label: menu.allProjects, href: projects.href },
+        ...[...chapters, more].map((project) => ({
+          id: `project-${project.id}`,
+          label: project.name,
+          hint: project.summary,
+          href: `${projects.href}#${project.id}`,
+        })),
+      ],
     },
     {
       title: menu.groups.actions,
@@ -34,5 +53,5 @@ export function SiteNav() {
     },
   ];
 
-  return <SiteBar bar={bar} menu={menu} resume={site.resume} email={site.email.label} groups={groups} />;
+  return <SiteBar page={page} label={label} top={top} links={links} menu={menu} email={site.email.label} groups={groups} />;
 }

@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
+import { SiteLink } from "@/components/site-link";
 import { WorkMotion } from "@/components/work-motion";
-import { site, type Chapter, type Project, type Screenshot, type WorkCopy } from "@/content/site";
+import { pages, site, type Chapter, type Project, type Screenshot, type WorkCopy } from "@/content/site";
 import { fill } from "@/lib/text";
 import { shotFiles } from "@/lib/work/shots";
 
-/** How a chapter is laid out on wide screens. Each has its own, set in app/globals.css under "Work". */
+/** How a chapter is laid out on wide screens. Each has its own, set in app/globals.css under "Projects page". */
 type Layout = "picture-first" | "text-first" | "phone";
 
 /**
@@ -81,9 +82,9 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
       style={{ "--shape": (width / height).toFixed(4) } as CSSProperties}
     >
       <header className="chapter-head">
-        <h3 id={nameId} className="chapter-name font-wide">
+        <h2 id={nameId} className="chapter-name font-wide">
           {chapter.name}
-        </h3>
+        </h2>
         <div className="chapter-intro">
           <p className="chapter-summary">{chapter.summary}</p>
           {chapter.note && <p className="chapter-note">{chapter.note}</p>}
@@ -138,10 +139,10 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
         </li>
         {demo && (
           <li>
-            <a href={demo.href} className="quiet-link">
+            <SiteLink href={demo.href} page={pages.projects} className="quiet-link">
               {demo.label}
-              <Arrow className="rotate-180 text-action" />
-            </a>
+              <Arrow className="-rotate-90 text-action" />
+            </SiteLink>
           </li>
         )}
       </ul>
@@ -171,24 +172,21 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
 }
 
 /**
- * Work: three projects as chapters, each with its own layout, then a smaller entry, then a short
- * note on what he is building now. Sizes, layouts and the diagram's animation are set in
- * app/globals.css under "Work". WorkMotion moves the chapters back and forward as the page scrolls.
+ * The projects page: three projects as chapters, each with its own layout and its own address,
+ * then a smaller entry and the way back home. The bar over the page leads home too. Sizes, layouts
+ * and the diagram's animation are set in app/globals.css under "Projects page". WorkMotion moves
+ * the chapters back and forward as the page scrolls.
  */
 export function Work() {
   const copy = site.projects;
-  const { more } = copy;
-  const now = site.nowBuilding;
-  // The hero's button leads here.
-  const id = site.work.href.slice(1);
+  const { more, back } = copy;
+  const id = "projects";
   const moreId = more.id;
 
   return (
-    <section id={id} className="work" aria-labelledby="work-heading">
-      <div className="work-top">
-        <h2 id="work-heading" className="work-heading font-wide">
-          {copy.heading}
-        </h2>
+    <div id={id} className="work">
+      <header className="work-top">
+        <h1 className="work-heading font-wide">{copy.heading}</h1>
         <nav aria-label={copy.index}>
           <ul className="work-index">
             {[...copy.chapters.map((chapter) => ({ id: chapter.id, name: chapter.name })), { id: moreId, name: more.name }].map(
@@ -202,7 +200,7 @@ export function Work() {
             )}
           </ul>
         </nav>
-      </div>
+      </header>
 
       <div className="chapters">
         {copy.chapters.map((chapter, index) => (
@@ -212,9 +210,9 @@ export function Work() {
 
       <article id={moreId} className="work-more" aria-labelledby={`${moreId}-name`}>
         <div>
-          <h3 id={`${moreId}-name`} className="work-more-name font-wide">
+          <h2 id={`${moreId}-name`} className="work-more-name font-wide">
             {more.name}
-          </h3>
+          </h2>
           {more.note && <p className="chapter-note">{more.note}</p>}
         </div>
         <p className="work-more-text">
@@ -226,16 +224,14 @@ export function Work() {
         </div>
       </article>
 
-      {/* A note, not a project: no screenshot, no links. */}
-      <div className="work-now">
-        <h3 className="work-label">{now.label}</h3>
-        <p>
-          <strong className="font-wide">{now.name}</strong> {now.summary}{" "}
-          <span>{fill(now.byline, { role: now.role, since: now.since })}</span>
-        </p>
-      </div>
+      <p className="work-foot">
+        <SiteLink href={back.href} page={pages.projects} className="quiet-link work-back">
+          <Arrow className="rotate-90 text-action" />
+          {back.label}
+        </SiteLink>
+      </p>
 
       <WorkMotion target={id} />
-    </section>
+    </div>
   );
 }
