@@ -1,25 +1,25 @@
-import Image from "next/image";
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
+import { PixelPortrait } from "@/components/pixel-portrait";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { pages, site } from "@/content/site";
 import { hrefOn } from "@/lib/nav/href";
 import { portraitFiles } from "@/lib/particles/manifest";
-import type { Theme } from "@/lib/theme";
+import { readPixels, stillPaths } from "@/lib/portrait/pixels";
+import file from "@/lib/portrait/portrait-pixels.json";
 
-const themes: Theme[] = ["dark", "light"];
+/** The same squares as an SVG, for a browser that runs no script. */
+const still = stillPaths(readPixels(file));
 
 /**
  * Three layers: the name at the back, the portrait over it, the rest of the text in front.
- * Sizes and positions are set in app/globals.css under "Hero". The live portrait is drawn by
- * FieldStage into the place of .portrait-frame. The still images here show where it cannot run.
+ * Sizes and positions are set in app/globals.css under "Hero". The portrait is drawn in square
+ * pixels by PixelPortrait, in the middle of the place .portrait-frame marks. As the page scrolls
+ * FieldStage comes in at that place with the particles and carries them to the desk.
  */
 export function Hero() {
   const [first, ...rest] = site.name.split(" ");
-  const style = {
-    "--portrait-cover": `url(${portraitFiles.cover})`,
-    "--portrait-top": portraitFiles.top,
-  } as CSSProperties;
+  const style = { "--portrait-top": portraitFiles.top } as CSSProperties;
 
   return (
     <section className="hero" style={style} aria-labelledby="name">
@@ -33,23 +33,25 @@ export function Hero() {
       </div>
 
       <div className="portrait-stage">
-        {/* The figure blocks the glow behind it, so the light reads as coming from the back. */}
-        <div className="portrait-shade" />
-        <div className="portrait-frame">
-          {themes.map((theme) => (
-            // Served as built. Resizing would soften the dots.
-            <Image
-              key={theme}
-              src={portraitFiles.stills[theme]}
-              alt={site.portrait}
-              width={portraitFiles.width}
-              height={portraitFiles.height}
-              unoptimized
-              fetchPriority="high"
-              data-for={theme}
-              className="portrait-still"
-            />
-          ))}
+        {/* Nothing is drawn in this one. It marks the place, and FieldStage reads it. */}
+        <div className="portrait-frame" />
+        <div className="portrait-pixels" style={{ "--cols": file.cols, "--rows": file.rows } as CSSProperties}>
+          <PixelPortrait label={site.pixelPortrait} />
+          <noscript>
+            <svg
+              viewBox={`0 0 ${still.width} ${still.height}`}
+              role="img"
+              aria-label={site.pixelPortrait}
+              fill="none"
+              strokeWidth={still.side}
+              strokeDasharray={`${still.side} ${still.gap}`}
+              shapeRendering="crispEdges"
+            >
+              {still.paths.map((path) => (
+                <path key={path.colour} stroke={path.colour} d={path.d} />
+              ))}
+            </svg>
+          </noscript>
         </div>
       </div>
 

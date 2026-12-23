@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Hanken_Grotesk } from "next/font/google";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import { site } from "@/content/site";
-import { portraitFiles } from "@/lib/particles/manifest";
 import { fieldScript } from "@/lib/particles/support";
 import { defaultTheme, themeScript } from "@/lib/theme";
 import "./globals.css";
@@ -50,7 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `${themeScript};${fieldScript(portraitFiles.stills)}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `${themeScript};${fieldScript()}` }} />
       </head>
       <body>
         <a

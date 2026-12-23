@@ -74,7 +74,8 @@
   /*
    * The glow is painted once, on the page itself, and scrolls with it. Sections never set their own.
    * It is one soft light, low behind his shoulders: wide, dim, and fading in many small steps with
-   * fine grain over it, so there is no edge and no banding. His outline stands dark against it.
+   * fine grain over it, so there is no edge and no banding. Nothing in the hero covers it: it
+   * shows between the squares of the portrait.
    */
   :root {
     /*
@@ -178,8 +179,9 @@
 /*
  * Hero. The name across the top, the portrait under it with clear space between the two, the
  * rest of the text in front. Everything is placed from a few lengths set here, so the name and
- * the portrait always agree. The particle field reads where .portrait-frame ends up and draws
- * into it.
+ * the portrait always agree. The portrait is square pixels on a canvas of its own, in
+ * .portrait-pixels, which lies where .portrait-frame does. The particle field reads the same
+ * place, and comes in there as the page starts to scroll.
  */
 @layer components {
   .hero {
@@ -208,12 +210,10 @@
     --frame-y: calc(var(--hair-top) - var(--frame-size) * var(--portrait-top));
     /* The text in front starts under the last of the loose dots. */
     --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.815);
-    /* 0 until the live portrait has formed, then 1. His shadow on the glow comes in with it. */
-    --head-cover: 1;
-    /* Both run from 0 to 1 as the portrait leaves for the next section: its shadow here, then the name. */
+    /* Both run from 0 to 1 as the portrait leaves for the next section: its squares first, then the name. */
     --away: 0;
     --leaving: 0;
-    /* 1 where the text in front lies in the portrait's way down, and so goes with the shadow. */
+    /* 1 where the text in front lies in the portrait's way down, and so goes with the squares. */
     --front-yields: 1;
     /* How the portrait breaks into loose dots: untouched above `from`, gone below `to`, as a share of its height. */
     /* His chin is whole. The neck breaks up right under it, and the loose dots end just above the text. */
@@ -223,17 +223,10 @@
     --erode-drift: 0.02;
     /* 1: only draw the points the screen does not crop away. */
     --field-crop: 1;
-    /* Where the still image fades out, in place of the dots breaking away. */
-    --still-fade: linear-gradient(#000 calc(var(--erode-from) * 100%), transparent calc(var(--erode-to) * 100%));
 
     position: relative;
     /* On phones the portrait's square is wider than the screen. Nothing may spill out and add scrolling. */
     overflow: clip;
-  }
-
-  /* Until the live portrait has formed it throws no shadow. */
-  [data-field="live"] .hero {
-    --head-cover: 0;
   }
 
   .hero-back {
@@ -263,7 +256,7 @@
   }
 
   .portrait-frame,
-  .portrait-shade {
+  .portrait-pixels {
     position: absolute;
     top: var(--frame-y);
     left: var(--frame-x);
@@ -271,26 +264,48 @@
     height: var(--frame-size);
   }
 
-  /* The still image fades out where the live one breaks into dots. */
-  .portrait-frame {
-    mask-image: var(--still-fade);
-    mask-composite: add;
+  /*
+   * The portrait in square pixels. PixelPortrait makes its canvas as large as the grid and puts it
+   * in the middle of this place, on whole device pixels. Nothing is painted behind the squares, so
+   * the page and its glow show between them. It goes as the particle field comes in.
+   */
+  .portrait-pixels {
+    /* Its place ends where the text in front may begin, so no square ever lies behind a word. */
+    --place-height: calc(var(--foot-top) - var(--frame-y));
+    height: var(--place-height);
+    opacity: calc(1 - var(--away));
+  }
+
+  .portrait-pixels canvas {
+    position: absolute;
+    /* The canvas is shown at its own size. Should a browser ever scale it, the squares keep hard edges. */
+    image-rendering: pixelated;
   }
 
   /*
-   * The figure's own shadow on the glow: the page colour in the outline of the head and shoulders.
-   * It keeps the gaps in the hair dark and puts the light behind him. It fades with the dissolve.
+   * Where no script runs the same squares are an SVG, and the canvas is not there. It is sized as
+   * the canvas would be: a whole number of pixels to a cell, the most that fit, in the middle.
+   * --cols and --rows are the grid's, set by the hero.
    */
-  .portrait-shade {
-    background: var(--ground);
-    opacity: calc(var(--head-cover) * (1 - var(--away)) * 0.92);
-    filter: blur(calc(var(--frame-size) * 0.01));
-    mask-image:
-      var(--portrait-cover),
-      linear-gradient(#000 calc(var(--erode-from) * 100%), transparent calc(var(--erode-to) * 100% - 3%)),
-      linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
-    mask-size: 100% 100%;
-    mask-composite: intersect;
+  .portrait-pixels svg {
+    --cell: min(var(--frame-size) / var(--cols), var(--place-height) / var(--rows));
+    position: absolute;
+    inset: 0;
+    width: calc(var(--cell) * var(--cols));
+    height: calc(var(--cell) * var(--rows));
+    margin: auto;
+  }
+
+  @supports (width: round(down, 1px, 1px)) {
+    .portrait-pixels svg {
+      --cell: round(down, min(var(--frame-size) / var(--cols), var(--place-height) / var(--rows)), 1px);
+    }
+  }
+
+  @media (scripting: none) {
+    .portrait-pixels canvas {
+      display: none;
+    }
   }
 
   .field-canvas,
@@ -523,9 +538,11 @@
       --erode-to: 1;
       --erode-bowl: 2.4;
       --erode-drift: 0.15;
-      /* The still follows the same curve: all of it down to his jaw, then an oval that narrows to his chest. */
-      --still-fade:
-        linear-gradient(#000 72%, transparent 76%), radial-gradient(ellipse 38.2% 70% at 50% 30%, #000 80%, transparent);
+    }
+
+    /* The text is beside him here, so the squares have the whole of their place. */
+    .portrait-pixels {
+      --place-height: var(--frame-size);
     }
 
     .hero-front {

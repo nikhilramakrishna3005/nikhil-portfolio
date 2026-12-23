@@ -20,10 +20,6 @@ type Props = {
   labels: { portrait: string; desk: string };
 };
 
-/** Seconds for the points to gather into the portrait. */
-const ASSEMBLE = 1.75;
-/** How far the name moves against the portrait's depth shift. */
-const NAME_LEAN = 0.6;
 /** Room around the screen kept when cropping, so pushed points do not pop in at the edge. */
 const CROP_MARGIN = 48;
 /** A finger is followed from when it lands until it lifts. */
@@ -41,7 +37,7 @@ const FORMED = 0.48;
 const LANDED = 0.3;
 /** Where the heading lies in the portrait's way it waits, and comes in over this part of the first screen. */
 const HEADING_FROM = 0.8;
-/** The name has faded by this share of the first screen, and the outline it hides behind by this. */
+/** The name has faded by this share of the first screen, and the hero's squares, as the particles come in, by this. */
 const NAME_GONE = 0.3;
 const OUTLINE_GONE = 0.16;
 /** The scene's own outline and the light on its floor come in over this last part of the change. */
@@ -72,7 +68,6 @@ async function startField(
   const pin = find(".what-pin");
   const deskFrame = find(".desk-frame");
   if (!opening || !hero || !portraitFrame || !what || !pin || !deskFrame) throw new Error("The page has no place for the field");
-  const name = find(".hero-name");
   const front = find(".hero-front");
   const texts = Array.from(what.querySelectorAll<HTMLElement>(".what-practice"));
 
@@ -98,13 +93,16 @@ async function startField(
   canvas.setAttribute("aria-label", labels.portrait);
   stage.append(canvas);
 
-  // The name sits behind the head, so it shifts the other way, and less.
-  const field = new ParticleField(canvas, {
-    onFail,
-    onLean: (x, y) => {
-      if (name) name.style.translate = `${(-x * NAME_LEAN).toFixed(2)}px ${(-y * NAME_LEAN).toFixed(2)}px`;
-    },
-  });
+  const field = new ParticleField(canvas, { onFail });
+  // The portrait is whole from the start. The hero's own canvas plays the intro.
+  field.assemble = 1;
+  /*
+   * While the page is at rest the hero shows the portrait in square pixels on a canvas of its own,
+   * and this one is clear and does not draw. As the page starts to scroll this one comes in at the
+   * same place, as that one goes, and carries its dots to the desk.
+   */
+  let visible = true;
+  let silent = false;
   // The placement the points on the GPU were last cropped for. "all" is every point, "" nothing sent yet.
   let cropped = "";
   // Where the hero starts on the page, the scroll from there to where the section is held still, and
@@ -112,7 +110,10 @@ async function startField(
   let top = 0;
   let lead = 1;
   let hold = 1;
-  // 1 where the hero's text lies in the portrait's way and fades with its outline.
+  // It only draws while it is on the screen and has something to show.
+  let onScreen = true;
+  const sync = () => field.setRunning(onScreen && visible && !document.hidden);
+  // 1 where the hero's text lies in the portrait's way and fades with its squares.
   let yields = 0;
   let showing = labels.portrait;
 
@@ -128,7 +129,7 @@ async function startField(
     const progress = share(scrolled, 0, lead + FORMED * hold);
     field.progress = progress;
 
-    // The name goes as the portrait leaves, and before it the outline of the head it was hidden behind.
+    // The name goes as the portrait leaves, and before it the hero's squares, which the particles replace.
     const away = share(scrolled, 0, OUTLINE_GONE * lead);
     hero.style.setProperty("--away", away.toFixed(3));
     hero.style.setProperty("--leaving", share(scrolled, 0, NAME_GONE * lead).toFixed(3));
@@ -141,10 +142,23 @@ async function startField(
       text.style.setProperty("--shown", eased(share(scrolled - lead, from, from + TEXT_TAKES * hold)).toFixed(3));
     });
 
+    canvas.style.opacity = away.toFixed(3);
+    if (away > 0 !== visible) {
+      visible = away > 0;
+      sync();
+    }
+
     const label = progress < 0.5 ? labels.portrait : labels.desk;
     if (label !== showing) {
       showing = label;
       canvas.setAttribute("aria-label", label);
+    }
+    // The hero's canvas is the one read out as his portrait. This one speaks once it shows the desk.
+    const quiet = label === labels.portrait;
+    if (quiet !== silent) {
+      silent = quiet;
+      if (quiet) canvas.setAttribute("aria-hidden", "true");
+      else canvas.removeAttribute("aria-hidden");
     }
   };
 
@@ -227,9 +241,6 @@ async function startField(
 
   // ScrollTrigger reports the scroll in step with the smooth scrolling, once a frame at most.
   const trigger = ScrollTrigger.create({ trigger: opening, start: "top bottom", end: "bottom top", onUpdate: follow });
-
-  let onScreen = true;
-  const sync = () => field.setRunning(onScreen && !document.hidden);
   const seen = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
     sync();
@@ -266,21 +277,13 @@ async function startField(
     field.pointerAway();
   };
 
-  // The points gather, and the name slips behind the head as it forms. Held until the field is ready.
-  const intro = gsap
-    .timeline({ paused: true })
-    .to(field, { assemble: 1, duration: ASSEMBLE, ease: "none" })
-    .to(hero, { "--head-cover": 1, duration: 0.7, ease: "power2.inOut" }, ASSEMBLE * 0.45);
-
   const stop = () => {
-    intro.kill();
     trigger.kill();
-    for (const property of ["--head-cover", "--away", "--leaving"]) hero.style.removeProperty(property);
+    for (const property of ["--away", "--leaving"]) hero.style.removeProperty(property);
     front?.style.removeProperty("pointer-events");
     for (const property of ["--lead", "--held"]) opening.style.removeProperty(property);
     for (const property of ["--scene", "--arrived"]) what.style.removeProperty(property);
     for (const text of texts) text.style.removeProperty("--shown");
-    name?.style.removeProperty("translate");
     seen.disconnect();
     sized.disconnect();
     stopTheme();
@@ -313,15 +316,14 @@ async function startField(
   document.documentElement.addEventListener("pointerleave", leave);
   sync();
 
-  intro.play();
-
   return stop;
 }
 
 /**
  * The live particles, laid over the hero and the section after it: the portrait, which turns into him
- * at his desk as the page scrolls. Where motion is not welcome or WebGL is missing this draws nothing,
- * and the still images in each section show instead, in the same places.
+ * at his desk as the page scrolls. At the top of the page the hero's own squares show instead, and this
+ * comes in as the scroll begins. Where motion is not welcome or WebGL is missing this draws nothing:
+ * the hero keeps its squares, and the next section shows its still image.
  */
 export function FieldStage({ points, rules, labels }: Props) {
   const stage = useRef<HTMLDivElement>(null);
