@@ -16,12 +16,14 @@ What it writes:
                                       it away and rebuild.
     public/particles/<name>.bin       the points (layout in particles.json)
     public/particles/particles.json   layout, groups and counts
-    public/particles/<name>-<theme>.webp   still image drawn from the same points, with the
+    public/particles/desk-<theme>.webp     still image drawn from the same points, with the
                                       look the page gives them. `--stills` redraws these
                                       from the stored points without rebuilding anything else.
-    public/particles/<name>-cover.webp     soft outline of the figure, used to hide what is
-                                      behind it. `--covers` redraws these from the stored
+    public/particles/desk-cover.webp       soft outline of the figure, used to hide what is
+                                      behind it. `--covers` redraws it from the stored
                                       points without rebuilding anything else.
+                                      Only the desk scene has these. Where the particles do
+                                      not run, the page draws the portrait in square pixels.
     scripts/previews/                 previews and overlays for checking by eye
 
 Only tone is changed. Features are never redrawn, and any resizing is ordinary
@@ -1612,8 +1614,9 @@ def save_webp(path: Path, rgba: np.ndarray) -> None:
     im.save(path, format="WEBP", quality=84, alpha_quality=70, method=6)
 
 
-# Width of each still image in pixels.
-STILLS = {"portrait": 2000, "desk": 2880}
+# Images that get still images, and their width in pixels. The portrait has none: the page draws
+# him in square pixels wherever the particles do not run.
+STILLS = {"desk": 2880}
 
 
 def save_stills(name: str, P: dict) -> None:
@@ -1622,7 +1625,7 @@ def save_stills(name: str, P: dict) -> None:
 
 
 # Images that get a cover, and its width in pixels. It is scaled up in the page, so it is small.
-COVERS = {"portrait": 512, "desk": 768}
+COVERS = {"desk": 768}
 
 
 def cover_mask(P: dict, width: int) -> np.ndarray:
@@ -1860,7 +1863,7 @@ def main() -> None:
             "bytes": info["bytes"], "offsets": info["offsets"],
             "groupCounts": {g: c for g, c in counts.items() if c},
             "unseenOnDark": int((~seen).sum()),
-            "stills": {t: f"{name}-{t}.webp" for t in THEMES},
+            **({"stills": {t: f"{name}-{t}.webp" for t in THEMES}} if name in STILLS else {}),
         }
         if name == "portrait":
             cfg = B["cfg"]
@@ -1893,7 +1896,8 @@ def main() -> None:
                   f"nearest neighbour is one pitch away to within {off:.3f} px")
             all_ok &= outside == 0 and not is_lens.any() and off < 0.05
 
-        save_stills(name, P)
+        if name in STILLS:
+            save_stills(name, P)
         save_overlays(name, B["rgb_src"], B["alpha_src"], B["rgb"], B["labels"])
         save_previews(name, P, B["rgb_src"], B["alpha_src"])
 

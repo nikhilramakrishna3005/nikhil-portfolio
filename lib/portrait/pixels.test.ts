@@ -5,13 +5,21 @@ import {
   cellSize,
   cellsNear,
   darkPalette,
+  HOME,
   HOVER_REACH,
   INTRO_FADE,
   introAlpha,
   LEVEL2_COLOR,
   LIGHT_PALETTE,
   placeSquares,
+  pushAt,
   readPixels,
+  REPEL_PUSH,
+  REPEL_REACH,
+  REPEL_SCAN,
+  SPRING_DAMPING,
+  SPRING_STIFFNESS,
+  springSpeed,
   squareIn,
   STILL_CELL,
   stillPaths,
@@ -275,6 +283,67 @@ describe("cellsNear", () => {
     assert.deepEqual(cellsNear(pixels, -10, -10), []);
     assert.deepEqual(cellsNear(pixels, pixels.cols + 10, pixels.rows + 10), []);
     assert.doesNotThrow(() => cellsNear(pixels, -1, 0.5));
+  });
+});
+
+describe("pushAt", () => {
+  test("is (1 - distance / 90) squared, times 28 pixels", () => {
+    assert.deepEqual([REPEL_REACH, REPEL_PUSH], [90, 28]);
+    assert.equal(pushAt(0), 28);
+    assert.equal(pushAt(45), 7);
+    assert.ok(Math.abs(pushAt(30) - 28 * (2 / 3) ** 2) < 1e-9);
+    assert.ok(Math.abs(pushAt(89) - 28 / 8100) < 1e-9);
+  });
+
+  test("is nothing from the reach on, and never grows with distance", () => {
+    assert.equal(pushAt(90), 0);
+    assert.equal(pushAt(120), 0);
+    assert.equal(pushAt(1e6), 0);
+    for (let d = 0; d < 130; d++) assert.ok(pushAt(d + 1) <= pushAt(d));
+  });
+
+  test("leaves alone every square the frame does not look at", () => {
+    assert.ok(REPEL_SCAN >= REPEL_REACH);
+    assert.equal(pushAt(REPEL_SCAN), 0);
+  });
+});
+
+describe("springSpeed", () => {
+  /** Runs a square from `from` to `to` on its spring. Returns the frames it took to arrive and how far past it went. */
+  const run = (from: number, to: number, frames = 1) => {
+    let place = from;
+    let speed = 0;
+    let past = 0;
+    for (let n = 1; n <= 2000; n++) {
+      speed = springSpeed(speed, to - place, frames);
+      place += speed * frames;
+      past = Math.max(past, (place - to) * Math.sign(to - from));
+      if (Math.abs(to - place) < HOME && Math.abs(speed) < HOME) return { frames: n * frames, past };
+    }
+    return { frames: Infinity, past };
+  };
+
+  test("pulls by 0.12 of the gap and keeps 0.82 of the speed, each frame", () => {
+    assert.deepEqual([SPRING_STIFFNESS, SPRING_DAMPING], [0.12, 0.82]);
+    assert.ok(Math.abs(springSpeed(0, 10) - 10 * 0.12 * 0.82) < 1e-12);
+    assert.ok(Math.abs(springSpeed(2, -5) - (2 - 5 * 0.12) * 0.82) < 1e-12);
+    assert.equal(springSpeed(0, 0), 0);
+  });
+
+  test("brings a square home from the whole push in about a second, and it stays", () => {
+    const back = run(REPEL_PUSH, 0);
+    assert.ok(back.frames > 20 && back.frames < 90, `${back.frames} frames`);
+    // It swings past home a little, as a spring does, and never by half of where it came from.
+    assert.ok(back.past > 0 && back.past < REPEL_PUSH / 2, `${back.past} pixels past`);
+  });
+
+  test("takes about as long on a screen that draws twice as often, or half", () => {
+    const at60 = run(REPEL_PUSH, 0, 1).frames;
+    for (const frames of [0.5, 2]) {
+      const other = run(REPEL_PUSH, 0, frames);
+      assert.ok(Math.abs(other.frames - at60) < at60 * 0.25, `${other.frames} against ${at60}`);
+      assert.ok(other.past < REPEL_PUSH / 2);
+    }
   });
 });
 

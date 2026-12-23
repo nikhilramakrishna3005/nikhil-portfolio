@@ -1,47 +1,28 @@
-import Image from "next/image";
-import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
-import { ContactField } from "@/components/contact-field";
 import { CopyEmail } from "@/components/copy-email";
+import { PixelPortrait } from "@/components/pixel-portrait";
+import { pixelGrid, PixelStill } from "@/components/pixel-still";
 import { ids, site } from "@/content/site";
-import { portraitFiles, portraitRules } from "@/lib/particles/manifest";
-import type { Theme } from "@/lib/theme";
-
-const themes: Theme[] = ["dark", "light"];
 
 /**
  * Contact, where the page ends: the question, the address with a button that copies it, three
  * links, and the portrait once more, smaller. Sizes and positions are set in app/globals.css
  * under "Contact".
  *
- * The live portrait is drawn by ContactField into the place of .contact-frame, out of the hero's
- * points. The still images here show where it cannot run. They are only fetched near the screen.
+ * The portrait is the hero's: PixelPortrait, drawing the same file in the same squares and
+ * colours, in the middle of .contact-frame. Only its size differs, and its squares appear when it
+ * first comes on screen, since it is not there when the page loads. Without script it is the same SVG.
  */
 export function Contact() {
   const { heading, links, profiles, ...copy } = site.contact;
   const { email, resume } = site;
-  const style = { "--portrait-top": portraitFiles.top } as CSSProperties;
 
   return (
-    <section id={ids.contact} className="contact" style={style} aria-labelledby="contact-heading">
-      <ContactField points={portraitFiles.points} rules={portraitRules} label={site.portrait} />
-
+    <section id={ids.contact} className="contact" style={pixelGrid} aria-labelledby="contact-heading">
       <div className="contact-portrait">
         <div className="contact-frame">
-          {themes.map((theme) => (
-            // Served as built. Resizing would soften the dots.
-            <Image
-              key={theme}
-              src={portraitFiles.stills[theme]}
-              alt={site.portrait}
-              width={portraitFiles.width}
-              height={portraitFiles.height}
-              unoptimized
-              loading="lazy"
-              data-for={theme}
-              className="contact-still"
-            />
-          ))}
+          <PixelPortrait label={site.pixelPortrait} intro="seen" />
+          <PixelStill label={site.pixelPortrait} />
         </div>
       </div>
 

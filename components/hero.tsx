@@ -1,15 +1,11 @@
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
 import { PixelPortrait } from "@/components/pixel-portrait";
+import { pixelGrid, PixelStill } from "@/components/pixel-still";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { pages, site } from "@/content/site";
 import { hrefOn } from "@/lib/nav/href";
 import { portraitFiles } from "@/lib/particles/manifest";
-import { readPixels, stillPaths } from "@/lib/portrait/pixels";
-import file from "@/lib/portrait/portrait-pixels.json";
-
-/** The same squares as an SVG, for a browser that runs no script. */
-const still = stillPaths(readPixels(file));
 
 /**
  * Three layers: the name at the back, the portrait over it, the rest of the text in front.
@@ -35,23 +31,10 @@ export function Hero() {
       <div className="portrait-stage">
         {/* Nothing is drawn in this one. It marks the place, and FieldStage reads it. */}
         <div className="portrait-frame" />
-        <div className="portrait-pixels" style={{ "--cols": file.cols, "--rows": file.rows } as CSSProperties}>
+        <div className="portrait-pixels" style={pixelGrid}>
           <PixelPortrait label={site.pixelPortrait} />
-          <noscript>
-            <svg
-              viewBox={`0 0 ${still.width} ${still.height}`}
-              role="img"
-              aria-label={site.pixelPortrait}
-              fill="none"
-              strokeWidth={still.side}
-              strokeDasharray={`${still.side} ${still.gap}`}
-              shapeRendering="crispEdges"
-            >
-              {still.paths.map((path) => (
-                <path key={path.colour} stroke={path.colour} d={path.d} />
-              ))}
-            </svg>
-          </noscript>
+          {/* The same squares as an SVG, for a browser that runs no script. */}
+          <PixelStill label={site.pixelPortrait} />
         </div>
       </div>
 

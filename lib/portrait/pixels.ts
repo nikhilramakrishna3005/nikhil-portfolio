@@ -94,6 +94,18 @@ export const INTRO_FADE = 0.3;
 /** Squares within this many cells of the pointer are drawn in their palette's colour for that. */
 export const HOVER_REACH = 3;
 
+/** The pointer pushes away the squares whose middle is within this many CSS pixels of it. */
+export const REPEL_REACH = 90;
+/** How far it pushes a square right under it, in CSS pixels. The push falls to nothing at the reach. */
+export const REPEL_PUSH = 28;
+/** Only squares this near the pointer, in CSS pixels, or not yet home are looked at each frame. */
+export const REPEL_SCAN = 120;
+/** The spring that carries a square to where it should be: the pull each frame, and what is kept of its speed. */
+export const SPRING_STIFFNESS = 0.12;
+export const SPRING_DAMPING = 0.82;
+/** A square this near where it should be, in CSS pixels, and no faster than this a frame, has arrived. */
+export const HOME = 0.1;
+
 /**
  * Reads the file into the list of its filled cells. Done once. A file that does not say what it
  * should is refused, and so is a grid with a level one of the palettes has no colour for.
@@ -186,6 +198,25 @@ export function cellsNear(pixels: Pixels, x: number, y: number, reach = HOVER_RE
     }
   }
   return found;
+}
+
+/**
+ * How far the pointer pushes a square whose home is `distance` CSS pixels from it: all of the push
+ * right under it, none from the reach on, and the square of what is left of the reach between.
+ */
+export function pushAt(distance: number): number {
+  return distance >= REPEL_REACH ? 0 : (1 - Math.max(distance, 0) / REPEL_REACH) ** 2 * REPEL_PUSH;
+}
+
+/**
+ * A square's speed after `frames` sixtieths of a second on its spring, in pixels a frame, when it
+ * is `gap` pixels short of where it should be. Its place then moves by this for each frame.
+ *
+ * At one frame this is the spring as it is written: pull, then damp. A screen that draws faster or
+ * slower takes other steps along nearly the same path, so the squares take as long on any screen.
+ */
+export function springSpeed(speed: number, gap: number, frames = 1): number {
+  return (speed + gap * SPRING_STIFFNESS * frames) * SPRING_DAMPING ** frames;
 }
 
 /** The side of a cell in the still picture's own units. A square there is 11 across with 2 before it, as drawn. */

@@ -3467,15 +3467,22 @@
  * Contact, the last screen. The question, the address and three links, beside the portrait drawn
  * once more and smaller. Together with the line under it, the section is one screen tall.
  *
- * The portrait is placed by .contact-frame. ContactField lays a canvas over the whole section,
- * behind the text, and gathers the dots into that place as the section scrolls into view. Nothing
- * else sits where the portrait does, so no text ever shows through it.
+ * The portrait is the hero's, in square pixels, smaller. PixelPortrait draws it in the middle of
+ * .contact-frame, as large as whole pixels to a cell allow. --cols and --rows are the grid's, set
+ * by the section.
+ *
+ * From tablets up its place is a square, --portrait a side. On phones a square that wide holds
+ * cells of 2 pixels only, at which a square fills its cell and the gaps close. So there the place
+ * is as wide as before and as tall as the picture is at the cell its width allows: 3 pixels.
  */
 @layer components {
   .contact {
     --gutter: 1.25rem;
     /* The side of the portrait's square. */
     --portrait: min(78cqw, 20rem);
+    /* The side of one cell of the portrait, as PixelPortrait works it out: the most whole pixels that fit its place. */
+    --cell-fit: var(--portrait) / var(--cols);
+    --cell: calc(var(--cell-fit));
     container-type: inline-size;
     position: relative;
     display: grid;
@@ -3487,36 +3494,45 @@
     overflow: clip;
   }
 
-  .contact-field {
+  @supports (width: round(down, 1px, 1px)) {
+    .contact {
+      --cell: round(down, var(--cell-fit), 1px);
+    }
+  }
+
+  /* Phones: the picture itself, at the text's left edge. Without round() its place is the full width, and it stands in the middle. */
+  .contact-frame {
+    position: relative;
+    width: var(--portrait);
+    height: calc(var(--cell) * var(--rows));
+  }
+
+  @supports (width: round(down, 1px, 1px)) {
+    .contact-frame {
+      width: calc(var(--cell) * var(--cols));
+    }
+  }
+
+  /* As in the hero: the canvas is shown at its own size, and takes no pointer of its own. */
+  .contact-frame canvas {
     position: absolute;
-    inset: 0;
+    image-rendering: pixelated;
     pointer-events: none;
   }
 
-  .contact-frame {
-    /* How the portrait breaks into loose dots: untouched above `from`, gone below `to`, as a share of its height. */
-    --erode-from: 0.74;
-    --erode-to: 0.96;
-    --erode-bowl: 0.7;
-    --erode-drift: 0.05;
-    width: var(--portrait);
-    height: var(--portrait);
-    /* The still image fades out where the live one breaks into dots. */
-    mask-image: linear-gradient(#000 calc(var(--erode-from) * 100%), transparent calc(var(--erode-to) * 100%));
+  /* As in the hero: where no script runs the same squares are an SVG, sized as the canvas would be. */
+  .contact-frame svg {
+    position: absolute;
+    inset: 0;
+    width: calc(var(--cell) * var(--cols));
+    height: calc(var(--cell) * var(--rows));
+    margin: auto;
   }
 
-  .contact-still {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  /* The still shows where the live portrait does not: one of the two, for the theme on show. */
-  [data-field="live"] .contact:not([data-still]) .contact-still,
-  .contact[data-live] .contact-still,
-  [data-theme="dark"] .contact-still[data-for="light"],
-  [data-theme="light"] .contact-still[data-for="dark"] {
-    display: none;
+  @media (scripting: none) {
+    .contact-frame canvas {
+      display: none;
+    }
   }
 
   .contact-text {
@@ -3622,6 +3638,13 @@
     .contact {
       --gutter: 2rem;
       --portrait: min(52cqw, 24rem);
+      /* A square from here up, and the picture in the middle of it. */
+      --cell-fit: min(var(--portrait) / var(--cols), var(--portrait) / var(--rows));
+    }
+
+    .contact-frame {
+      width: var(--portrait);
+      height: var(--portrait);
     }
 
     .site-footer {
@@ -3651,8 +3674,15 @@
 
     .contact-text {
       gap: 2rem;
-      /* The portrait's lowest dots sit a little above the foot of its square. */
+      /* The portrait's lowest squares sit a little above the foot of its square. */
       padding-bottom: calc(var(--portrait) * 0.06);
+    }
+
+    /* Exactly: it stands in the middle of its square, as many whole cells tall as it has rows. */
+    @supports (width: round(down, 1px, 1px)) {
+      .contact-text {
+        padding-bottom: calc((var(--portrait) - var(--cell) * var(--rows)) / 2);
+      }
     }
 
     /* Both are sized to the text's column: all of the width but the portrait and the gap. */

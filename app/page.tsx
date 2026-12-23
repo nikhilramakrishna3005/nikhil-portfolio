@@ -31,7 +31,7 @@ export default function Page() {
         <MoreWork />
         <Experience />
         <Skills />
-        {/* The portrait forms once more here, on a small field of its own. See ContactField. */}
+        {/* The hero's pixel portrait once more here, smaller. */}
         <Contact />
       </main>
       <SiteFooter />

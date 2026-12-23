@@ -2,13 +2,30 @@
 
 import { useEffect, useRef } from "react";
 import { gsap, motionOK } from "@/lib/motion";
-import { cellSize, cellsNear, INTRO_SECONDS, introAlpha, placeSquares, readPixels } from "@/lib/portrait/pixels";
+import {
+  cellSize,
+  cellsNear,
+  HOME,
+  INTRO_SECONDS,
+  introAlpha,
+  placeSquares,
+  pushAt,
+  readPixels,
+  REPEL_PUSH,
+  REPEL_SCAN,
+  springSpeed,
+} from "@/lib/portrait/pixels";
 import file from "@/lib/portrait/portrait-pixels.json";
 import { readTheme, subscribeToTheme } from "@/lib/theme";
 
 type Props = {
   /** Read out in place of the picture. */
   label: string;
+  /**
+   * When the squares appear: as the page loads, or, for a picture further down the page, when it
+   * first comes on screen. Everything else about the picture is the same.
+   */
+  intro?: "load" | "seen";
 };
 
 /** The filled cells of the picture. Read once, when this file loads. */
@@ -18,19 +35,33 @@ const pixels = readPixels(file);
 const SETTLE = 150;
 /** Milliseconds a square stays brighter after the pointer has left it. */
 const LINGER = 140;
+/**
+ * CSS pixels of canvas left clear on each side of the grid, for squares the pointer pushes out of
+ * it. Twice the push, because a square on a spring swings past where it is going.
+ */
+const ROOM = REPEL_PUSH * 2;
+/** A sixtieth of a second, in milliseconds: the frame the spring's numbers are written for. */
+const FRAME = 1000 / 60;
+/** With `intro="seen"`, the squares appear once this share of the picture's place is on screen. */
+const SEEN = 0.35;
 
 /**
  * The hero's portrait: the squares of portrait-pixels.json on a canvas, in the middle of the place
- * the page gives it. The canvas is exactly as large as the grid and has nothing painted behind the
- * squares, so the page and its glow show between them.
+ * the page gives it. Nothing is painted behind the squares, so the page and its glow show between
+ * them. The canvas is the grid and some clear room around it.
  *
  * Every square lies on whole device pixels and is filled in one colour of the theme's palette, so
- * its edges are never smoothed. The squares appear in no order when the page loads, and those near
- * the pointer are drawn in their palette's colour for that while it is there: a step brighter on
- * the dark theme, a step darker on the light one. Only those are drawn again. Where motion is not
- * welcome the picture is simply drawn.
+ * its edges are never smoothed. The squares appear in no order when the page loads, or when the
+ * picture first comes on screen if it is asked to wait for that. After that they answer the
+ * pointer, or a finger moving on the screen:
+ *   - those within three cells of it are drawn in their palette's colour for that: a step brighter
+ *     on the dark theme, a step darker on the light one;
+ *   - those within 90 pixels of it are pushed away from it, and are drawn in that colour for as
+ *     long as they are out of place. Each has a home, its cell, and goes back to it on a spring.
+ * Only the part of the canvas where something changed is drawn again, and nothing runs once every
+ * square has arrived. Where motion is not welcome the picture is simply drawn.
  */
-export function PixelPortrait({ label }: Props) {
+export function PixelPortrait({ label, intro: when = "load" }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -43,8 +74,30 @@ export function PixelPortrait({ label }: Props) {
     const state = { intro: 1 };
     // The colours of the theme on show, by level: at rest and under the pointer.
     let colours = pixels.colours[readTheme()];
-    // Where each square goes, in device pixels from the canvas's top left, and how wide they all are.
-    let squares = placeSquares(pixels, 0, 1);
+    // How wide the squares are, in device pixels, and how many of those make a CSS pixel.
+    let size = 0;
+    let ratio = 1;
+    // The side of a cell, in CSS pixels, and the clear room around the grid, in device pixels.
+    let cell = 0;
+    let room = 0;
+    // Where each square's home is on the canvas, in device pixels from its top left.
+    const baseX = new Int32Array(pixels.count);
+    const baseY = new Int32Array(pixels.count);
+    // The middle of each square, in CSS pixels from the grid's top left: at home, and where it is now.
+    const homeX = new Float32Array(pixels.count);
+    const homeY = new Float32Array(pixels.count);
+    const nowX = new Float32Array(pixels.count);
+    const nowY = new Float32Array(pixels.count);
+    // How fast each is going, in CSS pixels a frame.
+    const speedX = new Float32Array(pixels.count);
+    const speedY = new Float32Array(pixels.count);
+    // The squares that are not at home, or are held away from it by the pointer.
+    const isOut = new Uint8Array(pixels.count);
+    let out: number[] = [];
+    // Each square as it was last drawn: where, in device pixels, and whether in its pointer colour.
+    const shownX = new Int32Array(pixels.count);
+    const shownY = new Int32Array(pixels.count);
+    const shownLifted = new Uint8Array(pixels.count);
     // Everything the placing depends on, as it last was.
     let laidOut = "";
     // The squares the pointer has lit just now, and for each of them: whether the pointer was on it at the
@@ -62,48 +115,87 @@ export function PixelPortrait({ label }: Props) {
     let onScreen = true;
     let ticking = false;
     let played = false;
+    // Whether the intro is waiting for the picture to come on screen.
+    let due = false;
     let intro: gsap.core.Tween | null = null;
     let timer = 0;
 
-    /** Fills one square in its level's colour: the one for under the pointer, or the one at rest. */
-    const fill = (index: number, lifted: boolean) => {
-      context.fillStyle = (lifted ? colours.pointer : colours.rest)[pixels.level[index]];
-      context.fillRect(squares.x[index], squares.y[index], squares.size, squares.size);
-    };
+    /** The colour a square was last drawn in: its level's, for under the pointer or at rest. */
+    const colourOf = (index: number) => (shownLifted[index] ? colours.pointer : colours.rest)[pixels.level[index]];
 
-    /** The whole picture, as far as the intro has brought it. No square is lit when this runs. */
+    /** The whole picture, each square where it is, as far as the intro has brought it. */
     const drawAll = () => {
       context.clearRect(0, 0, canvas.width, canvas.height);
       for (let index = 0; index < pixels.count; index++) {
         const alpha = state.intro < 1 ? introAlpha(state.intro, pixels.order[index]) : 1;
         if (alpha <= 0) continue;
         context.globalAlpha = alpha;
-        fill(index, false);
+        context.fillStyle = colourOf(index);
+        context.fillRect(shownX[index], shownY[index], size, size);
       }
       context.globalAlpha = 1;
     };
 
-    /** Lets go of every square the pointer has lit. They are drawn as they are by whatever draws next. */
+    /**
+     * One part of the picture again, given in device pixels: cleared, and then every square that
+     * reaches into it, in the order drawAll draws them, so squares that overlap do so the same way.
+     * Nothing outside the part is touched.
+     */
+    const drawPart = (left: number, top: number, right: number, bottom: number) => {
+      context.clearRect(left, top, right - left, bottom - top);
+      let colour = "";
+      for (let index = 0; index < pixels.count; index++) {
+        const x = shownX[index];
+        const y = shownY[index];
+        if (x >= right || y >= bottom || x + size <= left || y + size <= top) continue;
+        const next = colourOf(index);
+        if (next !== colour) context.fillStyle = colour = next;
+        const x0 = Math.max(x, left);
+        const y0 = Math.max(y, top);
+        context.fillRect(x0, y0, Math.min(x + size, right) - x0, Math.min(y + size, bottom) - y0);
+      }
+    };
+
+    /** Puts every square at home, at rest, in its colour at rest. Whatever draws next shows it. */
     const release = () => {
       lit.fill(0);
       held.fill(0);
       bright = [];
+      nowX.set(homeX);
+      nowY.set(homeY);
+      speedX.fill(0);
+      speedY.fill(0);
+      isOut.fill(0);
+      out = [];
+      shownX.set(baseX);
+      shownY.set(baseY);
+      shownLifted.fill(0);
     };
 
-    // Each frame while squares are waiting to go back: those near the pointer are lit, and those it
-    // has left go back once they have lingered. Only squares that change colour are drawn. With
-    // nothing left waiting, this stops.
-    const step = () => {
+    // Each frame while any square is on its way: those near the pointer are lit and pushed, those
+    // it has left go back, and the part of the picture that changed is drawn again. With every
+    // square arrived and none waiting to go dark, this stops.
+    const step = (_time: number, elapsed: number) => {
       const now = performance.now();
-      const near: number[] = [];
+      // How much of a sixtieth of a second this frame is. A stall is not made up in one leap.
+      const frames = Math.min(Math.max(elapsed / FRAME, 0.25), 2);
+      // The pointer, in CSS pixels from the grid's top left.
+      let here = false;
+      let px = 0;
+      let py = 0;
       if (pointer) {
         const box = canvas.getBoundingClientRect();
         if (box.width > 0) {
-          const x = ((pointer.x - box.left) / box.width) * pixels.cols;
-          const y = ((pointer.y - box.top) / box.height) * pixels.rows;
-          near.push(...cellsNear(pixels, x, y));
+          here = true;
+          px = pointer.x - box.left - room / ratio;
+          py = pointer.y - box.top - room / ratio;
         }
       }
+      // The squares to look at again for drawing. One may be in here twice: the second look finds nothing new.
+      const look: number[] = [];
+
+      // Lit: within three cells of the pointer, and for a moment after it has left.
+      const near = here ? cellsNear(pixels, px / cell, py / cell) : [];
       for (const index of near) {
         // A level whose colour is the same under the pointer has nothing to draw.
         const level = pixels.level[index];
@@ -113,7 +205,7 @@ export function PixelPortrait({ label }: Props) {
         lit[index] = 1;
         held[index] = 1;
         bright.push(index);
-        fill(index, true);
+        look.push(index);
       }
       let waiting = false;
       for (let k = bright.length - 1; k >= 0; k--) {
@@ -127,7 +219,7 @@ export function PixelPortrait({ label }: Props) {
           waiting = true;
         } else if (now >= until[index]) {
           lit[index] = 0;
-          fill(index, false);
+          look.push(index);
           bright[k] = bright[bright.length - 1];
           bright.pop();
         } else {
@@ -135,54 +227,148 @@ export function PixelPortrait({ label }: Props) {
         }
       }
       for (const index of near) under[index] = 0;
-      if (!waiting) {
+
+      // Pushed: the squares at home that the pointer has come near enough to move join those already out.
+      if (here) {
+        const lastCol = Math.min(Math.floor((px + REPEL_SCAN) / cell), pixels.cols - 1);
+        const lastRow = Math.min(Math.floor((py + REPEL_SCAN) / cell), pixels.rows - 1);
+        for (let r = Math.max(Math.floor((py - REPEL_SCAN) / cell), 0); r <= lastRow; r++) {
+          for (let c = Math.max(Math.floor((px - REPEL_SCAN) / cell), 0); c <= lastCol; c++) {
+            const index = pixels.at[r * pixels.cols + c];
+            if (index < 0 || isOut[index]) continue;
+            if (pushAt(Math.hypot(homeX[index] - px, homeY[index] - py)) <= 0) continue;
+            isOut[index] = 1;
+            out.push(index);
+          }
+        }
+      }
+      // Every square that is out goes a frame along its spring: to its place away from the pointer,
+      // or home. One that has arrived home is out no longer.
+      let travelling = false;
+      for (let k = out.length - 1; k >= 0; k--) {
+        const index = out[k];
+        let toX = homeX[index];
+        let toY = homeY[index];
+        let pushed = false;
+        if (here) {
+          const dx = toX - px;
+          const dy = toY - py;
+          const distance = Math.hypot(dx, dy);
+          const push = pushAt(distance);
+          if (push > 0) {
+            pushed = true;
+            // Away from the pointer, along the line from it to the square's home. Right under it: up.
+            toX += distance > 0 ? (dx / distance) * push : 0;
+            toY += distance > 0 ? (dy / distance) * push : -push;
+          }
+        }
+        speedX[index] = springSpeed(speedX[index], toX - nowX[index], frames);
+        speedY[index] = springSpeed(speedY[index], toY - nowY[index], frames);
+        nowX[index] += speedX[index] * frames;
+        nowY[index] += speedY[index] * frames;
+        const arrived =
+          Math.abs(toX - nowX[index]) < HOME &&
+          Math.abs(toY - nowY[index]) < HOME &&
+          Math.abs(speedX[index]) < HOME &&
+          Math.abs(speedY[index]) < HOME;
+        if (arrived) {
+          nowX[index] = toX;
+          nowY[index] = toY;
+          speedX[index] = 0;
+          speedY[index] = 0;
+          if (!pushed) {
+            isOut[index] = 0;
+            out[k] = out[out.length - 1];
+            out.pop();
+          }
+        } else {
+          travelling = true;
+        }
+        look.push(index);
+      }
+
+      // Drawing. A square is drawn on whole device pixels, and in its pointer colour while it is
+      // lit or drawn out of place. The part that holds every change, before and after, is drawn again.
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      for (const index of look) {
+        const x = baseX[index] + Math.round((nowX[index] - homeX[index]) * ratio);
+        const y = baseY[index] + Math.round((nowY[index] - homeY[index]) * ratio);
+        const lifted = lit[index] || x !== baseX[index] || y !== baseY[index] ? 1 : 0;
+        if (x === shownX[index] && y === shownY[index] && lifted === shownLifted[index]) continue;
+        left = Math.min(left, x, shownX[index]);
+        top = Math.min(top, y, shownY[index]);
+        right = Math.max(right, x, shownX[index]);
+        bottom = Math.max(bottom, y, shownY[index]);
+        shownX[index] = x;
+        shownY[index] = y;
+        shownLifted[index] = lifted;
+      }
+      if (right >= left) {
+        drawPart(Math.max(left, 0), Math.max(top, 0), Math.min(right + size, canvas.width), Math.min(bottom + size, canvas.height));
+      }
+
+      if (!waiting && !travelling) {
         gsap.ticker.remove(step);
         ticking = false;
       }
     };
     /**
      * Looks at the pointer on the next frame, if the squares may answer it. A picture that is out
-     * of sight with no square lit has nothing to do.
+     * of sight with no square lit or out of place has nothing to do.
      */
     const wake = () => {
-      if (ticking || !moving || state.intro < 1 || squares.size === 0) return;
-      if (!onScreen && bright.length === 0) return;
+      if (ticking || !moving || state.intro < 1 || size === 0) return;
+      if (!onScreen && bright.length === 0 && out.length === 0) return;
       ticking = true;
       gsap.ticker.add(step);
     };
 
     /**
-     * Sizes the canvas to the grid and puts it in the middle of its place, if anything about that
-     * has changed. The canvas starts on a whole device pixel of the page and holds exactly the
-     * device pixels it covers, so the browser shows it as it is.
+     * Sizes the canvas to the grid and the room around it, and puts the grid in the middle of its
+     * place, if anything about that has changed. The grid starts on a whole device pixel of the
+     * page, and the canvas holds exactly the device pixels it covers, so the browser shows it as it is.
      */
     const layout = () => {
       const box = place.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) return;
-      const ratio = window.devicePixelRatio || 1;
-      const cell = cellSize(box.width, box.height, pixels.cols, pixels.rows);
-      const wide = Math.round(pixels.cols * cell * ratio);
-      const tall = Math.round(pixels.rows * cell * ratio);
+      const pixelRatio = window.devicePixelRatio || 1;
+      const side = cellSize(box.width, box.height, pixels.cols, pixels.rows);
+      const wide = Math.round(pixels.cols * side * pixelRatio);
+      const tall = Math.round(pixels.rows * side * pixelRatio);
       // Where the place is on the page, and from there the grid's corner, on a whole pixel of the
       // page: a CSS pixel where each of those is a whole number of device pixels, else a device pixel.
-      const grain = Number.isInteger(ratio) ? 1 : ratio;
+      const grain = Number.isInteger(pixelRatio) ? 1 : pixelRatio;
       const pageX = box.left + window.scrollX;
       const pageY = box.top + window.scrollY;
-      const left = Math.round((pageX + (box.width - wide / ratio) / 2) * grain) / grain - pageX;
-      const top = Math.round((pageY + (box.height - tall / ratio) / 2) * grain) / grain - pageY;
-      const key = [cell, ratio, left.toFixed(3), top.toFixed(3)].join();
+      const left = Math.round((pageX + (box.width - wide / pixelRatio) / 2) * grain) / grain - pageX;
+      const top = Math.round((pageY + (box.height - tall / pixelRatio) / 2) * grain) / grain - pageY;
+      const key = [side, pixelRatio, left.toFixed(3), top.toFixed(3)].join();
       if (key === laidOut) return;
       laidOut = key;
 
-      canvas.width = wide;
-      canvas.height = tall;
-      canvas.style.left = `${left}px`;
-      canvas.style.top = `${top}px`;
-      canvas.style.width = `${wide / ratio}px`;
-      canvas.style.height = `${tall / ratio}px`;
+      ratio = pixelRatio;
+      cell = side;
+      // The room is a whole number of device pixels, so the grid stays where it would be without it.
+      room = Math.ceil(ROOM * ratio);
+      canvas.width = wide + room * 2;
+      canvas.height = tall + room * 2;
+      canvas.style.left = `${left - room / ratio}px`;
+      canvas.style.top = `${top - room / ratio}px`;
+      canvas.style.width = `${canvas.width / ratio}px`;
+      canvas.style.height = `${canvas.height / ratio}px`;
       // Nothing is ever scaled on this canvas. This says so, should anything come to be.
       context.imageSmoothingEnabled = false;
-      squares = placeSquares(pixels, cell, ratio);
+      const squares = placeSquares(pixels, cell, ratio);
+      size = squares.size;
+      for (let index = 0; index < pixels.count; index++) {
+        baseX[index] = squares.x[index] + room;
+        baseY[index] = squares.y[index] + room;
+        homeX[index] = (squares.x[index] + size / 2) / ratio;
+        homeY[index] = (squares.y[index] + size / 2) / ratio;
+      }
       release();
       drawAll();
       wake();
@@ -198,32 +384,56 @@ export function PixelPortrait({ label }: Props) {
       pointer = null;
       wake();
     };
+    // A finger: the same while it moves on the screen, and the squares go back when it lifts.
+    const touch = (event: TouchEvent) => {
+      const finger = event.touches[0];
+      if (!finger) return;
+      pointer = { x: finger.clientX, y: finger.clientY };
+      wake();
+    };
+    const lift = (event: TouchEvent) => {
+      if (event.touches.length === 0) leave();
+    };
 
     layout();
+
+    /** The squares appear, in no order. */
+    const appear = () => {
+      due = false;
+      played = true;
+      intro = gsap.to(state, { intro: 1, duration: INTRO_SECONDS, ease: "none", onUpdate: drawAll, onComplete: wake });
+    };
 
     // Where motion is welcome the squares fade in, once, and then answer the pointer.
     const media = gsap.matchMedia();
     media.add(motionOK, () => {
       moving = true;
       if (!played) {
-        played = true;
         state.intro = 0;
         drawAll();
-        intro = gsap.to(state, { intro: 1, duration: INTRO_SECONDS, ease: "none", onUpdate: drawAll, onComplete: wake });
+        if (when === "seen") due = true;
+        else appear();
       }
       window.addEventListener("pointermove", move, { passive: true });
       // The page moves under a pointer that stays where it is.
       window.addEventListener("scroll", wake, { passive: true });
       document.documentElement.addEventListener("pointerleave", leave);
+      window.addEventListener("touchmove", touch, { passive: true });
+      window.addEventListener("touchend", lift, { passive: true });
+      window.addEventListener("touchcancel", lift, { passive: true });
 
       return () => {
         moving = false;
+        due = false;
         intro?.kill();
         gsap.ticker.remove(step);
         ticking = false;
         window.removeEventListener("pointermove", move);
         window.removeEventListener("scroll", wake);
         document.documentElement.removeEventListener("pointerleave", leave);
+        window.removeEventListener("touchmove", touch);
+        window.removeEventListener("touchend", lift);
+        window.removeEventListener("touchcancel", lift);
         pointer = null;
         // The picture as it is, with no motion.
         state.intro = 1;
@@ -238,15 +448,19 @@ export function PixelPortrait({ label }: Props) {
     };
     const sized = new ResizeObserver(settle);
     sized.observe(place);
-    const seen = new IntersectionObserver(([entry]) => {
-      onScreen = entry.isIntersecting;
-      wake();
-    });
+    const seen = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1];
+        onScreen = entry.isIntersecting;
+        if (due && entry.intersectionRatio >= SEEN) appear();
+        wake();
+      },
+      { threshold: [0, SEEN] },
+    );
     seen.observe(place);
-    // The other theme has its own colours. The picture is drawn again in them, where it is.
+    // The other theme has its own colours. The picture is drawn again in them, each square where it is.
     const stopTheme = subscribeToTheme(() => {
       colours = pixels.colours[readTheme()];
-      release();
       drawAll();
       wake();
     });
@@ -261,7 +475,7 @@ export function PixelPortrait({ label }: Props) {
       window.removeEventListener("resize", settle);
       media.revert();
     };
-  }, []);
+  }, [when]);
 
   return <canvas ref={ref} role="img" aria-label={label} />;
 }

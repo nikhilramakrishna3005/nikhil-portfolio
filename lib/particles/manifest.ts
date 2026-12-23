@@ -22,10 +22,6 @@ export const portraitRules: ParticleRules = {
 
 export const portraitFiles = {
   points: base + portrait.file,
-  cover: base + portrait.cover,
-  stills: { dark: base + portrait.stills.dark, light: base + portrait.stills.light },
-  width: portrait.width,
-  height: portrait.height,
   /** How far down the image the hair starts, 0..1. The name is tucked behind it. */
   top: portrait.bounds[1],
 };

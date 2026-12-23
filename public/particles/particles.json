@@ -105,10 +105,6 @@
         "body": 31492
       },
       "unseenOnDark": 29962,
-      "stills": {
-        "dark": "portrait-dark.webp",
-        "light": "portrait-light.webp"
-      },
       "dotSize": {
         "base": 0.09,
         "power": 6.0,
@@ -125,8 +121,7 @@
       "focus": [
         0.5144,
         0.4258
-      ],
-      "cover": "portrait-cover.webp"
+      ]
     },
     "desk": {
       "file": "desk.bin",
