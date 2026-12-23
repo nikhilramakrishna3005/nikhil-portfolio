@@ -10,8 +10,9 @@ import { ids, site } from "@/content/site";
  * under "Contact".
  *
  * The portrait is the hero's: PixelPortrait, drawing the same file in the same squares and
- * colours, in the middle of .contact-frame. Only its size differs, and its squares appear when it
- * first comes on screen, since it is not there when the page loads. Without script it is the same SVG.
+ * colours, in the middle of .contact-frame. Only its size differs. Its squares appear when it first
+ * comes on screen, since it is not there when the page loads, and the pointer reaches as many cells
+ * into it as into the hero's, so it opens the same share of either. Without script it is the same SVG.
  */
 export function Contact() {
   const { heading, links, profiles, ...copy } = site.contact;
@@ -21,7 +22,7 @@ export function Contact() {
     <section id={ids.contact} className="contact" style={pixelGrid} aria-labelledby="contact-heading">
       <div className="contact-portrait">
         <div className="contact-frame">
-          <PixelPortrait label={site.pixelPortrait} intro="seen" />
+          <PixelPortrait label={site.pixelPortrait} intro="seen" pointer="scaled" />
           <PixelStill label={site.pixelPortrait} />
         </div>
       </div>

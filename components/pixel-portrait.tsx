@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { gsap, motionOK } from "@/lib/motion";
+import { mainCell, setMainCell, watchMainCell } from "@/lib/portrait/main-picture";
 import {
   cellSize,
   cellsNear,
@@ -13,6 +14,7 @@ import {
   readPixels,
   REPEL_PUSH,
   REPEL_SCAN,
+  repelScale,
   springSpeed,
 } from "@/lib/portrait/pixels";
 import file from "@/lib/portrait/portrait-pixels.json";
@@ -26,6 +28,13 @@ type Props = {
    * first comes on screen. Everything else about the picture is the same.
    */
   intro?: "load" | "seen";
+  /**
+   * How far the pointer reaches into the picture and pushes its squares. "full" is the hero's: the
+   * lengths as they are written, in pixels. That picture is the page's main one. "scaled" is for
+   * the same picture drawn smaller: the same lengths in cells, so the pointer opens the same share
+   * of it as it does of the hero's.
+   */
+  pointer?: "full" | "scaled";
 };
 
 /** The filled cells of the picture. Read once, when this file loads. */
@@ -37,7 +46,8 @@ const SETTLE = 150;
 const LINGER = 140;
 /**
  * CSS pixels of canvas left clear on each side of the grid, for squares the pointer pushes out of
- * it. Twice the push, because a square on a spring swings past where it is going.
+ * it. Twice the push, because a square on a spring swings past where it is going. Less, by as much
+ * as the push is, in a picture where that is scaled.
  */
 const ROOM = REPEL_PUSH * 2;
 /** A sixtieth of a second, in milliseconds: the frame the spring's numbers are written for. */
@@ -58,10 +68,12 @@ const SEEN = 0.35;
  *     on the dark theme, a step darker on the light one;
  *   - those within 90 pixels of it are pushed away from it, and are drawn in that colour for as
  *     long as they are out of place. Each has a home, its cell, and goes back to it on a spring.
+ *     Where the picture is drawn again, smaller, it is asked to scale that reach and the push to
+ *     its own cells.
  * Only the part of the canvas where something changed is drawn again, and nothing runs once every
  * square has arrived. Where motion is not welcome the picture is simply drawn.
  */
-export function PixelPortrait({ label, intro: when = "load" }: Props) {
+export function PixelPortrait({ label, intro: when = "load", pointer: reach = "full" }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -80,6 +92,9 @@ export function PixelPortrait({ label, intro: when = "load" }: Props) {
     // The side of a cell, in CSS pixels, and the clear room around the grid, in device pixels.
     let cell = 0;
     let room = 0;
+    // The pointer's reach and push here against the hero's: 1 in the hero, less in a smaller picture.
+    const scaled = reach === "scaled";
+    let scale = 1;
     // Where each square's home is on the canvas, in device pixels from its top left.
     const baseX = new Int32Array(pixels.count);
     const baseY = new Int32Array(pixels.count);
@@ -230,13 +245,14 @@ export function PixelPortrait({ label, intro: when = "load" }: Props) {
 
       // Pushed: the squares at home that the pointer has come near enough to move join those already out.
       if (here) {
-        const lastCol = Math.min(Math.floor((px + REPEL_SCAN) / cell), pixels.cols - 1);
-        const lastRow = Math.min(Math.floor((py + REPEL_SCAN) / cell), pixels.rows - 1);
-        for (let r = Math.max(Math.floor((py - REPEL_SCAN) / cell), 0); r <= lastRow; r++) {
-          for (let c = Math.max(Math.floor((px - REPEL_SCAN) / cell), 0); c <= lastCol; c++) {
+        const scan = REPEL_SCAN * scale;
+        const lastCol = Math.min(Math.floor((px + scan) / cell), pixels.cols - 1);
+        const lastRow = Math.min(Math.floor((py + scan) / cell), pixels.rows - 1);
+        for (let r = Math.max(Math.floor((py - scan) / cell), 0); r <= lastRow; r++) {
+          for (let c = Math.max(Math.floor((px - scan) / cell), 0); c <= lastCol; c++) {
             const index = pixels.at[r * pixels.cols + c];
             if (index < 0 || isOut[index]) continue;
-            if (pushAt(Math.hypot(homeX[index] - px, homeY[index] - py)) <= 0) continue;
+            if (pushAt(Math.hypot(homeX[index] - px, homeY[index] - py), scale) <= 0) continue;
             isOut[index] = 1;
             out.push(index);
           }
@@ -254,7 +270,7 @@ export function PixelPortrait({ label, intro: when = "load" }: Props) {
           const dx = toX - px;
           const dy = toY - py;
           const distance = Math.hypot(dx, dy);
-          const push = pushAt(distance);
+          const push = pushAt(distance, scale);
           if (push > 0) {
             pushed = true;
             // Away from the pointer, along the line from it to the square's home. Right under it: up.
@@ -345,14 +361,18 @@ export function PixelPortrait({ label, intro: when = "load" }: Props) {
       const pageY = box.top + window.scrollY;
       const left = Math.round((pageX + (box.width - wide / pixelRatio) / 2) * grain) / grain - pageX;
       const top = Math.round((pageY + (box.height - tall / pixelRatio) / 2) * grain) / grain - pageY;
-      const key = [side, pixelRatio, left.toFixed(3), top.toFixed(3)].join();
+      // The hero's picture is the measure. A smaller one takes its reach and push from the two cells.
+      if (!scaled) setMainCell(side);
+      const pushed = scaled ? repelScale(side, mainCell()) : 1;
+      const key = [side, pixelRatio, left.toFixed(3), top.toFixed(3), pushed].join();
       if (key === laidOut) return;
       laidOut = key;
 
       ratio = pixelRatio;
       cell = side;
+      scale = pushed;
       // The room is a whole number of device pixels, so the grid stays where it would be without it.
-      room = Math.ceil(ROOM * ratio);
+      room = Math.ceil(ROOM * scale * ratio);
       canvas.width = wide + room * 2;
       canvas.height = tall + room * 2;
       canvas.style.left = `${left - room / ratio}px`;
@@ -466,8 +486,12 @@ export function PixelPortrait({ label, intro: when = "load" }: Props) {
     });
     // Zooming changes the device pixels to a CSS pixel without always changing the size of the place.
     window.addEventListener("resize", settle, { passive: true });
+    // A smaller picture is laid out again when the hero's cell changes, which its own place may not show.
+    const stopWatching = scaled ? watchMainCell(layout) : undefined;
 
     return () => {
+      stopWatching?.();
+      if (!scaled) setMainCell(0);
       window.clearTimeout(timer);
       sized.disconnect();
       seen.disconnect();
@@ -475,7 +499,7 @@ export function PixelPortrait({ label, intro: when = "load" }: Props) {
       window.removeEventListener("resize", settle);
       media.revert();
     };
-  }, [when]);
+  }, [when, reach]);
 
   return <canvas ref={ref} role="img" aria-label={label} />;
 }

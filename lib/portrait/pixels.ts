@@ -94,6 +94,10 @@ export const INTRO_FADE = 0.3;
 /** Squares within this many cells of the pointer are drawn in their palette's colour for that. */
 export const HOVER_REACH = 3;
 
+/*
+ * The pointer's push, in CSS pixels, as it is in the hero. In a picture drawn smaller than the
+ * hero's, all three lengths are scaled by its cell against the hero's: see pushAt.
+ */
 /** The pointer pushes away the squares whose middle is within this many CSS pixels of it. */
 export const REPEL_REACH = 90;
 /** How far it pushes a square right under it, in CSS pixels. The push falls to nothing at the reach. */
@@ -203,9 +207,21 @@ export function cellsNear(pixels: Pixels, x: number, y: number, reach = HOVER_RE
 /**
  * How far the pointer pushes a square whose home is `distance` CSS pixels from it: all of the push
  * right under it, none from the reach on, and the square of what is left of the reach between.
+ *
+ * `scale` is for a picture drawn smaller than the hero's: its cell against the hero's. The reach
+ * and the push are that much shorter, so the pointer opens the same share of either picture.
  */
-export function pushAt(distance: number): number {
-  return distance >= REPEL_REACH ? 0 : (1 - Math.max(distance, 0) / REPEL_REACH) ** 2 * REPEL_PUSH;
+export function pushAt(distance: number, scale = 1): number {
+  const reach = REPEL_REACH * scale;
+  return distance >= reach ? 0 : (1 - Math.max(distance, 0) / reach) ** 2 * REPEL_PUSH * scale;
+}
+
+/**
+ * How much shorter the pointer's reach and push are in a picture drawn at `cell`, when the page's
+ * main picture is drawn at `main`: the one against the other. With no main picture, not at all.
+ */
+export function repelScale(cell: number, main: number): number {
+  return main > 0 && cell > 0 ? cell / main : 1;
 }
 
 /**

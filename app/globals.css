@@ -3464,8 +3464,10 @@
 }
 
 /*
- * Contact, the last screen. The question, the address and three links, beside the portrait drawn
- * once more and smaller. Together with the line under it, the section is one screen tall.
+ * Contact, the last screen. The question, the address and three links, and the portrait drawn once
+ * more and smaller: over the text on a narrow screen, at its left edge on a phone and in the middle
+ * on a tablet, and on a wide screen in the middle of the room to the right of the text. Together
+ * with the line under it, the section is one screen tall.
  *
  * The portrait is the hero's, in square pixels, smaller. PixelPortrait draws it in the middle of
  * .contact-frame, as large as whole pixels to a cell allow. --cols and --rows are the grid's, set
@@ -3483,6 +3485,8 @@
     /* The side of one cell of the portrait, as PixelPortrait works it out: the most whole pixels that fit its place. */
     --cell-fit: var(--portrait) / var(--cols);
     --cell: calc(var(--cell-fit));
+    /* The width of the heading's longer line in em, measured from Archivo at this width and weight. */
+    --heading-fit: 9.5;
     container-type: inline-size;
     position: relative;
     display: grid;
@@ -3543,9 +3547,7 @@
   }
 
   .contact-heading {
-    /* The width of its longer line in em, measured from Archivo at this width and weight. */
-    --fit: 9.5;
-    font-size: min(100cqw / var(--fit), 7.5rem);
+    font-size: min(100cqw / var(--heading-fit), 7.5rem);
     line-height: 0.92;
   }
 
@@ -3647,6 +3649,11 @@
       height: var(--portrait);
     }
 
+    /* The text has the full width here, so the room for the portrait is the band over it. It stands in the middle of that. */
+    .contact-portrait {
+      justify-self: center;
+    }
+
     .site-footer {
       --gutter: 2rem;
     }
@@ -3656,41 +3663,55 @@
     }
   }
 
-  /* Wide screens: the text on the left, the portrait on the right, their lower edges level. */
+  /* Wide screens: the text on the left, and the portrait in the middle of the room to its right. */
   @media (min-aspect-ratio: 5/4) and (min-width: 900px) {
     .contact {
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
       --gap: clamp(2rem, 5cqw, 5rem);
       --portrait: clamp(17rem, 31cqw, min(30rem, 62svh));
+      /* The heading is sized to the text's column: all of the width but the portrait and the gap. */
+      --heading-size: min((100cqw - var(--portrait) - var(--gap)) / var(--heading-fit), 7.5rem);
       grid-template-columns: minmax(0, 1fr) var(--portrait);
-      align-items: end;
       gap: var(--gap);
       padding-bottom: 3.5rem;
     }
 
+    /*
+     * The room to the right of the text: across, from the end of the heading to the page's margin,
+     * and down, from the bar to the line over the footer. The portrait's square stands in the middle
+     * of it, and the picture in the middle of that. The heading's longer line ends 9.387em after
+     * the margin, measured: it starts a little before it, as wide headings do.
+     */
     .contact-portrait {
-      order: 2;
+      position: absolute;
+      top: var(--site-bar);
+      bottom: 0;
+      left: calc(var(--gutter) + var(--heading-size) * 9.387);
+      right: var(--gutter);
+      display: grid;
+      place-items: center;
+      justify-self: stretch;
     }
 
+    /* The text keeps the height the portrait's square gave its row, and its place at the foot of it. */
     .contact-text {
+      align-content: end;
       gap: 2rem;
-      /* The portrait's lowest squares sit a little above the foot of its square. */
+      min-height: var(--portrait);
       padding-bottom: calc(var(--portrait) * 0.06);
     }
 
-    /* Exactly: it stands in the middle of its square, as many whole cells tall as it has rows. */
     @supports (width: round(down, 1px, 1px)) {
       .contact-text {
         padding-bottom: calc((var(--portrait) - var(--cell) * var(--rows)) / 2);
       }
     }
 
-    /* Both are sized to the text's column: all of the width but the portrait and the gap. */
     .contact-heading {
-      font-size: min((100cqw - var(--portrait) - var(--gap)) / var(--fit), 7.5rem);
+      font-size: var(--heading-size);
     }
 
-    /* The address shares its line with the button, which with the space before it is under 14.5rem wide. */
+    /* The address is sized to that column too. It shares its line with the button, which with the space before it is under 14.5rem wide. */
     .contact-email {
       font-size: min((100cqw - var(--portrait) - var(--gap) - 14.5rem) / var(--fit), 3.5rem);
     }

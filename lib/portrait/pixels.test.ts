@@ -17,6 +17,7 @@ import {
   REPEL_PUSH,
   REPEL_REACH,
   REPEL_SCAN,
+  repelScale,
   SPRING_DAMPING,
   SPRING_STIFFNESS,
   springSpeed,
@@ -305,6 +306,44 @@ describe("pushAt", () => {
   test("leaves alone every square the frame does not look at", () => {
     assert.ok(REPEL_SCAN >= REPEL_REACH);
     assert.equal(pushAt(REPEL_SCAN), 0);
+  });
+
+  test("is the hero's own, to the last bit, at a scale of 1", () => {
+    for (let d = 0; d <= 95; d += 0.37) {
+      assert.equal(pushAt(d, 1), pushAt(d));
+      assert.equal(pushAt(d), d >= 90 ? 0 : (1 - d / REPEL_REACH) ** 2 * REPEL_PUSH);
+    }
+  });
+
+  test("in a smaller picture, reaches and pushes as many cells as in the hero", () => {
+    // The hero at a cell of 8 pixels, the same picture at 4: half the reach, half the push.
+    assert.equal(pushAt(0, 0.5), 14);
+    assert.equal(pushAt(22.5, 0.5), 3.5);
+    assert.equal(pushAt(45, 0.5), 0);
+    assert.equal(pushAt(60, 0.5), 0);
+    // The same share of the push at the same number of cells from the pointer, whatever the scale.
+    for (const scale of [0.3, 0.5, 0.75, 1, 1.25]) {
+      for (let cells = 0; cells < 12; cells += 0.5) {
+        const inHero = pushAt(cells * 8) / 8;
+        const here = pushAt(cells * 8 * scale, scale) / (8 * scale);
+        assert.ok(Math.abs(inHero - here) < 1e-9, `${scale} at ${cells} cells`);
+      }
+      assert.equal(pushAt(REPEL_SCAN * scale, scale), 0);
+    }
+  });
+});
+
+describe("repelScale", () => {
+  test("is the picture's cell against the main picture's", () => {
+    assert.equal(repelScale(4, 8), 0.5);
+    assert.equal(repelScale(3, 4), 0.75);
+    assert.equal(repelScale(5, 10), 0.5);
+    assert.equal(repelScale(8, 8), 1);
+  });
+
+  test("is 1 where the page has no main picture, or the picture has no size yet", () => {
+    assert.equal(repelScale(4, 0), 1);
+    assert.equal(repelScale(0, 8), 1);
   });
 });
 
