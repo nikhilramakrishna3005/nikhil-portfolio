@@ -5,6 +5,7 @@ import { site } from "../../content/site.ts";
 import { readPixels, type PixelFile } from "./pixels.ts";
 import {
   collarRow,
+  hairRow,
   GLYPH_COLS,
   GLYPH_ROWS,
   LETTER_GAP,
@@ -125,6 +126,13 @@ describe("the role's cell", () => {
       const role = Math.round(cell * ROLE_SCALE);
       assert.ok(role / cell >= 1.25 && role / cell <= 1.4, `${cell}px gives ${role}px`);
     }
+  });
+});
+
+describe("hairRow", () => {
+  test("finds the top of his hair at the grid's first row, which has more than two squares", () => {
+    assert.equal(hairRow(file), 0);
+    assert.equal(hairRow({ ...file, grid: ["0".repeat(file.cols), "1" + "0".repeat(file.cols - 1), ...file.grid.slice(2)] }), 2);
   });
 });
 

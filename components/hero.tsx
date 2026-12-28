@@ -5,18 +5,19 @@ import { pixelGrid, PixelStill } from "@/components/pixel-still";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { pages, site } from "@/content/site";
 import { hrefOn } from "@/lib/nav/href";
-import { collarEnd, drawings } from "@/lib/portrait/picture";
+import { collarEnd, drawings, hairStart } from "@/lib/portrait/picture";
 import { ROLE_SCALE } from "@/lib/portrait/role";
 
 /** The two shapes of his role: on one line, and one word over the other on phones. The stylesheet shows one. */
 const shapes = ["line", "stack"] as const;
 
 /**
- * The portrait's grid, where his collar ends on it, and the role's two shapes in cells, with its
+ * The portrait's grid, where his hair starts and his collar ends on it, and the role's two shapes in cells, with its
  * cell against the portrait's: for the stylesheet to lay the hero out by.
  */
 const heroGrid = {
   ...pixelGrid,
+  "--hair-row": hairStart,
   "--collar-end": collarEnd,
   "--role-scale": ROLE_SCALE,
   "--line-cols": drawings["role-line"].cols,

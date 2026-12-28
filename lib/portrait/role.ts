@@ -106,6 +106,14 @@ export function collarRow(file: PixelFile): number {
 }
 
 /**
+ * The first row of a picture file that has more than two squares in it. In the portrait that is the
+ * top of his hair: a stray square above it would not count.
+ */
+export function hairRow(file: PixelFile): number {
+  return file.grid.findIndex((line) => [...line].filter((cell) => cell !== "0").length > 2);
+}
+
+/**
  * The portrait down to the foot of his collar: every row under it emptied, so the stray squares
  * there do not show among the letters of his role, which is written under it. The grid keeps its
  * size, so everything else lies where it did.

@@ -1,7 +1,7 @@
 import { site } from "@/content/site";
 import { readPixels, type Pixels } from "./pixels";
 import file from "./portrait-pixels.json";
-import { collarRow, ROLE_PALETTES, roleWords, textFile, upToCollar } from "./role";
+import { collarRow, hairRow, ROLE_PALETTES, roleWords, textFile, upToCollar } from "./role";
 
 /**
  * The filled cells of portrait-pixels.json, down to the foot of his collar: his role is written
@@ -15,6 +15,9 @@ export const pictureGrid = { cols: file.cols, rows: file.rows };
 
 /** The first row of the grid under his collar. His role starts just below it. */
 export const collarEnd = collarRow(file) + 1;
+
+/** The row of the grid the top of his hair is on. */
+export const hairStart = hairRow(file);
 
 /** His role in the portrait's kind of squares, in red. */
 const role = (lines: string[][]) => readPixels(textFile(lines, file.gapRatio), ROLE_PALETTES);
