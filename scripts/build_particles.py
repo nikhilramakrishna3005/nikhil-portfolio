@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn the two source photos into particle data for the WebGL field.
+"""Turn the photo of him at his desk into particle data for the WebGL field.
 
 Run it from the project root with the virtual environment:
 
@@ -8,13 +8,13 @@ Run it from the project root with the virtual environment:
     .venv/bin/python scripts/build_particles.py
 
 What it reads (never written to, checked by hash on every run):
-    assets-src/nikhil-portrait.png, assets-src/desk.png
+    assets-src/desk.png
 
 What it writes:
-    scripts/masks/<name>-mask.png     subject mask, white = keep. Edit by hand and rerun; an
+    scripts/masks/desk-mask.png       subject mask, white = keep. Edit by hand and rerun; an
                                       existing mask is reused as it is. Pass --remask to throw
                                       it away and rebuild.
-    public/particles/<name>.bin       the points (layout in particles.json)
+    public/particles/desk.bin         the points (layout in particles.json)
     public/particles/particles.json   layout, groups and counts
     public/particles/desk-<theme>.webp     still image drawn from the same points, with the
                                       look the page gives them. `--stills` redraws these
@@ -22,30 +22,27 @@ What it writes:
     public/particles/desk-cover.webp       soft outline of the figure, used to hide what is
                                       behind it. `--covers` redraws it from the stored
                                       points without rebuilding anything else.
-                                      Only the desk scene has these. Where the particles do
-                                      not run, the page draws the portrait in square pixels.
     scripts/previews/                 previews and overlays for checking by eye
 
 Only tone is changed. Features are never redrawn, and any resizing is ordinary
 bicubic interpolation.
 
-The two pictures are drawn in two ways.
+The scene is a stipple: its dots are spread by weighted relaxation and are close to one
+size, and tone is carried mostly by their strength. Two things are drawn as lines instead.
+The furniture's edges are fitted with straight lines, and their dots are set along those at
+one spacing. His body's outline is followed from the mask and smoothed, and dotted at that
+same spacing with dots of that same size; the stipple and its shading stay inside it.
 
-The portrait is a halftone: its dots sit on one even lattice, every dot is a round disc, and
-the only thing that sets a dot's size is the tone of the photo under it. Lit skin is large
-dots, hair and cloth are small ones or none, and the outline is the photo's own, cut clean.
+The hero's portrait is not made here. The page draws it in square pixels from
+lib/portrait/portrait-pixels.json, and those squares become this scene's points as it scrolls.
 
-The desk scene is a stipple: its dots are spread by weighted relaxation and are close to one
-size, and tone is carried mostly by their strength.
-
-The coordinates in the PORTRAIT and DESK tables are tied to these two photos. If a photo is
-replaced, they must be measured again.
+The coordinates in the DESK table are tied to the photo. If the photo is replaced, they
+must be measured again.
 """
 
 from __future__ import annotations
 
 import argparse
-import functools
 import hashlib
 import json
 import os
@@ -56,7 +53,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
-from scipy.interpolate import PchipInterpolator
+from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,11 +65,10 @@ OUT_DIR = ROOT / "public" / "particles"
 GROUPS = ["face", "hair", "lenses", "hands", "body", "chair", "desk", "keyboard", "phone", "monitor"]
 G = {name: i for i, name in enumerate(GROUPS)}
 NONE = 255
-# Index order inside each file: lenses first, then the rest of the head, then everything else.
-# Only the desk scene has lens points: in the portrait he wears no glasses.
+# Index order inside the file: lenses first, then the rest of the head, then everything else.
 ORDER = ["lenses", "face", "hair", "hands", "keyboard", "body", "chair", "desk", "phone", "monitor"]
 
-# Points in the desk scene. The portrait has as many as its lattice puts inside his outline.
+# Points in the scene.
 DEFAULT_COUNT = 20000
 SEED = 3005
 
@@ -101,133 +97,66 @@ LENS_LIGHT = {"shade_gamma": 1.5, "min_shade": 0.15, "min_alpha": 0.6}
 #                      foot       a group's lowest part at a further share, coming in between two heights
 #                      rim        a group's strongest stored dots lifted, the most at `to`, by `lift`
 #                      furniture  replaces furniture_strength
+#   light            the light of the monitor's screen, which falls on what faces it. Which point
+#                    catches how much is worked out in lib/particles/scene.ts (sceneLife), and here
+#                    by screen_light, step for step and with the same numbers. How a lit dot is
+#                    drawn is in shaders.ts. Lengths are shares of the image height.
+#                      colour     of the light, per theme: --screen-light in app/globals.css
+#                      at_rest    the live light pulses gently. The stills are drawn at this level
+#                      tint, lift how far a fully lit dot takes the light's colour, and how much
+#                                 of the way to full strength it is lifted on the dark theme, so
+#                                 dots that are bright already stay as they are. On the light
+#                                 theme it is only coloured
+#                      rim_tint, rim_lift   the same for the rim of light along an edge that faces
+#                                 the screen, on top of that
+#                      most       no dot takes more of the colour than this
+#                      grow       a fully lit dot is this much larger on the dark theme, again
+#                                 by how far it is from full strength
+#                      groups     what is lit: the most of the light a group takes, the part of
+#                                 that which reaches all of it, how far into him the rest reaches
+#                                 before all but 1/e of it is lost, and how strong its rim is
+#                      solid      what stands in the light's way
+#                      reach      the light has lost half its strength this far from the screen
+#                      cell       the picture is cut into cells this size to tell what is solid.
+#                                 A cell next to a solid one counts as solid too
+#                      skin       this much solid on the way is a point's own surface
+#                      deepest    the light is followed no further into him than this
+#                      rim_depth  how deep the rim is
+#                      screen_edge, screen_ends, screen_line   how the lit edge of the monitor is
+#                                 found among its points, and how wide the line of light on it is
 LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (0xF4, 0xEE, 0xEC),
         "held_dark": ["hair"], "furniture": ["chair", "desk", "keyboard", "phone", "monitor"],
         "furniture_strength": 0.8,
         "levels": {"desk": {"groups": {"hands": 0.78, "body": 0.7},
                             "foot": {"group": "body", "from": 0.835, "to": 0.875, "share": 0.36},
                             "rim": {"group": "hair", "from": 0.4, "to": 0.52, "lift": 0.22},
-                            "furniture": 0.66}}}
+                            "furniture": 0.66}},
+        "light": {"colour": {"dark": (0xE8, 0xA1, 0xE6), "light": (0xA4, 0x40, 0xB8)}, "at_rest": 0.86,
+                  "tint": 0.6, "lift": 0.3, "rim_tint": 0.5, "rim_lift": 0.6, "most": 0.85, "grow": 0.05,
+                  "groups": {"face": (0.85, 0.4, 0.06, 0.5), "lenses": (0.8, 0.6, 0.06, 0.0),
+                             "hands": (0.7, 0.4, 0.05, 0.6), "keyboard": (0.7, 0.4, 0.05, 0.0),
+                             "body": (0.8, 0.0, 0.07, 1.0), "hair": (0.35, 0.0, 0.012, 0.6)},
+                  "solid": ["face", "hair", "lenses", "hands", "body", "desk"],
+                  "reach": 0.32, "cell": 1 / 256, "skin": 2 / 256, "deepest": 0.3, "rim_depth": 0.006,
+                  "screen_edge": 0.03, "screen_ends": 0.15, "screen_line": 0.006}}
 
-# Dot size from tone, one rule per picture. A dot in one of SIZED_GROUPS fills this share of its cell:
+# Dot size from tone. A dot in one of SIZED_GROUPS fills this share of its cell:
 #     fill * cover(v),   cover(v) = base + (1 - base) * v ^ power,   v = its strength, 0..1
 # The stored size is the dark-theme diameter, cell * fill * cover(brightness). On the light
 # theme the same dot is drawn at size * cover(ink) / cover(brightness).
 # Dots of the other groups have the stored size on both themes.
 #
-# The desk scene: a high base keeps the dots close to one size, so tone comes from strength and
-# the field reads as an even print. `fill` is the widest a dot gets, so neighbours never touch.
+# A high base keeps the dots close to one size, so tone comes from strength and the field reads
+# as an even print. `fill` is the widest a dot gets, so neighbours never touch.
 COVER = {"base": 0.55, "power": 1.0, "fill": 0.82}
-# The portrait: a low base and a steep power, so size runs over a wide range while strength stays
-# near full. Tone is carried by the size of the dot and every dot is the same clean colour, as in
-# a halftone print. `fill` is the share of its cell the largest dot is stored at. The page draws
-# every dot LIVE["dot_scale"] larger, so on the light theme the darkest dots run into each other
-# and the hair closes up into solid ink. On the dark theme the largest stop short of touching:
-#   top_dot   widest a dot is drawn on the dark theme, as a share of the lattice pitch
-#   least     strength of the faintest dot that is stored as seen
-HALFTONE = {"base": 0.09, "power": 6.0, "fill": 0.9, "top_dot": 0.8, "least": 0.3}
-RULES = {"portrait": HALFTONE, "desk": COVER}
 SIZED_GROUPS = ["face", "hair", "hands", "body"]
 
 # Kinds of point, used only while building.
 K_MAIN, K_LENS, K_LINE, K_FLAT, K_EDGE = range(5)
 
 # --------------------------------------------------------------------------
-# Hints. All coordinates are in source pixels of the photo they belong to.
+# Hints. All coordinates are in source pixels of the photo.
 # --------------------------------------------------------------------------
-
-PORTRAIT = {
-    "file": "nikhil-portrait.png",
-    "scale": 1,                  # worked on at its own size, 1254 x 1254
-    # Distance between neighbouring dots, in photo pixels. Rows are pitch * sqrt(3) / 2 apart and
-    # every other row is shifted by half a pitch, so each dot has six neighbours at one distance.
-    "pitch": 3.6,
-    # The wall is an even light grey. `wall` is how far a pixel may be from the fitted wall and
-    # still be wall; `differs` how far it must be to be him. A place counts as inside when half
-    # of what is around it (`density`, the blur in pixels) is him, so the outline follows the
-    # mass of the hair and loose strands fall outside it. `open` then removes what is thinner
-    # than twice that many pixels, and `smooth` rounds the outline off.
-    "mask": {"wall": 0.03, "differs": 0.20, "density": 5.0, "open": 5, "smooth": 3.0},
-    # A loose outline of the face, ears included. Inside it skin colour decides what is face and
-    # what is hair, so the hairline is the one in the photo and not the outline drawn here.
-    "face": [(650, 285), (540, 292), (468, 330), (424, 420), (408, 520), (402, 600), (392, 640),
-             (398, 722), (430, 792), (474, 812), (520, 866), (600, 905), (650, 915), (700, 905),
-             (780, 866), (830, 812), (872, 792), (898, 722), (902, 640), (886, 600), (880, 520),
-             (866, 430), (832, 340), (760, 296)],
-    "face_grow": 12,
-    # Brows, eyes, nose and mouth, then the beard: always face, whatever their colour.
-    "features": [(456, 472), (560, 452), (650, 444), (740, 452), (800, 478), (846, 510), (868, 560),
-                 (872, 650), (862, 745), (832, 808), (470, 808), (440, 745), (430, 650), (432, 560)],
-    "beard": [(440, 745), (430, 650), (470, 640), (560, 668), (650, 640), (740, 668), (830, 640),
-              (872, 650), (862, 745), (832, 808), (780, 866), (700, 904), (650, 914), (600, 904),
-              (520, 866), (470, 808)],
-    # Everything in the mask below this line is body (neck and T-shirt). The top edge runs along
-    # the shoulders, up the sides of the neck and along the lower edge of the beard. The hair
-    # that hangs beside the neck is left outside.
-    "body": [(0, 1150), (60, 1100), (190, 1035), (380, 940), (452, 903), (476, 890), (476, 812),
-             (520, 866), (600, 905), (650, 915), (700, 905), (780, 866), (828, 812), (828, 890),
-             (852, 903), (930, 945), (1070, 1010), (1190, 1080), (1254, 1130), (1254, 1254), (0, 1254)],
-    "collar_min_y": 890,
-    # Left and right of these two columns the wall shows between his hair and his shoulders. There
-    # the shirt is whatever reaches up from the foot of the photo, to the pixel.
-    "shoulders": (452, 852),
-    "skin": {"warm": 0.17, "lum": 0.22, "sigma": 3.0, "close": 6},
-    # Where assembly starts on the page: between his eyes.
-    "eyes": (645, 534),
-    # Levels. Each part is read from the photo, stretched between the two ends of `range` so its
-    # darkest and lightest tones use the whole scale, and sharpened against its surroundings:
-    # `local` is (blur in pixels, amount) pairs, broad first. The result, 0 black to 1 white, goes
-    # through one curve per theme, given as the points it passes through, as in a levels dialog.
-    # `dark` is how light the part is on the dark theme and `light` how much ink it takes on the
-    # light one: the tone it should have from a distance, which the size of its dots follows.
-    #   neck   (dark, light) share of its tone: held back so the face stays the brightest part.
-    #   sink   on the dark theme the neck dims over this many pixels above the cloth, down to
-    #          this share, so it sinks into the shirt and its lower edge does not read as a collar.
-    "skin_tone": {"grain": 1.0, "range": (0.04, 0.72), "local": [(14.0, 0.25), (3.0, 0.5)],
-                  "dark": [(0.0, 0.0), (0.12, 0.04), (0.3, 0.30), (0.5, 0.62), (0.68, 0.86), (0.85, 0.97), (1.0, 1.0)],
-                  "light": [(0.0, 0.95), (0.2, 0.8), (0.5, 0.42), (0.75, 0.16), (1.0, 0.04)],
-                  "neck": (0.62, 0.85), "sink": (60.0, 0.4)},
-    # Hair is a dark shape with its lit curls picked out, small. `edge`: its tone comes in over
-    # these distances from the outline, in pixels, because the photo's pixels there are part
-    # wall and would trace a pale fringe. `gap`: wall seen through the curls, closer than this to
-    # the wall's colour, is a shadow and not a highlight.
-    "hair_tone": {"grain": 1.2, "range": (0.04, 0.40), "local": [(12.0, 0.8)],
-                  "dark": [(0.0, 0.0), (0.2, 0.04), (0.55, 0.28), (1.0, 0.55)],
-                  "light": [(0.0, 1.0), (0.5, 0.86), (1.0, 0.6)],
-                  "edge": (1.0, 9.0), "gap": 0.14},
-    # Cloth keeps its broad shading only, dim. fade: it dims from the first height to the
-    # second, 0..1 down the photo, to this share of its tone, so the figure ends in the dark.
-    "cloth_tone": {"grain": 4.0, "local": [(30.0, 0.5)],
-                   "dark": [(0.0, 0.0), (1.0, 0.2)], "light": [(0.0, 0.74), (1.0, 0.5)],
-                   "fade": (0.80, 1.0, 0.25)},
-    # Rim light: a thin line of dots just inside the outline, so the dark hair and the shoulders
-    # read against the dark ground. dir points at the light. amount is for hair, cloth for cloth.
-    "rim": {"amount": 0.62, "cloth": 0.4, "width": 4.2, "base": 0.6, "dir": (0.35, -0.94), "sigma": 9.0},
-    "blend": 1.5,                # the three tone curves run into each other over this many pixels
-    "cell_blur": 0.42,           # patch a dot averages, as a share of the pitch
-    # A dot whose cell lies part outside the outline is drawn smaller, down to `least` of its
-    # size. `blur` is the patch that is measured, as a share of the pitch, and from/to the share
-    # of it that must be inside for the smallest and for the full size.
-    "edge": {"blur": 0.55, "from": 0.5, "to": 0.88, "least": 0.7},
-    "cut": 0.03,                 # dark theme: tones below this get no dot at all
-    # Mask check: (part, box as x0, y0, x1, y1, minimum share that must be kept).
-    "parts": [
-        ("forehead", (520, 330, 780, 430), 0.99),
-        ("eyes", (480, 500, 820, 570), 0.99),
-        ("beard", (500, 720, 800, 880), 0.99),
-        ("hair, top", (520, 110, 780, 250), 0.99),
-        ("hair, left", (320, 400, 400, 640), 0.99),
-        ("hair, right", (900, 400, 990, 640), 0.99),
-        ("neck", (520, 930, 780, 1020), 0.99),
-        ("shirt", (150, 1140, 1100, 1250), 0.99),
-    ],
-    "empty": [
-        ("wall, top left", (0, 0, 200, 300)),
-        ("wall, top right", (1060, 0, 1254, 300)),
-        ("wall, beside the neck, left", (0, 880, 180, 1000)),
-        ("wall, beside the neck, right", (1100, 860, 1254, 980)),
-    ],
-}
 
 DESK = {
     "file": "desk.png",
@@ -322,6 +251,72 @@ DESK = {
     "line_light": 1.2,
     "tone_blur": (0.6, 1.6),
     "cover": {"lenses": 0.95, "chair": 0.55, "desk": 0.55, "keyboard": 0.7, "phone": 0.7, "monitor": 0.5},
+    # The furniture's edges are not stippled. Straight lines are fitted to them, and their dots are
+    # set along those lines at one spacing. Lengths are in source pixels.
+    #   groups      whose edges are redrawn. Where two of them meet, the edge belongs to the earlier one.
+    #   apart       things that keep their own outline: an edge against one of them is theirs
+    #   curved      inside this polygon the chair keeps its curve: its outline is smoothed, not straightened
+    #   outline     groups drawn by their outline alone. The grain inside the wooden legs is no line.
+    #   tolerance   an edge pixel this near a line is on it
+    #   gap         a line carries on over this much missing edge
+    #   shortest    no line is shorter than this
+    #   against     nor, where it runs along him and not along open ground, than this: where he is in
+    #               front of the furniture the edge between them is his outline, and a short straight
+    #               piece of that is no edge of a desk
+    #   corner      two lines that would cross this near their ends are joined there
+    #   smooth      how far along its outline the chair's curve is averaged, and nicks in it
+    #               narrower than this are closed first
+    #   clear       fill dots give way to a line that passes this near their rim
+    #   fringe      the mask is a pixel or two wider than the furniture, and that fringe is labelled
+    #               body. The rim-light dots it was given are not on him: they lie along the chair's
+    #               legs and the desk. Those within `fringe` of a line, where the body's label is
+    #               thinner than `thin`, go into the line as well.
+    # The dots of the lines are one size, that of the outline dots they replace.
+    "straight": {
+        "groups": ["monitor", "desk", "chair"],
+        "apart": ["keyboard", "phone"],
+        "curved": "chair_shell",
+        "outline": ["chair"],
+        "tolerance": 1.0, "gap": 2.5, "shortest": 7.0, "against": 40.0, "corner": 9.0, "smooth": 3.0, "clear": 0.6,
+        "fringe": 2.5, "thin": 6.0,
+    },
+    # The outline of his body, his clothes and shoes, is not stippled either. It is followed from the
+    # mask, smoothed, and dotted like the furniture's lines: at their spacing, with dots of their size.
+    # Lengths are in source pixels.
+    #   own         his other parts, which are left as they are: where the body meets one there is no line
+    #   skin        nor around this polygon, where the body's label is bare skin that runs into his jaw
+    #   kept        things with a stippled outline of their own, which stays where they meet him
+    #   front       furniture that passes in front of him. The edge between them is the furniture's,
+    #               so his outline stops `near` short of it and of its lines
+    #   behind      furniture he sits in front of. Its edge along him is his outline, and the dots
+    #               that drew it there, within `near`, are the first to go into his line
+    #   thin        the body's label narrower than this is the fringe of the mask around the furniture
+    #   least       and a piece of it smaller than this, in square pixels, is no part of him
+    #   smooth      how far along itself the outline is averaged; nicks narrower than this are closed first
+    #   coarse      the same against the furniture behind him. That border is not the mask's edge: it
+    #               is where two groups were told apart by their tone, and it wavers by a few pixels
+    #   shortest    no piece of outline is shorter than this
+    #   rim         the uneven dots that marked the edge before lie within this of the mask's edge
+    #   clear       no dot of his is left with its rim this near the outline: it gives way or moves in
+    #   lit         the back of his sleeve is lit along its edge and is as light there as the chair it
+    #               rests against, so the chair's label takes a strip of it up to 12 pixels wide.
+    #               Inside this polygon what is labelled chair is his sleeve, as far as the outline goes.
+    #               Its left side is the sleeve's edge, measured from the photo.
+    #   shade       below that the opposite: the inside of the chair's shell is in shadow, as dark as
+    #               his clothes, and the body's label takes a strip of it up to 17 pixels wide. Inside
+    #               this polygon what is labelled body is the chair. Its right side is the edge of his
+    #               back and hip, along the dark line where they meet the shell, measured from the photo.
+    "outline": {
+        "own": ["face", "hair", "lenses", "hands"], "skin": "neck", "kept": ["keyboard", "phone"],
+        "front": ["desk", "monitor"], "behind": ["chair"],
+        "lit": [(539, 380), (570, 380), (570, 524), (540, 524), (543, 500), (543, 460), (545, 445), (547, 430),
+                (545, 410), (541, 395)],
+        "shade": [(515, 520), (540, 520), (538, 528), (537, 536), (538, 544), (541, 552), (541, 566), (543, 572),
+                  (548, 580), (550, 588), (552, 598), (554, 608), (557, 616), (560, 624), (564, 632), (566, 640),
+                  (515, 640)],
+        "thin": 6.0, "least": 1000.0, "smooth": 4.0, "coarse": 12.0, "near": 2.0, "shortest": 7.0, "rim": 1.5,
+        "clear": 0.6,
+    },
     "cell_max": 6.0,
     "cell_caps": {"hair": 1.8, "face": 2.4, "hands": 2.4, "body": 4.6},
     "hidden_cap": 3.6,
@@ -359,7 +354,7 @@ DESK = {
     ],
 }
 
-IMAGES = {"portrait": PORTRAIT, "desk": DESK}
+IMAGES = {"desk": DESK}
 
 
 # --------------------------------------------------------------------------
@@ -503,12 +498,6 @@ def curve(n: np.ndarray, t: tuple) -> np.ndarray:
     return lo + (hi - lo) * np.power(np.clip(n, 0.0, 1.0), gamma)
 
 
-def curve_through(n: np.ndarray, points: list) -> np.ndarray:
-    """A tone curve through the given (in, out) points: smooth, and it never overshoots them."""
-    xs, ys = zip(*points)
-    return PchipInterpolator(xs, ys)(np.clip(n, xs[0], xs[-1])).astype(np.float32)
-
-
 _TABLES = _tone_tables()
 
 
@@ -524,51 +513,6 @@ def rembg_mask(rgb: np.ndarray, model: str = "isnet-general-use") -> np.ndarray:
     im = Image.fromarray((rgb * 255).round().astype(np.uint8))
     out = remove(im, session=session, only_mask=True)
     return np.asarray(out.convert("L"), dtype=np.float32) / 255.0
-
-
-def wall_model(rgb: np.ndarray, wall_px: np.ndarray) -> np.ndarray:
-    """The wall behind him as a smooth surface: a quadratic per channel, fitted to pixels known to be wall."""
-    h, w = rgb.shape[:2]
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    xn, yn = xx / w - 0.5, yy / h - 0.5
-    feats = np.stack([np.ones_like(xn), xn, yn, xn * xn, xn * yn, yn * yn], axis=-1)
-    wall = np.zeros_like(rgb)
-    for c in range(3):
-        coef, *_ = np.linalg.lstsq(feats[wall_px], rgb[..., c][wall_px], rcond=None)
-        wall[..., c] = feats @ coef
-    return wall
-
-
-def build_portrait_mask(rgb: np.ndarray, cfg: dict) -> np.ndarray:
-    """The wall is an even light grey, and nothing of him is that colour: skin is warm, hair and
-    shirt are far darker. So the wall is fitted as a smooth surface and he is whatever differs
-    from it.
-
-    Curly hair ends in loose strands with wall between them. A place counts as inside only when
-    half of what is around it is him, so the outline follows the mass of the hair, lobe by lobe,
-    and the strands fall outside. What is left is one piece with a smooth edge: nothing of the
-    wall is kept, and nothing is kept apart from him."""
-    t = cfg["mask"]
-    h, w = rgb.shape[:2]
-    # Wall for certain, to start from: the top of the frame and the upper part of both sides.
-    edge = np.zeros((h, w), dtype=bool)
-    edge[: h // 30] = True
-    edge[: h // 2, : w // 20] = True
-    edge[: h // 2, -(w // 20):] = True
-    wall_px = np.linalg.norm(rgb - np.median(rgb[edge], axis=0), axis=2) < 2.0 * t["wall"]
-    for _ in range(2):
-        differs = np.linalg.norm(rgb - wall_model(rgb, wall_px), axis=2)
-        wall_px = erode(differs < t["wall"], 6)
-
-    him = (differs > t["differs"]).astype(np.float32)
-    dense = blur(him, t["density"]) > 0.5
-    solid = fill_holes(largest(dense))
-    solid = largest(open_(solid, t["open"]))
-    solid = largest(blur(solid.astype(np.float32), t["smooth"]) > 0.5)
-    loose = int((dense & ~solid).sum())
-    print(f"  wall fitted to {wall_px.mean() * 100:.0f}% of the frame, off by {differs[wall_px].std():.4f} on average; "
-          f"{loose} pixels of loose strands and specks left out")
-    return np.clip(blur(solid.astype(np.float32), 0.6), 0.0, 1.0)
 
 
 def build_desk_mask(rgb: np.ndarray) -> np.ndarray:
@@ -609,7 +553,7 @@ def get_mask(name: str, rgb: np.ndarray, remask: bool) -> tuple[np.ndarray, str]
     path = MASK_DIR / f"{name}-mask.png"
     how = "reused"
     if remask or not path.exists():
-        a = build_portrait_mask(rgb, IMAGES[name]) if name == "portrait" else build_desk_mask(rgb)
+        a = build_desk_mask(rgb)
         MASK_DIR.mkdir(parents=True, exist_ok=True)
         Image.fromarray((a * 255).round().astype(np.uint8), mode="L").save(path)
         how = "built"
@@ -644,29 +588,6 @@ def check_desk_mask(alpha: np.ndarray, cfg: dict) -> bool:
         good = got <= 0.02
         ok &= good
         print(f"    {'ok  ' if good else 'FULL'} {part:<24} {got * 100:5.1f}% filled")
-    return ok
-
-
-def check_portrait_mask(alpha: np.ndarray, cfg: dict) -> bool:
-    """He must be kept whole and in one piece, with no hole in him, and the wall must be empty."""
-    keep = alpha > 0.5
-    ok = True
-    print("  mask check")
-    for part, (x0, y0, x1, y1), need in cfg["parts"]:
-        got = float(keep[y0:y1, x0:x1].mean())
-        good = got >= need
-        ok &= good
-        print(f"    {'ok  ' if good else 'LOST'} {part:<28} {got * 100:5.1f}% kept")
-    for part, (x0, y0, x1, y1) in cfg["empty"]:
-        got = float(keep[y0:y1, x0:x1].mean())
-        good = got <= 0.0
-        ok &= good
-        print(f"    {'ok  ' if good else 'FULL'} {part:<28} {got * 100:5.1f}% filled")
-    pieces = cv2.connectedComponents(keep.astype(np.uint8), connectivity=8)[0] - 1
-    holes = int((fill_holes(keep) & ~keep).sum())
-    good = pieces == 1 and holes == 0
-    ok &= good
-    print(f"    {'ok  ' if good else 'BAD '} {'one piece, no holes':<28} {pieces} piece(s), {holes} pixels of holes")
     return ok
 
 
@@ -765,39 +686,6 @@ def neck_skin(rgb: np.ndarray, labels: np.ndarray, cfg: dict) -> np.ndarray:
     return body & poly(labels.shape, cfg["neck"], S) & skin
 
 
-def portrait_groups(rgb: np.ndarray, solid: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
-    """The portrait's three groups, and where the bare neck is.
-
-    The face is the skin inside the loose face outline, plus the features and the beard. Hair
-    that falls over the forehead and temples is not skin-coloured, so it stays hair, and the
-    hairline follows the photo. Below the shoulder line everything is body."""
-    shape = solid.shape
-    body = poly(shape, cfg["body"], 1) & solid
-    # The outline drawn for the body runs a little inside the shirt along the shoulders. What it
-    # leaves out there would be grouped with the hair and never break away with the cloth.
-    rises = np.logical_and.accumulate(solid[::-1], axis=0)[::-1]
-    left, right = cfg["shoulders"]
-    rises[:, left + 1:right] = False
-    body |= rises
-    skin = close_(skin_colour(rgb, cfg) & solid, cfg["skin"]["close"])
-    always = poly(shape, cfg["features"], 1) | poly(shape, cfg["beard"], 1)
-    face = dilate(poly(shape, cfg["face"], 1), cfg["face_grow"]) & solid & ~body & (skin | always)
-    face = fill_holes(largest(face)) & solid & ~body
-
-    labels = np.full(shape, NONE, dtype=np.uint8)
-    labels[solid] = G["hair"]
-    labels[body] = G["body"]
-    labels[face] = G["face"]
-
-    # The shirt is the one large dark area below the collar. Everything else inside the body
-    # outline is neck, the shadow under the beard included. It is in the body group, but it is
-    # toned as skin, so the jaw runs into the neck the way it does in the photo.
-    dark = body & ~skin_colour(rgb, cfg)
-    dark[: cfg["collar_min_y"]] = False
-    shirt = fill_holes(largest(open_(dark, 3)))
-    return labels, body & ~shirt
-
-
 # --------------------------------------------------------------------------
 # Tone
 # --------------------------------------------------------------------------
@@ -850,6 +738,12 @@ def rim_light(solid: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     inside = cv2.distanceTransform(solid.astype(np.uint8), cv2.DIST_L2, 5) / S
     rim = np.exp(-np.square(inside / t["width"])) * facing * solid
     return rim.astype(np.float32), facing.astype(np.float32)
+
+
+def rim_tone(facing: np.ndarray, cfg: dict) -> np.ndarray:
+    """The strength of his outline on the dark theme: strongest where it faces the light from above."""
+    lt = cfg["line_tone"]
+    return lt[0] + (lt[1] - lt[0]) * np.clip((facing - cfg["rim"]["base"]) / (1 - cfg["rim"]["base"]), 0, 1)
 
 
 def build_tone(rgb: np.ndarray, labels: np.ndarray, parts: dict, cfg: dict) -> dict:
@@ -944,67 +838,6 @@ def build_tone(rgb: np.ndarray, labels: np.ndarray, parts: dict, cfg: dict) -> d
 
 def t_gap(cfg: dict) -> float:
     return cfg["hair_tone"]["gap_cut"]
-
-
-def portrait_tone(rgb: np.ndarray, solid: np.ndarray, labels: np.ndarray, neck: np.ndarray, cfg: dict) -> dict:
-    """The tone each place in the portrait should have from a distance, 0..1, for both themes:
-    `dark` is how light it is on the dark theme, `light` how much ink it takes on the light one.
-
-    The photo is evenly lit, so on its own it would print as a pale oval. Each part gets its
-    own levels first: its darkest and lightest tones are stretched over the whole scale and
-    sharpened against their surroundings, so brows, eyes, the nose and the beard stand clear
-    of the skin. Skin, hair and cloth then each have one curve, blended where they meet, so
-    the only edges are the ones in the photo."""
-    h, w = solid.shape
-    lum = luma(rgb)
-    face, hair, body = (labels == G[g] for g in ("face", "hair", "body"))
-    skin, cloth = face | neck, body & ~neck
-    inside = cv2.distanceTransform(solid.astype(np.uint8), cv2.DIST_L2, 5)
-    rim, _ = rim_light(solid, cfg)
-
-    def levels(L: np.ndarray, within: np.ndarray, t: dict, ends: tuple[float, float]) -> np.ndarray:
-        n = np.clip((L - ends[0]) / max(ends[1] - ends[0], 1e-4), 0.0, 1.0)
-        sharp = n
-        for sigma, amount in t["local"]:
-            sharp = sharp + amount * (n - within_blur(n, within, sigma))
-        return np.clip(sharp, 0.0, 1.0)
-
-    # Skin: face and neck.
-    t = cfg["skin_tone"]
-    n = levels(blur(lum, t["grain"]), skin, t, t["range"])
-    reach, low = t["sink"]
-    above = cv2.distanceTransform((~cloth).astype(np.uint8), cv2.DIST_L2, 5)
-    sunk = np.where(neck, t["neck"][0] * (low + (1.0 - low) * smoothstep(0.0, reach, above)), 1.0)
-    skin_d = curve_through(n, t["dark"]) * sunk
-    skin_l = curve_through(n, t["light"]) * np.where(neck, t["neck"][1], 1.0)
-
-    # Hair is read from hair alone. Next to skin the photo's pixels are part skin, and would
-    # show up as a pale line tracing the hairline.
-    t = cfg["hair_tone"]
-    core = hair & ~dilate(skin, 2)
-    hn = levels(within_blur(lum, core, t["grain"]), core, t, t["range"])
-    wall = wall_model(rgb, ~dilate(solid, 12))
-    gaps = np.linalg.norm(rgb - wall, axis=2) < t["gap"]
-    hn = np.where(gaps, 0.0, hn) * smoothstep(t["edge"][0], t["edge"][1], inside)
-    hair_d = curve_through(hn, t["dark"]) + cfg["rim"]["amount"] * rim
-    hair_l = curve_through(hn, t["light"])
-
-    # Cloth: its broad shading, not the weave.
-    t = cfg["cloth_tone"]
-    smooth = within_blur(lum, cloth, t["grain"])
-    cn = levels(smooth, cloth, t, tuple(np.percentile(smooth[cloth], [1, 99])))
-    y0, y1, low = t["fade"]
-    ys = (np.arange(h, dtype=np.float32) + 0.5) / h
-    fade = (1.0 - (1.0 - low) * smoothstep(y0, y1, ys))[:, None]
-    cloth_d = (curve_through(cn, t["dark"]) + cfg["rim"]["cloth"] * rim) * fade
-    cloth_l = curve_through(cn, t["light"])
-
-    # Blend the three where they meet.
-    ws, wh, wc = (blur(x.astype(np.float32), cfg["blend"]) for x in (skin, hair, cloth))
-    total = np.maximum(ws + wh + wc, 1e-4)
-    dark = np.clip((ws * skin_d + wh * hair_d + wc * cloth_d) / total, 0.0, 1.0) * solid
-    light = np.clip((ws * skin_l + wh * hair_l + wc * cloth_l) / total, 0.0, 1.0) * solid
-    return {"dark": dark.astype(np.float32), "light": light.astype(np.float32), "rim": rim}
 
 
 # --------------------------------------------------------------------------
@@ -1150,9 +983,7 @@ def place_points(labels: np.ndarray, parts: dict, tone: dict,
     body_outline = is_["body"] & ~erode(solid, 1)
     bw = edge_sites(labels, tone["lum"], ["body"], S) * dilate(shoes, 2 * S) * 0.6
     bw[body_outline] = 1.0
-    lt = cfg["line_tone"]
-    line_b = lt[0] + (lt[1] - lt[0]) * np.clip((facing - cfg["rim"]["base"]) / (1 - cfg["rim"]["base"]), 0, 1)
-    line_b = np.where(dilate(body_outline, S), line_b, cfg["seam_tone"])
+    line_b = np.where(dilate(body_outline, S), rim_tone(facing, cfg), cfg["seam_tone"])
     add(bw.astype(np.float32), n_line, K_LINE, line_b.astype(np.float32))
 
     return {"x": np.concatenate(xs), "y": np.concatenate(ys), "kind": np.concatenate(kinds),
@@ -1181,7 +1012,7 @@ def hilbert(x: np.ndarray, y: np.ndarray, bits: int = 12) -> np.ndarray:
     return d
 
 
-def depth_map(name: str, labels: np.ndarray, norm: np.ndarray, S: float) -> np.ndarray:
+def depth_map(labels: np.ndarray, norm: np.ndarray, S: float) -> np.ndarray:
     """A small made-up depth, -1..1, for parallax. Nearer is larger."""
     def dome(sel: np.ndarray) -> np.ndarray:
         d = cv2.distanceTransform(sel.astype(np.uint8), cv2.DIST_L2, 5)
@@ -1189,18 +1020,12 @@ def depth_map(name: str, labels: np.ndarray, norm: np.ndarray, S: float) -> np.n
 
     is_ = {g: labels == G[g] for g in GROUPS}
     z = np.zeros(labels.shape, dtype=np.float32)
-    if name == "portrait":
-        head = is_["face"] | is_["hair"] | is_["lenses"]
-        face = is_["face"] | is_["lenses"]
-        z[head] = (-0.25 + 0.45 * dome(head) + 0.5 * dome(face))[head]
-        z[is_["body"]] = (-0.5 + 0.25 * dome(is_["body"]))[is_["body"]]
-    else:
-        base = {"face": 0.25, "hair": 0.15, "lenses": 0.3, "hands": 0.2, "body": 0.1, "chair": -0.05,
-                "desk": 0.0, "keyboard": 0.12, "phone": 0.0, "monitor": -0.25}
-        slope = -0.5 * (np.arange(labels.shape[1], dtype=np.float32) / labels.shape[1] - 0.5)
-        for g, b in base.items():
-            if is_[g].any():
-                z[is_[g]] = (b + 0.25 * dome(is_[g]) + slope[None, :])[is_[g]]
+    base = {"face": 0.25, "hair": 0.15, "lenses": 0.3, "hands": 0.2, "body": 0.1, "chair": -0.05,
+            "desk": 0.0, "keyboard": 0.12, "phone": 0.0, "monitor": -0.25}
+    slope = -0.5 * (np.arange(labels.shape[1], dtype=np.float32) / labels.shape[1] - 0.5)
+    for g, b in base.items():
+        if is_[g].any():
+            z[is_[g]] = (b + 0.25 * dome(is_[g]) + slope[None, :])[is_[g]]
     z = blur(z, 2.0 * S) + 0.06 * (norm - 0.5)
     z[is_["lenses"]] += 0.06
     return np.clip(z, -1.0, 1.0)
@@ -1209,118 +1034,6 @@ def depth_map(name: str, labels: np.ndarray, norm: np.ndarray, S: float) -> np.n
 def q8(v: np.ndarray) -> np.ndarray:
     """Round to what one byte can hold, so sizes are worked out from the stored strength."""
     return np.round(np.clip(v, 0.0, 1.0) * 255.0) / 255.0
-
-
-@functools.lru_cache(maxsize=None)
-def _lattice_cover() -> tuple[np.ndarray, np.ndarray]:
-    """Share of the ground that round dots on the lattice cover, against their diameter in
-    pitches. Up to one pitch they stand apart. Past it they run into each other, and at
-    2 / sqrt(3) pitches nothing shows between them."""
-    n = 360
-    u, v = np.meshgrid((np.arange(n) + 0.5) / n, (np.arange(n) + 0.5) / n)
-    # One cell of the lattice, spanned by (1, 0) and (1/2, sqrt(3)/2). Every place in it is
-    # nearest to one of the cell's own four corners.
-    x, y = u + 0.5 * v, v * np.sqrt(3.0) / 2.0
-    corners = [(0.0, 0.0), (1.0, 0.0), (0.5, np.sqrt(3.0) / 2.0), (1.5, np.sqrt(3.0) / 2.0)]
-    near = np.min([np.hypot(x - cx, y - cy) for cx, cy in corners], axis=0)
-    d = np.linspace(0.0, 1.2, 481)
-    return d, np.array([float((near <= r / 2.0).mean()) for r in d])
-
-
-@functools.lru_cache(maxsize=None)
-def _halftone_tables() -> tuple:
-    """How light or dark a field of the portrait's dots looks for every strength, as the page
-    draws them (LIVE): on the dark theme for dots the tone curve may brighten and for those it
-    may not, and on the light theme. Also the strength of the widest dot the dark theme draws.
-    The eye adds up light, not pixel values, hence the powers of 2.2."""
-    v = np.linspace(0.0, 1.0, 2049)
-    d, covered = _lattice_cover()
-    wide = HALFTONE["fill"] * cover(v, HALFTONE) * LIVE["dot_scale"]              # diameter in pitches
-    trimmed = wide * (1.0 - LIVE["highlight_trim"] * smoothstep(0.6, 1.0, v))    # dark theme only
-    # Below `least` the size no longer changes with the strength, so the widest dot is looked up above it.
-    rising = v >= HALFTONE["least"]
-    assert (np.diff(trimmed[rising]) > 0).all()
-    top = float(np.interp(HALFTONE["top_dot"], trimmed[rising], v[rising]))
-    ground = np.power(np.interp(trimmed, d, covered), 1.0 / 2.2)
-    free = ground * live_tone(v)
-    held = ground * np.minimum(v, live_tone(v))
-    full = float(np.interp(top, v, free))
-    paper, ink = 0.90, 0.08
-    area = np.interp(wide, d, covered)
-    dot = paper + v * (ink - paper)
-    light = paper - np.power((1.0 - area) * paper ** 2.2 + area * np.power(dot, 2.2), 1.0 / 2.2)
-    return v, top, free / full, held / full, light / light[-1]
-
-
-def halftone_strength(tone: np.ndarray, theme: str, held: np.ndarray | None = None) -> np.ndarray:
-    """The strength of the portrait dot that makes its patch of lattice look like `tone`
-    (0..1, 1 = the most the theme shows). Its size follows from the strength, by HALFTONE."""
-    v, top, free, kept, light = _halftone_tables()
-    tone = np.clip(tone, 0.0, 1.0)
-    if theme == "light":
-        return np.clip(np.interp(tone, light, v), HALFTONE["least"], 1.0)
-    s = np.where(held, np.interp(tone, kept, v), np.interp(tone, free, v))
-    return np.clip(s, HALFTONE["least"], top)
-
-
-def lattice(w: int, h: int, pitch: float) -> tuple[np.ndarray, np.ndarray]:
-    """Centres of an even triangular lattice over the photo, in pixels: rows pitch * sqrt(3) / 2
-    apart, every other row shifted by half a pitch. It is centred on the photo."""
-    row = pitch * np.sqrt(3.0) / 2.0
-    rows = int(np.floor(h / row))
-    cols = int(np.floor(w / pitch))
-    y = (h - (rows - 1) * row) / 2.0 + np.arange(rows) * row
-    x = (w - (cols - 0.5) * pitch) / 2.0 + np.arange(cols) * pitch
-    xs = x[None, :] + (np.arange(rows) % 2)[:, None] * pitch / 2.0
-    ys = np.broadcast_to(y[:, None], xs.shape)
-    return xs.ravel().astype(np.float64), ys.ravel().astype(np.float64)
-
-
-def portrait_points(solid: np.ndarray, labels: np.ndarray, tone: dict, cfg: dict) -> dict:
-    """One dot for every place of the lattice inside his outline. Nothing is placed outside it.
-
-    A dot takes the average tone of its own cell, and its size follows from that tone alone.
-    A dot on the outline, with part of its cell outside, is drawn smaller, so the edge is
-    clean instead of stepped."""
-    h, w = solid.shape
-    pitch = cfg["pitch"]
-    x, y = lattice(w, h, pitch)
-    px = np.clip(x.astype(int), 0, w - 1)
-    py = np.clip(y.astype(int), 0, h - 1)
-    keep = solid[py, px]
-    x, y, px, py = x[keep], y[keep], px[keep], py[keep]
-    group = labels[py, px].copy()
-    if (group == NONE).any():
-        sys.exit("A point landed outside the mask.")
-
-    m = solid.astype(np.float32)
-    patch = cfg["cell_blur"] * pitch
-    weight = np.maximum(blur(m, patch), 1e-3)
-    tone_d = sample(blur(tone["dark"] * m, patch) / weight, x, y, 1)
-    tone_l = sample(blur(tone["light"] * m, patch) / weight, x, y, 1)
-
-    held = np.isin(group, [G[g] for g in LIVE["held_dark"]])
-    bd = np.where(tone_d < cfg["cut"], 0.0, halftone_strength(tone_d, "dark", held))
-    bl = halftone_strength(tone_l, "light")
-    bd, bl = q8(bd), q8(bl)
-
-    t = cfg["edge"]
-    covered = sample(blur(m, t["blur"] * pitch), x, y, 1)
-    cell = pitch * (t["least"] + (1.0 - t["least"]) * smoothstep(t["from"], t["to"], covered))
-    diam = cell * HALFTONE["fill"] * cover(bd, HALFTONE)        # dark theme
-    diam_light = cell * HALFTONE["fill"] * cover(bl, HALFTONE)
-
-    # The depth map was tuned on a photo 400 pixels wide. Its blur is scaled to this one.
-    depth = sample(depth_map("portrait", labels, tone["dark"], w / 400.0), x, y, 1)
-
-    # By group, and along a Hilbert curve inside each group.
-    rank = np.array([ORDER.index(g) for g in GROUPS])[group]
-    order = np.lexsort((hilbert(x / w, y / h), rank))
-    return {
-        "x": x[order], "y": y[order], "diam": diam[order], "diam_light": diam_light[order],
-        "dark": bd[order], "light": bl[order], "depth": depth[order], "group": group[order],
-        "in_lens": np.zeros(len(x), dtype=bool), "w": w, "h": h, "rule": HALFTONE,
-    }
 
 
 def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
@@ -1419,7 +1132,7 @@ def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
     diam = np.where(sized, diam, even)
     diam_light = np.where(sized, diam_light, even)
 
-    depth = sample(depth_map("desk", labels, tone["dark"], S), x, y, S)
+    depth = sample(depth_map(labels, tone["dark"], S), x, y, S)
 
     # Lenses first, then by group, and along a Hilbert curve inside each group.
     rank = np.array([ORDER.index(g) for g in GROUPS])[group]
@@ -1429,6 +1142,597 @@ def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
         "dark": bd[order], "light": bl[order], "depth": depth[order], "group": group[order],
         "kind": kind[order], "in_lens": is_lens[order], "w": w, "h": h,
     }
+
+
+# --------------------------------------------------------------------------
+# Furniture: straight edges
+# --------------------------------------------------------------------------
+
+def fit_lines(edge: np.ndarray, tol: float, gap: float, shortest: float, rng: np.random.Generator) -> list[np.ndarray]:
+    """Straight lines through the pixels of `edge`, longest first. Each is its two ends, x then y,
+    in pixels of the grid. All lengths are in those pixels.
+
+    A line is the longest unbroken run of edge pixels that lie within `tol` of one straight line,
+    fitted to them by least squares. It is taken out and the next is looked for, until none is as
+    long as `shortest`. What is left over is the edge's curves and its noise, and is not drawn."""
+    ys, xs = np.nonzero(edge)
+    pts = np.stack([xs, ys], axis=1).astype(np.float64) + 0.5
+    if len(pts) < 2:
+        return []
+    tree = cKDTree(pts)
+    left = np.ones(len(pts), dtype=bool)
+
+    def run(origin: np.ndarray, d: np.ndarray, idx: np.ndarray) -> np.ndarray:
+        """The unbroken run, among the points `idx`, along the line through `origin` in direction `d`."""
+        rel = pts[idx] - origin
+        on = np.abs(rel[:, 1] * d[0] - rel[:, 0] * d[1]) <= tol
+        cand = idx[on]
+        if len(cand) < 2:
+            return cand
+        t = rel[on] @ d
+        order = np.argsort(t)
+        ts = t[order]
+        k = int(np.clip(np.searchsorted(ts, 0.0), 1, len(ts) - 1))
+        if min(abs(ts[k]), abs(ts[k - 1])) > gap:
+            return cand[:0]
+        breaks = np.nonzero(np.diff(ts) > gap)[0]          # a break lies after each of these
+        before = breaks[breaks < k - 1] if abs(ts[k - 1]) <= gap else breaks[breaks < k]
+        lo = int(before.max()) + 1 if len(before) else 0
+        after = breaks[breaks >= (k - 1 if abs(ts[k - 1]) <= gap else k)]
+        hi = int(after.min()) if len(after) else len(ts) - 1
+        return cand[order[lo:hi + 1]]
+
+    def fit(members: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        c = pts[members].mean(axis=0)
+        _, _, vt = np.linalg.svd(pts[members] - c, full_matrices=False)
+        return c, vt[0]
+
+    def grow(seed: int, idx: np.ndarray):
+        """The line through one edge pixel: its direction from the pixels around it, then fitted twice to its run."""
+        near = [j for j in tree.query_ball_point(pts[seed], 6.0 * tol + 4.0) if left[j]]
+        if len(near) < 4:
+            return None
+        c, d = fit(np.array(near))
+        members = run(pts[seed], d, idx)
+        for _ in range(2):
+            if len(members) < 4:
+                return None
+            c, d = fit(members)
+            origin = pts[members[np.argmin(np.abs((pts[members] - c) @ d))]]
+            members = run(origin, d, idx)
+        if len(members) < 4:
+            return None
+        c, d = fit(members)
+        t = (pts[members] - c) @ d
+        return float(t.max() - t.min()), members, c, d, float(t.min()), float(t.max())
+
+    lines = []
+    misses = 0
+    while left.sum() >= 4:
+        idx = np.nonzero(left)[0]
+        # A few hundred pixels at a time are tried as the start of a line. Near the end every one is.
+        seeds = idx if len(idx) <= 400 or misses else rng.choice(idx, size=400, replace=False)
+        best = None
+        for seed in seeds:
+            got = grow(int(seed), idx)
+            if got and (best is None or got[0] > best[0]):
+                best = got
+        if best is None or best[0] < shortest:
+            if misses or len(idx) <= 400:
+                break
+            misses += 1
+            continue
+        misses = 0
+        _, members, c, d, t0, t1 = best
+        lines.append(np.array([c + d * t0, c + d * t1]))
+        left[members] = False
+        # What is left beside the line is its own fringe, and would only make a second line of it.
+        rel = pts[idx] - c
+        along = rel @ d
+        beside = (np.abs(rel[:, 1] * d[0] - rel[:, 0] * d[1]) <= tol + 1.0) & (along >= t0 - 1.0) & (along <= t1 + 1.0)
+        left[idx[beside]] = False
+    return lines
+
+
+def join_lines(lines: list[np.ndarray], reach: float, shortest: float) -> tuple[list[np.ndarray], list[list[bool]]]:
+    """Joins lines into clean corners. Two lines that would cross within `reach` of an end of each
+    are both taken to that point. A line that would run into the side of another within `reach` of
+    its end is taken to it. Then one of two lines that lie along each other is dropped, and any line
+    left shorter than `shortest`. Returns the lines and, for each end, whether it stops at another line."""
+    lines = [line.copy() for line in lines]
+    n = len(lines)
+    met = [[False, False] for _ in range(n)]
+
+    def crossing(a: np.ndarray, b: np.ndarray):
+        da, db = a[1] - a[0], b[1] - b[0]
+        den = da[0] * db[1] - da[1] * db[0]
+        if abs(den) < 0.26 * np.hypot(*da) * np.hypot(*db):      # nearer than 15 degrees to parallel
+            return None
+        t = ((b[0][0] - a[0][0]) * db[1] - (b[0][1] - a[0][1]) * db[0]) / den
+        return a[0] + da * t
+
+    # Corners: the nearest pairs first, and each end once.
+    pairs = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            x = crossing(lines[i], lines[j])
+            if x is None:
+                continue
+            di = np.hypot(*(lines[i] - x).T)
+            dj = np.hypot(*(lines[j] - x).T)
+            ei, ej = int(np.argmin(di)), int(np.argmin(dj))
+            if di[ei] <= reach and dj[ej] <= reach:
+                pairs.append((di[ei] + dj[ej], i, ei, j, ej, x))
+    corner = [[False, False] for _ in range(n)]
+    for _, i, ei, j, ej, x in sorted(pairs, key=lambda pair: pair[0]):
+        if corner[i][ei] or corner[j][ej]:
+            continue
+        lines[i][ei] = x
+        lines[j][ej] = x
+        corner[i][ei] = corner[j][ej] = True
+    # An end that stops at the side of another line.
+    for i in range(n):
+        for e in (0, 1):
+            if corner[i][e]:
+                continue
+            best = None
+            for j in range(n):
+                if j == i:
+                    continue
+                x = crossing(lines[i], lines[j])
+                if x is None:
+                    continue
+                dj = lines[j][1] - lines[j][0]
+                along = (x - lines[j][0]) @ dj / (dj @ dj)
+                far = float(np.hypot(*(lines[i][e] - x)))
+                if 0.0 <= along <= 1.0 and far <= 0.7 * reach and (best is None or far < best[0]):
+                    best = (far, x)
+            if best:
+                lines[i][e] = best[1]
+                met[i][e] = True
+    # Two lines along each other, as the two sides of one thin stroke give: the longer stays.
+    length = [float(np.hypot(*(line[1] - line[0]))) for line in lines]
+    keep = [l >= shortest for l in length]
+    for i in sorted(range(n), key=lambda k: -length[k]):
+        if not keep[i]:
+            continue
+        d = (lines[i][1] - lines[i][0]) / length[i]
+        for j in range(n):
+            if j == i or not keep[j] or length[j] > length[i]:
+                continue
+            rel = lines[j] - lines[i][0]
+            off = np.abs(rel[:, 1] * d[0] - rel[:, 0] * d[1])
+            along = np.sort(rel @ d)
+            shared = min(along[1], length[i]) - max(along[0], 0.0)
+            if off.max() <= 0.3 * reach and shared >= 0.6 * length[j]:
+                keep[j] = False
+    return [lines[i] for i in range(n) if keep[i]], [met[i] for i in range(n) if keep[i]]
+
+
+def chain_lines(lines: list[np.ndarray], met: list[list[bool]]) -> list[dict]:
+    """Lines that share an end become one path through their corners. Each path is its points, whether
+    it closes on itself, and for each of its two ends whether it stops at another line."""
+    key = lambda point: (round(float(point[0]), 3), round(float(point[1]), 3))
+    ends: dict[tuple, list[tuple[int, int]]] = {}
+    for i, line in enumerate(lines):
+        for e in (0, 1):
+            ends.setdefault(key(line[e]), []).append((i, e))
+    used = [False] * len(lines)
+    paths = []
+
+    def walk(i: int, e: int) -> tuple[list[np.ndarray], bool, bool]:
+        """From end `e` of line `i` onward through corners of two. Returns the points, whether it came back, and how it stopped."""
+        points = [lines[i][e], lines[i][1 - e]]
+        used[i] = True
+        at, end = i, 1 - e
+        while True:
+            others = [o for o in ends[key(lines[at][end])] if o[0] != at]
+            if len(others) != 1 or len(ends[key(lines[at][end])]) != 2:
+                return points, False, met[at][end]
+            nxt, ne = others[0]
+            if used[nxt]:
+                return points, nxt == i, False
+            used[nxt] = True
+            points.append(lines[nxt][1 - ne])
+            at, end = nxt, 1 - ne
+
+    # Paths with a free end first, from that end. What is left are closed loops.
+    for i in range(len(lines)):
+        for e in (0, 1):
+            if not used[i] and len(ends[key(lines[i][e])]) != 2:
+                points, _, stops = walk(i, e)
+                paths.append({"points": np.array(points), "closed": False, "met": [met[i][e], stops]})
+    for i in range(len(lines)):
+        if not used[i]:
+            points, closed, _ = walk(i, 0)
+            paths.append({"points": np.array(points[:-1] if closed else points), "closed": closed, "met": [False, False]})
+    return paths
+
+
+def smooth_outlines(region: np.ndarray, zone: np.ndarray, sigma: float, shortest: float,
+                    rough: np.ndarray | None = None, coarse: float = 0.0,
+                    whole: np.ndarray | None = None) -> list[dict]:
+    """The outline of `region` where it lies in `zone`, as smooth paths: nicks and spurs narrower
+    than `sigma` are taken out of the region, then each outline is followed pixel by pixel,
+    averaged along its length, and cut where it leaves the zone.
+
+    Where the outline runs through `rough` it is averaged over `coarse` instead: there it is not an
+    edge of the mask but a border between two groups, which is only roughly known. The one average
+    passes into the other gradually. `whole`, if given, is filled with what the smooth outlines enclose."""
+    r = int(round(sigma))
+    region = np.where(zone, open_(close_(region, r), r), region)
+    contours, _ = cv2.findContours(region.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    paths = []
+    loops = []
+    for contour in contours:
+        raw = contour[:, 0, :].astype(np.float64) + 0.5
+        if len(raw) < 2 * shortest:
+            continue
+        inside = zone[contour[:, 0, 1], contour[:, 0, 0]]
+        smooth = gaussian_filter1d(raw, sigma, axis=0, mode="wrap")
+        if rough is not None:
+            share = rough[contour[:, 0, 1], contour[:, 0, 0]].astype(np.float64)
+            if share.any():
+                share = np.clip(gaussian_filter1d(share, coarse, mode="wrap"), 0.0, 1.0)[:, None]
+                smooth = smooth * (1.0 - share) + gaussian_filter1d(raw, coarse, axis=0, mode="wrap") * share
+        loops.append(smooth)
+        if not inside.any():
+            continue
+        if inside.all():
+            paths.append({"points": smooth, "closed": True, "met": [False, False]})
+            continue
+        # Start where the outline is outside the zone, so no run inside it is cut in two.
+        start = int(np.argmin(inside))
+        inside = np.roll(inside, -start)
+        smooth = np.roll(smooth, -start, axis=0)
+        edges = np.flatnonzero(np.diff(np.concatenate([[False], inside, [False]]).astype(np.int8)))
+        for a, b in zip(edges[::2], edges[1::2]):
+            if b - a >= shortest:
+                paths.append({"points": smooth[a:b], "closed": False, "met": [False, False]})
+    if whole is not None:
+        # Even-odd: an outline inside another is a hole in it.
+        cv2.fillPoly(whole, [np.round(loop * 16).astype(np.int32) for loop in loops], 1, lineType=cv2.LINE_8, shift=4)
+    return paths
+
+
+def path_length(path: dict) -> tuple[np.ndarray, float]:
+    """How far along the path each of its points is, and how long it is."""
+    points = path["points"]
+    if path["closed"]:
+        points = np.concatenate([points, points[:1]])
+    steps = np.hypot(*np.diff(points, axis=0).T)
+    return np.concatenate([[0.0], np.cumsum(steps)]), float(steps.sum())
+
+
+def dots_on(path: dict, spacing: float, count_only: bool = False):
+    """Dots along a path, `spacing` apart, measured along it. A closed path takes the whole number
+    of dots nearest to that. An open one has them centred between its ends, and they keep half a
+    space clear of an end that stops at another line, whose own dots are there."""
+    marks, total = path_length(path)
+    if path["closed"]:
+        n = max(int(round(total / spacing)), 3)
+        at = (np.arange(n) + 0.5) * total / n
+    else:
+        m0, m1 = (0.5 * spacing if met else 0.0 for met in path["met"])
+        room = total - m0 - m1
+        if room < 0:
+            return 0 if count_only else np.zeros((0, 2))
+        n = int(np.floor(room / spacing + 1e-9)) + 1
+        at = m0 + (room - (n - 1) * spacing) / 2.0 + np.arange(n) * spacing
+    if count_only:
+        return n
+    points = path["points"]
+    if path["closed"]:
+        points = np.concatenate([points, points[:1]])
+    return np.stack([np.interp(at, marks, points[:, 0]), np.interp(at, marks, points[:, 1])], axis=1)
+
+
+def furniture_paths(labels: np.ndarray, tone: dict, cfg: dict) -> list[dict]:
+    """The clean edges of the furniture, as paths on the working grid, each with its group."""
+    S, t = cfg["scale"], cfg["straight"]
+    shape = labels.shape
+    curved = poly(shape, cfg[t["curved"]], S)
+    rng = np.random.default_rng(SEED + 11)
+    paths = []
+    owned = np.isin(labels, [G[g] for g in t["apart"]])
+    # Him, grown by a pixel of the photo: an edge pixel in here runs along his outline.
+    figure = dilate(np.isin(labels, [G[g] for g in ("body", "hands", "face", "hair", "lenses")]), S)
+    for group in t["groups"]:
+        sel = labels == G[group]
+        sites = edge_sites(labels, tone["norm"], [group], S)
+        outline = sites >= 1.0
+        edge = outline if group in t["outline"] else sites > 0
+        # An edge against something that has its own outline, or against furniture already drawn, is that thing's.
+        edge = edge & ~dilate(owned, 1)
+        zone = curved if group == "chair" else np.zeros(shape, dtype=bool)
+        lines = fit_lines(edge & ~zone, t["tolerance"] * S, t["gap"] * S, t["shortest"] * S, rng)
+
+        def along_him(line: np.ndarray) -> bool:
+            """Whether most of a line lies along his outline."""
+            n = max(int(np.hypot(*(line[1] - line[0]))), 2)
+            at = np.linspace(line[0], line[1], n).astype(int)
+            return bool(figure[np.clip(at[:, 1], 0, shape[0] - 1), np.clip(at[:, 0], 0, shape[1] - 1)].mean() > 0.5)
+
+        lines = [line for line in lines if np.hypot(*(line[1] - line[0])) >= t["against"] * S or not along_him(line)]
+        lines, met = join_lines(lines, t["corner"] * S, t["shortest"] * S)
+        found = chain_lines(lines, met)
+        if zone.any():
+            found += smooth_outlines(sel, zone & ~dilate(owned, 1), t["smooth"] * S, t["shortest"] * S)
+        for path in found:
+            path["group"] = group
+        paths += found
+        owned |= sel
+    return paths
+
+
+def straighten_furniture(P: dict, labels: np.ndarray, tone: dict, cfg: dict, debug: bool = False) -> dict:
+    """Redraws the furniture's edges from clean geometry. The dots that stippled its outlines are
+    taken away, and as many are set along the fitted lines, at one spacing. Fill dots that would
+    touch a line give way to it too, and so do the rim-light dots that lay on the furniture's
+    edges and not on him. Every other point is left exactly as it was: nothing on his face, hair,
+    hands or body, and nothing of the keyboard or the phone, moves or changes."""
+    S, t = cfg["scale"], cfg["straight"]
+    paths = furniture_paths(labels, tone, cfg)
+    furniture = np.isin(P["group"], [G[g] for g in t["groups"]])
+    old = furniture & (P["kind"] == K_EDGE)
+
+    # Fill dots whose rim comes within `clear` of a line, nearest first.
+    dense = np.concatenate([dots_on(path, 0.5) for path in paths]) / S
+    near, _ = cKDTree(dense).query(np.stack([P["x"], P["y"]], axis=1))
+    gives = np.flatnonzero(furniture & (P["kind"] == K_FLAT) & (near - P["diam"] / 2.0 <= t["clear"]))
+    gives = gives[np.argsort(near[gives], kind="stable")]
+    # Rim-light dots on the fringe of the mask around the furniture.
+    is_body = labels == G["body"]
+    px = np.clip((P["x"] * S).astype(int), 0, labels.shape[1] - 1)
+    py = np.clip((P["y"] * S).astype(int), 0, labels.shape[0] - 1)
+    figure = open_(is_body, int(round(t["thin"] * S / 2.0)))
+    fringe = (P["group"] == G["body"]) & (P["kind"] == K_LINE) & ~figure[py, px] & (near <= t["fringe"])
+    old_size = float(np.sqrt(np.square(P["diam"][old]).mean()))
+    old = old | fringe
+
+    # The one spacing at which the lines take the dots there are to give: found by halving.
+    budget = int(old.sum()) + len(gives)
+    count = lambda spacing: sum(dots_on(path, spacing * S, count_only=True) for path in paths)
+    lo, hi = 0.2, 40.0
+    if not count(lo) > budget >= count(hi):
+        sys.exit("The furniture's lines cannot take the dots of its old outlines.")
+    for _ in range(60):
+        mid = (lo + hi) / 2.0
+        lo, hi = (mid, hi) if count(mid) > budget else (lo, mid)
+    spacing = hi
+    placed = [dots_on(path, spacing * S) / S for path in paths]
+    n = sum(len(xy) for xy in placed)
+    # The count falls in steps as the spacing grows. What one step leaves over stays as fill: the
+    # dots furthest from a line among those that were to give way.
+    gives = gives[:n - int(old.sum())]
+    drop = old.copy()
+    drop[gives] = True
+    assert n == int(drop.sum())
+
+    xy = np.concatenate(placed)
+    group = np.concatenate([np.full(len(dots), G[path["group"]]) for dots, path in zip(placed, paths)]).astype(P["group"].dtype)
+    et = cfg["edge_tone"]
+    # As large as the outline dots that went, taken together: the root of their mean square.
+    diam = np.full(n, old_size)
+    add = {
+        "x": xy[:, 0], "y": xy[:, 1], "diam": diam, "diam_light": diam,
+        "dark": np.full(n, q8(np.float64(et["dark"]))), "light": np.full(n, q8(np.float64(et["light"]))),
+        "depth": sample(depth_map(labels, tone["dark"], S), xy[:, 0], xy[:, 1], S),
+        "group": group, "kind": np.full(n, K_EDGE), "in_lens": np.zeros(n, dtype=bool),
+    }
+    out = {k: np.concatenate([P[k][~drop], add[k].astype(P[k].dtype)]) for k in add}
+    # The same order as before: by group, and along a Hilbert curve inside each. A stable sort,
+    # so points that were not touched keep their places among themselves.
+    rank = np.array([ORDER.index(g) for g in GROUPS])[out["group"]]
+    order = np.lexsort((hilbert(out["x"] / P["w"], out["y"] / P["h"]), rank))
+    out = {k: v[order] for k, v in out.items()}
+    out["w"], out["h"] = P["w"], P["h"]
+    # What his outline is drawn with as well: see outline_body.
+    out["line"] = {"spacing": spacing, "dot": old_size}
+    if out["diam"].max() != P["diam"].max():
+        sys.exit("The largest dot changed, so stored sizes would be scaled differently.")
+
+    lengths = [path_length(path)[1] / S for path in paths]
+    print(f"  furniture: {len(paths)} paths, {sum(lengths):.0f} px of edge, {n} dots {spacing:.3f} px apart and "
+          f"{diam[0]:.2f} px across; replaced {int(old.sum()) - int(fringe.sum())} outline dots, {len(gives)} fill dots "
+          f"and {int(fringe.sum())} rim-light dots that lay on the furniture")
+    if debug:
+        save_furniture(paths, labels, out, cfg, np.stack([P["x"][fringe], P["y"][fringe]], axis=1))
+    return out
+
+
+def save_furniture(paths: list[dict], labels: np.ndarray, P: dict, cfg: dict, fringe: np.ndarray) -> None:
+    """The fitted edges over the groups, and the new dots, for checking by eye. In magenta, the
+    rim-light dots that were taken off the furniture's edges."""
+    S = cfg["scale"]
+    k = 2
+    img = np.zeros(labels.shape + (3,), dtype=np.uint8)
+    for g, c in (("chair", (60, 40, 20)), ("desk", (20, 40, 70)), ("monitor", (25, 60, 35)), ("body", (40, 40, 40)),
+                 ("hands", (70, 50, 40)), ("keyboard", (60, 20, 60)), ("phone", (20, 60, 60)), ("face", (70, 60, 50)),
+                 ("hair", (30, 30, 30)), ("lenses", (50, 40, 80))):
+        img[labels == G[g]] = c
+    img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST)
+    for path in paths:
+        points = np.round(path["points"] * k * 16).astype(np.int32)
+        cv2.polylines(img, [points], path["closed"], (255, 80, 80), 1, lineType=cv2.LINE_AA, shift=4)
+    furniture = np.isin(P["group"], [G[g] for g in cfg["straight"]["groups"]])
+    for x, y, d, kind in zip(P["x"][furniture], P["y"][furniture], P["diam"][furniture], P["kind"][furniture]):
+        colour = (255, 220, 80) if kind == K_EDGE else (235, 235, 235)
+        cv2.circle(img, (int(round(x * S * k * 16)), int(round(y * S * k * 16))), int(round(d * S * k * 8)), colour, -1,
+                   lineType=cv2.LINE_AA, shift=4)
+    for x, y in fringe:
+        cv2.circle(img, (int(round(x * S * k * 16)), int(round(y * S * k * 16))), int(round(S * k * 8)), (255, 0, 255), 1,
+                   lineType=cv2.LINE_AA, shift=4)
+    Image.fromarray(img).save(PREVIEW_DIR / "desk-furniture.png")
+
+
+# --------------------------------------------------------------------------
+# His body: one clean outline
+# --------------------------------------------------------------------------
+
+def stamp(shape: tuple[int, int], x: np.ndarray, y: np.ndarray, radius: float, S: int) -> np.ndarray:
+    """Discs of `radius` around points, both in source pixels, drawn on the working grid."""
+    m = np.zeros(shape, dtype=np.uint8)
+    r = int(round(radius * S * 16))
+    for cx, cy in zip(np.round(x * S * 16).astype(np.int64), np.round(y * S * 16).astype(np.int64)):
+        cv2.circle(m, (int(cx), int(cy)), r, 1, -1, lineType=cv2.LINE_8, shift=4)
+    return m.astype(bool)
+
+
+def body_paths(P: dict, labels: np.ndarray, cfg: dict) -> tuple[list[dict], np.ndarray]:
+    """The outline of his body as smooth paths on the working grid, and what they enclose.
+
+    The body is its label without the fringe the mask leaves around the furniture. Its outline is
+    followed all the way round: against the open ground, and against the chair he sits in front of.
+    It is left out where he meets his own face, hair or hands, which are drawn as they were, and
+    where the desk or the monitor passes in front of him: that edge is theirs."""
+    S, t = cfg["scale"], cfg["outline"]
+    shape = labels.shape
+    figure = drop_small(open_(labels == G["body"], int(round(t["thin"] * S / 2.0))), int(t["least"] * S * S))
+    lit, shade = poly(shape, t["lit"], S), poly(shape, t["shade"], S)
+    figure = (figure | (lit & np.isin(labels, [G[g] for g in t["behind"]]))) & ~shade
+    reach = int(round(t["near"] * S))
+    taken = dilate(np.isin(labels, [G[g] for g in t["own"] + t["kept"] + t["front"]]), reach)
+    taken |= dilate(poly(shape, cfg[t["skin"]], S), reach)
+    front = np.isin(P["group"], [G[g] for g in t["front"]]) & (P["kind"] == K_EDGE)
+    taken |= stamp(shape, P["x"][front], P["y"][front], t["near"], S)
+    rough = dilate(np.isin(labels, [G[g] for g in t["behind"]]) | lit | shade, reach)
+    whole = np.zeros(shape, dtype=np.uint8)
+    paths = smooth_outlines(figure, ~taken, t["smooth"] * S, t["shortest"] * S, rough, t["coarse"] * S, whole)
+    for path in paths:
+        path["group"] = "body"
+    return paths, whole.astype(bool)
+
+
+def outline_body(P: dict, labels: np.ndarray, tone: dict, cfg: dict, debug: bool = False) -> dict:
+    """Draws his body's outline as one crisp line: back, shoulders, arms, the front of his torso,
+    trousers, legs and shoes. Its dots are set along the smoothed outline at the spacing of the
+    furniture's lines and are of their size, and each has the strength the rim light had there.
+
+    There are as many points as before. The uneven dots that marked his edge all go into the line.
+    So do the dots that drew the chair's edge where he sits against it: that edge is his outline.
+    The rest come out of his fill: the dots the line leaves outside it or passes through, the
+    farthest out first. A dot the line still touches after that moves in from it by a pixel or so.
+    Everything else is left exactly as it was: the fill and its shading inside the outline, the
+    seams of his shoes, and every point of his face, hair, lenses and hands."""
+    S, t = cfg["scale"], cfg["outline"]
+    spacing, dot = P["line"]["spacing"], P["line"]["dot"]
+    paths, inside = body_paths(P, labels, cfg)
+    placed = [dots_on(path, spacing * S) / S for path in paths]
+    xy = np.concatenate(placed)
+    n = len(xy)
+    at0 = np.stack([P["x"], P["y"]], axis=1)
+
+    px = np.clip((P["x"] * S).astype(int), 0, labels.shape[1] - 1)
+    py = np.clip((P["y"] * S).astype(int), 0, labels.shape[0] - 1)
+    body = P["group"] == G["body"]
+    dense = np.concatenate([dots_on(path, 0.5) for path in paths]) / S
+    line = cKDTree(dense)
+    near, _ = line.query(np.stack([P["x"], P["y"]], axis=1))
+
+    # The old edge: line dots along the edge of the mask. Those round the bare skin of his neck stay.
+    edge_of_mask = dilate((labels == G["body"]) & ~erode(labels != NONE, 1), int(round(t["rim"] * S)))
+    skin = dilate(poly(labels.shape, cfg[t["skin"]], S), int(round(t["near"] * S)))
+    rim = body & (P["kind"] == K_LINE) & edge_of_mask[py, px] & ~skin[py, px]
+    # The chair's edge where it runs along him, or is drawn inside his outline.
+    behind = np.isin(P["group"], [G[g] for g in t["behind"]]) & (P["kind"] == K_EDGE)
+    behind &= (near <= t["near"]) | inside[py, px]
+    drop = rim | behind
+    short = n - int(drop.sum())
+    if short < 0:
+        sys.exit("His outline is shorter than the dots that marked his edge before.")
+    # Then the dots of his that the line leaves outside it or passes through, the farthest out first.
+    # Seams of the shoes that lie along their edge are among them.
+    his = body & ~drop & ~skin[py, px]
+    out_by = np.where(inside[py, px], -near, near) + P["diam"] / 2.0      # how far a dot's rim reaches past the line
+    gives = np.flatnonzero(his & (out_by >= -t["clear"]))
+    gives = gives[np.argsort(-out_by[gives], kind="stable")][:short]
+    drop[gives] = True
+    # If the line needs more than that, the fill is thinned where it is most crowded for its size.
+    thinned = 0
+    fill = np.flatnonzero(his & ~drop & (P["kind"] == K_MAIN))
+    while int(drop.sum()) < n:
+        at = np.stack([P["x"][fill], P["y"][fill]], axis=1)
+        dist, _ = cKDTree(at).query(at, k=3)
+        cell = np.maximum(P["diam"][fill], 1e-6)
+        worst = int(np.lexsort((dist[:, 2] / cell, dist[:, 1] / cell))[0])
+        drop[fill[worst]] = True
+        fill = np.delete(fill, worst)
+        thinned += 1
+    assert n == int(drop.sum())
+
+    # Any dot of his the line still touches moves straight in from it, until its rim is clear.
+    P = {**P, "x": P["x"].copy(), "y": P["y"].copy()}
+    gy, gx = np.gradient(blur(inside.astype(np.float32), 2.0 * S))
+    moved = np.zeros(len(near), dtype=bool)
+    for _ in range(4):
+        at = np.stack([P["x"], P["y"]], axis=1)
+        near, j = line.query(at)
+        ix = np.clip((P["x"] * S).astype(int), 0, labels.shape[1] - 1)
+        iy = np.clip((P["y"] * S).astype(int), 0, labels.shape[0] - 1)
+        touch = np.flatnonzero(his & ~drop & (np.where(inside[iy, ix], -near, near) + P["diam"] / 2.0 > -t["clear"]))
+        if len(touch) == 0:
+            break
+        foot = dense[j[touch]]
+        inward = np.stack([sample(gx, foot[:, 0], foot[:, 1], S), sample(gy, foot[:, 0], foot[:, 1], S)], axis=1)
+        inward /= np.maximum(np.hypot(inward[:, 0], inward[:, 1]), 1e-9)[:, None]
+        to = foot + inward * (t["clear"] + P["diam"][touch] / 2.0 + 0.05)[:, None]
+        P["x"][touch], P["y"][touch] = to[:, 0], to[:, 1]
+        moved[touch] = True
+    moved_by = np.hypot(P["x"] - at0[:, 0], P["y"] - at0[:, 1])[moved] if moved.any() else np.zeros(1)
+
+    lt = sample(rim_tone(tone["facing"], cfg), xy[:, 0], xy[:, 1], S)
+    dark = q8(lt)
+    # As any line dot of his: a set width on the dark theme, a little wider on the light one.
+    light = q8(uncover(np.minimum(cover(dark) * cfg["line_light"], 0.97)))
+    add = {
+        "x": xy[:, 0], "y": xy[:, 1], "diam": np.full(n, dot), "diam_light": dot * cover(light) / cover(dark),
+        "dark": dark, "light": light,
+        "depth": sample(depth_map(labels, tone["dark"], S), xy[:, 0], xy[:, 1], S),
+        "group": np.full(n, G["body"]), "kind": np.full(n, K_LINE), "in_lens": np.zeros(n, dtype=bool),
+    }
+    out = {k: np.concatenate([P[k][~drop], add[k].astype(P[k].dtype)]) for k in add}
+    # The same order as before, and a stable sort, so untouched points keep their places among themselves.
+    rank = np.array([ORDER.index(g) for g in GROUPS])[out["group"]]
+    order = np.lexsort((hilbert(out["x"] / P["w"], out["y"] / P["h"]), rank))
+    out = {k: v[order] for k, v in out.items()}
+    out["w"], out["h"], out["line"] = P["w"], P["h"], P["line"]
+    if out["diam"].max() != P["diam"].max():
+        sys.exit("The largest dot changed, so stored sizes would be scaled differently.")
+
+    length = sum(path_length(path)[1] for path in paths) / S
+    print(f"  body outline: {len(paths)} paths, {length:.0f} px, {n} dots {spacing:.3f} px apart and {dot:.2f} px across; "
+          f"took {int(rim.sum())} old edge dots, {int(behind.sum())} dots of the chair's edge along him, {len(gives)} "
+          f"dots of his the line left out or crossed and {thinned} from crowded fill; moved {int(moved.sum())} dots in "
+          f"by {moved_by.mean():.2f} px on average, {moved_by.max():.2f} px at most")
+    if debug:
+        save_outline(paths, labels, out, cfg, at0[drop])
+    return out
+
+
+def save_outline(paths: list[dict], labels: np.ndarray, P: dict, cfg: dict, gone: np.ndarray) -> None:
+    """His outline over the groups, with his dots, for checking by eye. In magenta, the dots that went into it."""
+    S = cfg["scale"]
+    k = 2
+    img = np.zeros(labels.shape + (3,), dtype=np.uint8)
+    for g, c in (("chair", (60, 40, 20)), ("desk", (20, 40, 70)), ("monitor", (25, 60, 35)), ("body", (40, 40, 40)),
+                 ("hands", (70, 50, 40)), ("keyboard", (60, 20, 60)), ("phone", (20, 60, 60)), ("face", (70, 60, 50)),
+                 ("hair", (30, 30, 30)), ("lenses", (50, 40, 80))):
+        img[labels == G[g]] = c
+    img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST)
+    for path in paths:
+        points = np.round(path["points"] * k * 16).astype(np.int32)
+        cv2.polylines(img, [points], path["closed"], (255, 80, 80), 1, lineType=cv2.LINE_AA, shift=4)
+    mark = lambda x, y, d, colour, width: cv2.circle(
+        img, (int(round(x * S * k * 16)), int(round(y * S * k * 16))), int(round(d * S * k * 8)), colour, width,
+        lineType=cv2.LINE_AA, shift=4)
+    for x, y in gone:
+        mark(x, y, 1.0, (255, 0, 255), 1)
+    shown = np.isin(P["group"], [G[g] for g in ("body", "chair")])
+    for x, y, d, kind, group in zip(P["x"][shown], P["y"][shown], P["diam"][shown], P["kind"][shown], P["group"][shown]):
+        colour = (255, 220, 80) if kind == K_LINE else (150, 110, 60) if group == G["chair"] else (235, 235, 235)
+        mark(x, y, d, colour, -1)
+    Image.fromarray(img).save(PREVIEW_DIR / "desk-outline.png")
 
 
 # --------------------------------------------------------------------------
@@ -1462,9 +1766,8 @@ def write_bin(path: Path, P: dict) -> dict:
     return {"sizeMax": size_max, "offsets": offsets, "bytes": len(blob)}
 
 
-def read_bin(path: Path, rule: dict) -> dict:
-    """Read a file back exactly as the site will, so renders come from the stored data.
-    `rule` is the picture's dot size rule, one of RULES."""
+def read_bin(path: Path) -> dict:
+    """Read a file back exactly as the site will, so renders come from the stored data."""
     blob = path.read_bytes()
     magic, version, hsize, n, w, h, size_max, _ = HEADER.unpack_from(blob, 0)
     assert magic == b"NRKP" and version == 1
@@ -1479,7 +1782,6 @@ def read_bin(path: Path, rule: dict) -> dict:
         "diam": out["size"] / 255.0 * size_max * h,
         "dark": out["brightness"] / 255.0, "light": out["ink"] / 255.0,
         "depth": out["depth"] / 127.0, "group": out["group"].astype(np.uint8), "w": w, "h": h,
-        "rule": rule,
     }
 
 
@@ -1488,7 +1790,7 @@ def theme_diameter(P: dict, theme: str) -> np.ndarray:
     if theme == "dark":
         return P["diam"]
     sized = np.isin(P["group"], [G[g] for g in SIZED_GROUPS])
-    return np.where(sized, P["diam"] * cover(P["light"], P["rule"]) / cover(P["dark"], P["rule"]), P["diam"])
+    return np.where(sized, P["diam"] * cover(P["light"]) / cover(P["dark"]), P["diam"])
 
 
 def live_tone(s: np.ndarray) -> np.ndarray:
@@ -1522,6 +1824,65 @@ def live_dark(P: dict, levels: dict) -> np.ndarray:
     return dark
 
 
+def screen_light(P: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Per point, how much of the screen's light it catches and how much of the light's rim it is,
+    both 0..1: sceneLife in lib/particles/scene.ts, step for step.
+
+    The screen is the edge of the monitor on his side. Light from it falls off with distance, and
+    what has to pass through him, or through the desk, is lost on the way. So the side of him that
+    faces the screen is lit, his back and his legs are not, and the edges that face it get a rim."""
+    t = LIVE["light"]
+    aspect = P["w"] / P["h"]
+    x, y, group = P["x"] / P["w"], P["y"] / P["h"], P["group"]
+    light, rim = np.zeros(len(x)), np.zeros(len(x))
+    monitor, face = group == G["monitor"], group == G["face"]
+    if not monitor.any() or not face.any():
+        return light, rim
+
+    # The edge of the monitor on the side of his face, from its top to its bottom. The stand reaches
+    # lower than the screen but lies further from him.
+    middle = lambda sel: (x[sel].min() + x[sel].max()) / 2.0
+    side = -1.0 if middle(monitor) > middle(face) else 1.0
+    nearest = x[monitor].min() if side < 0 else x[monitor].max()
+    edge = monitor & ((x - nearest) * -side <= t["screen_edge"])
+    top, bottom = y[edge].min(), y[edge].max()
+    ends = t["screen_ends"] * (bottom - top)
+    ax, ay = (x[edge & (y <= top + ends)] * side).max() * side * aspect, top
+    bx, by = (x[edge & (y >= bottom - ends)] * side).max() * side * aspect, bottom
+
+    # What is solid, as a grid over the picture. Lengths across are in image heights, like those down.
+    cell = t["cell"]
+    cols, rows = int(np.ceil(aspect / cell)), int(np.ceil(1.0 / cell))
+    solid = np.zeros((rows, cols), dtype=np.uint8)
+    blocks = np.isin(group, [G[g] for g in t["solid"]])
+    solid[np.minimum((y[blocks] / cell).astype(int), rows - 1), np.minimum((x[blocks] * aspect / cell).astype(int), cols - 1)] = 1
+    solid = cv2.dilate(solid, np.ones((3, 3), dtype=np.uint8))
+
+    # The nearest place on the screen's edge, and how much solid lies on the straight way there.
+    px = x * aspect
+    along = np.clip(((px - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0.0, 1.0)
+    to_x, to_y = ax + (bx - ax) * along, ay + (by - ay) * along
+    away = np.hypot(to_x - px, to_y - y)
+    steps = np.floor(np.minimum(away, t["deepest"]) / cell).astype(int)
+    met = np.zeros(len(x))
+    for k in range(int(steps.max())):
+        at = (k + 0.5) * cell / np.maximum(away, 1e-12)
+        col = np.clip(np.floor((px + (to_x - px) * at) / cell).astype(int), 0, cols - 1)
+        row = np.clip(np.floor((y + (to_y - y) * at) / cell).astype(int), 0, rows - 1)
+        met += np.where(steps > k, solid[row, col], 0)
+    inside = np.maximum(met * cell - t["skin"], 0.0)
+
+    fall = 1.0 / (1.0 + np.square(away / t["reach"]))
+    for name, (share, floor, soak, edge_share) in t["groups"].items():
+        sel = group == G[name]
+        light[sel] = share * fall[sel] * (floor + (1.0 - floor) * np.exp(-inside[sel] / soak))
+        rim[sel] = edge_share * fall[sel] * np.exp(-inside[sel] / t["rim_depth"])
+    # The edge of the monitor itself.
+    line = np.exp(-np.square(away / t["screen_line"]))
+    light[monitor], rim[monitor] = line[monitor], line[monitor]
+    return light, rim
+
+
 def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.ndarray:
     """Draw the points as antialiased discs, as the page draws them (see LIVE).
 
@@ -1534,15 +1895,10 @@ def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.nd
     dark = live_dark(P, levels or {})
     if theme == "dark":
         scale = np.where(lens, scale, scale * (1.0 - LIVE["highlight_trim"] * smoothstep(0.6, 1.0, dark)))
-    radius = theme_diameter(P, theme) * k * 0.5 * scale
-    # Tiny dots are drawn larger on an oversized canvas and averaged down.
-    ss = int(np.clip(np.ceil(1.5 / max(float(np.median(radius)), 1e-3)), 1, max(1, 4400 // width)))
-    Wc, Hc = width * ss, height * ss
-    cx, cy, rad = P["x"] * k * ss, P["y"] * k * ss, radius * ss
 
     strength = (dark if theme == "dark" else P["light"]).astype(np.float64)
     ink = np.array(THEMES[theme]["ink"], dtype=np.float64) / 255.0
-    colour = np.tile(ink, (len(cx), 1))
+    colour = np.tile(ink, (len(strength), 1))
     if theme == "dark":
         toned = live_tone(strength)
         held = np.isin(P["group"], [G[g] for g in LIVE["held_dark"]])
@@ -1559,6 +1915,23 @@ def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.nd
         t = LENS_LIGHT["min_shade"] + (1.0 - LENS_LIGHT["min_shade"]) * t
         colour[lens] = violet * (1.0 - t) + ink * t
         strength = np.where(lens, LENS_LIGHT["min_alpha"] + (1.0 - LENS_LIGHT["min_alpha"]) * strength, strength)
+
+    # The light of the screen, at the level it rests at. What it lights takes its colour, and on the
+    # dark theme is drawn a little stronger and larger, by how far it is from full strength.
+    lv = LIVE["light"]
+    lit, edge = (a * lv["at_rest"] for a in screen_light(P))
+    t = np.minimum(lv["tint"] * lit + lv["rim_tint"] * edge, lv["most"])[:, None]
+    colour = colour * (1.0 - t) + np.array(lv["colour"][theme], dtype=np.float64) / 255.0 * t
+    if theme == "dark":
+        room = 1.0 - strength
+        strength = strength * (1.0 + (lv["lift"] * lit + lv["rim_lift"] * edge) * room)
+        scale = scale * (1.0 + lv["grow"] * lit * room)
+
+    radius = theme_diameter(P, theme) * k * 0.5 * scale
+    # Tiny dots are drawn larger on an oversized canvas and averaged down.
+    ss = int(np.clip(np.ceil(1.5 / max(float(np.median(radius)), 1e-3)), 1, max(1, 4400 // width)))
+    Wc, Hc = width * ss, height * ss
+    cx, cy, rad = P["x"] * k * ss, P["y"] * k * ss, radius * ss
 
     # The soft edge below adds a little area to every disc, which matters for dots under
     # a pixel wide. This factor gives each dot exactly the light of its true area.
@@ -1614,8 +1987,7 @@ def save_webp(path: Path, rgba: np.ndarray) -> None:
     im.save(path, format="WEBP", quality=84, alpha_quality=70, method=6)
 
 
-# Images that get still images, and their width in pixels. The portrait has none: the page draws
-# him in square pixels wherever the particles do not run.
+# The still images, and their width in pixels.
 STILLS = {"desk": 2880}
 
 
@@ -1723,7 +2095,8 @@ def build_desk(count: int, remask: bool = False, quiet: bool = False, debug: boo
     rng = np.random.default_rng(SEED + 1)
     pts = place_points(labels, parts, tone, cfg, count, rng)
     P = finish_points(pts, labels, tone, cfg, (h, w))
-    P["rule"] = COVER
+    P = straighten_furniture(P, labels, tone, cfg, debug)
+    P = outline_body(P, labels, tone, cfg, debug)
     if debug:
         for key in ("dark", "light"):
             save_png(PREVIEW_DIR / f"{name}-tone-{key}.png", tone[key])
@@ -1731,38 +2104,13 @@ def build_desk(count: int, remask: bool = False, quiet: bool = False, debug: boo
             "tone": tone, "mask_ok": mask_ok, "cfg": cfg}
 
 
-def build_portrait(remask: bool = False, quiet: bool = False, debug: bool = False) -> dict:
-    """Everything up to the final points for the portrait. The photo is worked on at its own size."""
-    name, cfg = "portrait", PORTRAIT
-    rgb = load_rgb(SRC_DIR / cfg["file"])
-    h, w = rgb.shape[:2]
-    alpha, how = get_mask(name, rgb, remask)
-    if not quiet:
-        print(f"{name}: {w}x{h}, mask {how} ({(alpha > 0.5).mean() * 100:.1f}% of the frame)")
-    mask_ok = quiet or check_portrait_mask(alpha, cfg)
-    # A hand-edited mask may hold more than one piece. Only he is kept.
-    solid = largest(alpha > 0.5)
-
-    labels, neck = portrait_groups(rgb, solid, cfg)
-    tone = portrait_tone(rgb, solid, labels, neck, cfg)
-    P = portrait_points(solid, labels, tone, cfg)
-    if debug:
-        for key in ("dark", "light"):
-            save_png(PREVIEW_DIR / f"{name}-tone-{key}.png", tone[key])
-    return {"P": P, "rgb_src": rgb, "alpha_src": alpha, "rgb": rgb, "labels": labels,
-            "tone": tone, "mask_ok": mask_ok, "cfg": cfg}
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--count", type=int, default=DEFAULT_COUNT,
-                    help="points in the desk scene (the portrait has one per place of its lattice)")
-    ap.add_argument("--remask", action="store_true", help="rebuild the masks, discarding hand edits")
-    ap.add_argument("--only", choices=list(IMAGES),
-                    help="build one image only; the other keeps its files and its entry in particles.json")
+    ap.add_argument("--count", type=int, default=DEFAULT_COUNT, help="points in the scene")
+    ap.add_argument("--remask", action="store_true", help="rebuild the mask, discarding hand edits")
     ap.add_argument("--debug", action="store_true", help="also save the tone maps to scripts/previews")
     ap.add_argument("--covers", action="store_true",
-                    help="only redraw the cover images from the stored points, and note them in particles.json")
+                    help="only redraw the cover image from the stored points, and note it in particles.json")
     ap.add_argument("--stills", action="store_true",
                     help="only redraw the still images from the stored points; nothing else is written")
     args = ap.parse_args()
@@ -1771,21 +2119,20 @@ def main() -> None:
         d.mkdir(parents=True, exist_ok=True)
     if args.stills:
         for name in STILLS:
-            save_stills(name, read_bin(OUT_DIR / f"{name}.bin", RULES[name]))
+            save_stills(name, read_bin(OUT_DIR / f"{name}.bin"))
             print(f"{name}: " + ", ".join(f"{name}-{theme}.webp" for theme in THEMES))
         return
     path = OUT_DIR / "particles.json"
     if args.covers:
         stored = json.loads(path.read_text())
         for name in COVERS:
-            stored["images"][name]["cover"] = save_cover(name, read_bin(OUT_DIR / f"{name}.bin", RULES[name]))
+            stored["images"][name]["cover"] = save_cover(name, read_bin(OUT_DIR / f"{name}.bin"))
             print(f"{name}: {stored['images'][name]['cover']}")
         path.write_text(json.dumps(stored, indent=2) + "\n")
         return
     originals = {n: SRC_DIR / c["file"] for n, c in IMAGES.items()}
     before = {n: sha256(p) for n, p in originals.items()}
 
-    rule = lambda r: {"base": r["base"], "power": r["power"], "groups": SIZED_GROUPS}
     manifest = {
         "version": 1,
         "groups": GROUPS,
@@ -1794,13 +2141,10 @@ def main() -> None:
         "attributes": [{"name": k, "type": t} for k, t in ATTRS],
         "notes": {
             "layout": "After the header, one whole array per attribute, in the order listed.",
-            "count": "Each image has its own number of points. The portrait has one for every place of "
-                     "its lattice inside his outline; the desk scene has a set number.",
             "x, y": "0..65535 across the image width and height, origin top left.",
             "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height. On the light "
                     "theme, dots of the groups in dotSize.groups are drawn at size * cover(ink / 255) / "
-                    "cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power. The rule is the "
-                    "image's own dotSize where it has one, and the one at the top otherwise. "
+                    "cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power. "
                     "Dots of the other groups have the same diameter on both themes.",
             "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark "
                           "theme: such dots are dark hair and cloth, which show on the light theme only.",
@@ -1811,35 +2155,25 @@ def main() -> None:
                       "t = minShade + (1 - minShade) * s ^ shadeGamma, at alpha minAlpha + (1 - minAlpha) * s, "
                       "where s is its ink strength; see lensLight.",
             "depth": "-127..127, nearer is larger. Made up for parallax, not measured.",
-            "group": "Index into groups. Lens points are always inside a lens. The portrait has none: he "
-                     "wears no glasses in it. In the desk image the lenses are clear: face points inside a "
-                     "lens are skin and eyes seen through the glass, and lens points are the violet reflection.",
+            "group": "Index into groups. Lens points are always inside a lens. The lenses are clear: face "
+                     "points inside a lens are skin and eyes seen through the glass, and lens points are "
+                     "the violet reflection.",
             "bounds": "Box around all points as [left, top, right, bottom], 0..1 of the image.",
             "order": "Lenses first, then " + ", ".join(ORDER[1:]) + ". Inside a group points follow a "
                      "Hilbert curve.",
-            "lattice": "Portrait only: its dots sit on an even triangular lattice. pitch is the distance "
-                       "between neighbours as a share of the image width; rows are pitch * sqrt(3) / 2 apart.",
-            "focus": "Portrait only: the place between his eyes, 0..1 of the image. The points gather from there.",
         },
         "lensLight": {"shadeGamma": LENS_LIGHT["shade_gamma"], "minShade": LENS_LIGHT["min_shade"],
                       "minAlpha": LENS_LIGHT["min_alpha"]},
-        "dotSize": rule(COVER),
+        "dotSize": {"base": COVER["base"], "power": COVER["power"], "groups": SIZED_GROUPS},
         "images": {},
     }
-    # An image that is not built now keeps the entry it has.
-    names = [args.only] if args.only else list(IMAGES)
-    if args.only:
-        if not path.exists():
-            sys.exit("--only needs a particles.json from a full run to keep the other image's entry.")
-        manifest["images"] = {n: e for n, e in json.loads(path.read_text())["images"].items() if n != args.only}
-        manifest["images"].get("desk", {}).setdefault("count", DEFAULT_COUNT)
 
     all_ok = True
-    for name in names:
-        B = build_portrait(args.remask, debug=args.debug) if name == "portrait" else build_desk(args.count, args.remask, debug=args.debug)
+    for name in IMAGES:
+        B = build_desk(args.count, args.remask, debug=args.debug)
         all_ok &= B["mask_ok"]
         info = write_bin(OUT_DIR / f"{name}.bin", B["P"])
-        P = read_bin(OUT_DIR / f"{name}.bin", RULES[name])      # everything below is drawn from the stored file
+        P = read_bin(OUT_DIR / f"{name}.bin")      # everything below is drawn from the stored file
         count = len(P["x"])
         assert count == len(B["P"]["x"])
 
@@ -1856,58 +2190,38 @@ def main() -> None:
         counts = {g: int((P["group"] == G[g]).sum()) for g in GROUPS}
         dl = theme_diameter(P, "light")
         seen = P["dark"] > 0
-        entry = {
+        manifest["images"][name] = {
             "file": f"{name}.bin", "count": count, "width": P["w"], "height": P["h"], "sizeMax": info["sizeMax"],
             "bounds": [round(float(P["x"].min() / P["w"]), 4), round(float(P["y"].min() / P["h"]), 4),
                        round(float(P["x"].max() / P["w"]), 4), round(float(P["y"].max() / P["h"]), 4)],
             "bytes": info["bytes"], "offsets": info["offsets"],
             "groupCounts": {g: c for g, c in counts.items() if c},
             "unseenOnDark": int((~seen).sum()),
-            **({"stills": {t: f"{name}-{t}.webp" for t in THEMES}} if name in STILLS else {}),
+            "stills": {t: f"{name}-{t}.webp" for t in THEMES},
+            "cover": save_cover(name, P),
         }
-        if name == "portrait":
-            cfg = B["cfg"]
-            entry["dotSize"] = rule(HALFTONE)
-            entry["lattice"] = {"pitch": round(cfg["pitch"] / P["w"], 6)}
-            entry["focus"] = [round(cfg["eyes"][0] / P["w"], 4), round(cfg["eyes"][1] / P["h"], 4)]
-        if name in COVERS:
-            entry["cover"] = save_cover(name, P)
-        manifest["images"][name] = entry
         share = lambda *gs: sum(counts[g] for g in gs) / count * 100
         print(f"  {count} points, {info['bytes'] / 1024:.0f} KB")
         print("  " + ", ".join(f"{g} {c}" for g, c in counts.items() if c))
-        if name == "desk":
-            print(f"  head {share('face', 'hair', 'lenses'):.1f}%, hands and keyboard {share('hands', 'keyboard'):.1f}%, "
-                  f"rest {share('body', 'chair', 'desk', 'phone', 'monitor'):.1f}%")
+        print(f"  head {share('face', 'hair', 'lenses'):.1f}%, hands and keyboard {share('hands', 'keyboard'):.1f}%, "
+              f"rest {share('body', 'chair', 'desk', 'phone', 'monitor'):.1f}%")
         pc = lambda a: ", ".join(f"{v:.2f}" for v in np.percentile(a, [1, 25, 50, 75, 99]))
         print(f"  dot diameter in source pixels (1st, 25th, 50th, 75th, 99th percentile): "
               f"dark {pc(P['diam'][seen])}; light {pc(dl)}; largest {P['diam'].max():.2f} / {dl.max():.2f}")
         print(f"  points not seen on the dark theme (dark hair and cloth, seen on the light theme): {int((~seen).sum())}")
-        if name == "desk":
-            print(f"  lens points outside a lens: {stray}; face points seen through the lenses: {through}")
-            all_ok &= stray == 0 and others == through
-        else:
-            # Every dot must sit on the kept side of the outline, and on the lattice.
-            mask = B["alpha_src"] > 0.5
-            outside = int((~mask[np.clip(P["y"].astype(int), 0, P["h"] - 1), np.clip(P["x"].astype(int), 0, P["w"] - 1)]).sum())
-            near, _ = cKDTree(np.stack([P["x"], P["y"]], axis=1)).query(np.stack([P["x"], P["y"]], axis=1), k=2)
-            off = float(np.abs(near[:, 1] - B["cfg"]["pitch"]).max())
-            print(f"  dots outside the outline: {outside}; lens points: {int(is_lens.sum())}; "
-                  f"nearest neighbour is one pitch away to within {off:.3f} px")
-            all_ok &= outside == 0 and not is_lens.any() and off < 0.05
+        print(f"  lens points outside a lens: {stray}; face points seen through the lenses: {through}")
+        all_ok &= stray == 0 and others == through
 
-        if name in STILLS:
-            save_stills(name, P)
+        save_stills(name, P)
         save_overlays(name, B["rgb_src"], B["alpha_src"], B["rgb"], B["labels"])
         save_previews(name, P, B["rgb_src"], B["alpha_src"])
 
-    manifest["images"] = {n: manifest["images"][n] for n in IMAGES if n in manifest["images"]}
     path.write_text(json.dumps(manifest, indent=2) + "\n")
 
     after = {n: sha256(p) for n, p in originals.items()}
     if before != after:
         sys.exit("An original in assets-src changed during the run. This must never happen.")
-    print("originals untouched (hashes match)")
+    print("original untouched (hash matches)")
     if not all_ok:
         sys.exit("One or more checks failed, see above.")
 

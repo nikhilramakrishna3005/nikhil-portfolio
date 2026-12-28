@@ -304,8 +304,6 @@ export type Site = {
   resume: Link & { format: string };
   /** The hero's button, which leads to the featured project. */
   work: Link;
-  /** Text read out for the portrait where it is drawn in dots. */
-  portrait: string;
   /** Text read out for the hero's portrait, which is drawn in squares. */
   pixelPortrait: string;
   whatIDo: {
@@ -401,7 +399,6 @@ export const site: Site = {
   profiles: [profiles.github, profiles.linkedin],
   resume: { label: "Resume", href: "/resume.pdf", format: "PDF" },
   work: { label: "View work", href: onHome(ids.featured) },
-  portrait: "Portrait of Nikhil Rama Krishna, drawn in dots.",
   pixelPortrait: "Portrait of Nikhil Rama Krishna, drawn in square pixels.",
   whatIDo: {
     heading: "What I do",

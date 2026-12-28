@@ -1,134 +1,239 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { arrange, pairPoints } from "./pairing.ts";
-import { INK, LENS, type Shape } from "./shape.ts";
+import { readPixels } from "../portrait/pixels.ts";
+import { FACE, HAIR, pairSquares, REST, squareParts, type Squares } from "./pairing.ts";
+import { HEAD, INK, LENS, type Shape } from "./shape.ts";
 
 const groups = ["face", "hair", "lenses", "hands", "body", "chair", "desk", "keyboard", "phone", "monitor"];
 
-/** An image with the given number of points in each group, laid out in rows. Every `unseen`-th point has no strength on dark. */
-function image(counts: Record<string, number>, unseen = 0): Shape {
+/** A scene with the given number of points in each group, each group a band across it, laid out in rows. */
+function scene(counts: Record<string, number>): Shape {
   const count = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const position = new Float32Array(count * 3);
   const look = new Float32Array(count * 4);
-  const kind = new Float32Array(count * 3);
+  const kind = new Float32Array(count * 2);
   const group = new Uint8Array(count);
   const side = Math.ceil(Math.sqrt(count));
   let i = 0;
   for (const [name, n] of Object.entries(counts)) {
     for (let k = 0; k < n; k++, i++) {
       position.set([(i % side) / side, Math.floor(i / side) / side, 0], i * 3);
-      look.set([0.004, 0.005, unseen && i % unseen === 0 ? 0 : 0.5 + (i % 7) / 20, 0.8], i * 4);
-      kind.set([name === "lenses" ? LENS : INK, 1, name === "body" ? 1 : 0], i * 3);
+      look.set([0.004, 0.005, 0.5 + (i % 7) / 20, 0.8], i * 4);
+      kind.set([name === "lenses" ? LENS : INK, 1], i * 2);
       group[i] = groups.indexOf(name);
     }
   }
-  return { count, aspect: 1, position, look, kind, lenses: [0.5, 0.5, 0.5, 0.5], focus: [0.5, 0.5], group, head: [0.5, 0.3, 0.5] };
+  return { count, aspect: 1, position, look, kind, lenses: [0.5, 0.1, 0.1, 0.05], group, head: [0.5, 0.3, 0.5] };
 }
 
-const portrait = { face: 90, hair: 140, body: 150 };
-const desk = { face: 12, hair: 14, lenses: 4, hands: 8, body: 30, chair: 10, desk: 9, keyboard: 5, phone: 2, monitor: 6 };
+/** A picture from rows of characters: "0" for an empty cell, or a level. */
+function squares(grid: string[]): Squares {
+  const col: number[] = [];
+  const row: number[] = [];
+  const level: number[] = [];
+  grid.forEach((line, r) => {
+    [...line].forEach((cell, c) => {
+      if (cell === "0") return;
+      col.push(c);
+      row.push(r);
+      level.push(Number(cell));
+    });
+  });
+  return { count: col.length, cols: grid[0].length, rows: grid.length, col: Uint16Array.from(col), row: Uint16Array.from(row), level: Uint8Array.from(level) };
+}
 
-describe("pairPoints", () => {
-  test("gives every point of the second image to one point of the first when both are the same size", () => {
-    const from = image({ face: 30, hair: 30, lenses: 4, body: 36 });
-    const to = image(desk);
-    const { order, carries } = pairPoints(from, to, groups);
-    assert.equal(order.length, 100);
-    assert.deepEqual([...order].sort((a, b) => a - b), Array.from({ length: 100 }, (_, i) => i));
-    assert.ok(carries.every((carried) => carried === 1));
+/** A small picture of him: hair around a face, and a collar under his chin. 9 of hair, 9 of face, 11 of collar. */
+const small = squares(["01110", "12221", "12221", "12221", "11011", "00000", "11111", "01010"]);
+/** The desk scene, a hundredth of its size. */
+const desk = { lenses: 7, face: 43, hair: 20, hands: 21, keyboard: 9, body: 49, chair: 16, desk: 25, phone: 3, monitor: 7 };
+/** The picture the site draws, and a scene with as many points in each group as the site's. */
+const real = readPixels(JSON.parse(readFileSync(new URL("../portrait/portrait-pixels.json", import.meta.url), "utf8")));
+const full = { lenses: 653, face: 4348, hair: 1999, hands: 2066, keyboard: 934, body: 4882, chair: 1577, desk: 2506, phone: 320, monitor: 715 };
+
+const nameOf = (to: Shape, point: number) => groups[to.group[point]];
+const madeBy = (picture: Squares, to: Shape, part: number) => {
+  const parts = squareParts(picture);
+  const { becomes } = pairSquares(picture, to, groups);
+  const made: Record<string, number> = {};
+  becomes.forEach((point, square) => {
+    if (parts[square] === part) made[nameOf(to, point)] = (made[nameOf(to, point)] ?? 0) + 1;
+  });
+  return made;
+};
+
+describe("squareParts", () => {
+  test("level 2 is his face, the edges down to his chin are his hair, and those under it his collar", () => {
+    const parts = squareParts(small);
+    const count = (part: number) => parts.filter((value) => value === part).length;
+    assert.deepEqual([count(FACE), count(HAIR), count(REST)], [9, 9, 11]);
+    small.level.forEach((level, i) => assert.equal(parts[i] === FACE, level === 2));
+    small.row.forEach((row, i) => {
+      if (small.level[i] === 1) assert.equal(parts[i], row <= 3 ? HAIR : REST);
+    });
   });
 
-  test("lets as many points carry the change as the second image has, each to a place of its own", () => {
-    const from = image(portrait);
-    const to = image(desk);
-    const { order, carries } = pairPoints(from, to, groups);
-    const carriers = [...carries.keys()].filter((i) => carries[i]);
-    assert.equal(order.length, from.count);
-    assert.equal(carriers.length, to.count);
-    assert.deepEqual(carriers.map((i) => order[i]).sort((a, b) => a - b), Array.from({ length: to.count }, (_, i) => i));
-  });
-
-  test("takes from each group what that group is going to make", () => {
-    const from = image(portrait);
-    const to = image(desk);
-    const { order, carries } = pairPoints(from, to, groups);
-    const made = (source: string) =>
-      [...carries.keys()].filter((i) => carries[i] && from.group[i] === groups.indexOf(source)).map((i) => groups[to.group[order[i]]]);
-    // Cloth stays cloth, a face makes the head's skin, the lenses, the hands and the keys, and hair the rest.
-    assert.deepEqual(new Set(made("body")), new Set(["body"]));
-    assert.deepEqual(new Set(made("face")), new Set(["face", "lenses", "hands", "keyboard"]));
-    assert.deepEqual(new Set(made("hair")), new Set(["hair", "chair", "monitor", "phone", "desk"]));
-    assert.equal(made("body").length, 30);
-    assert.equal(made("face").length, 12 + 4 + 8 + 5);
-  });
-
-  test("picks the points that can be seen on the dark theme before those that cannot", () => {
-    const from = image(portrait, 3);
-    const to = image(desk);
-    const { carries } = pairPoints(from, to, groups);
-    const body = groups.indexOf("body");
-    const chosen = [...carries.keys()].filter((i) => carries[i] && from.group[i] === body);
-    assert.equal(chosen.length, 30);
-    assert.ok(chosen.every((i) => from.look[i * 4 + 2] > 0));
-  });
-
-  test("sends every other point after a carrier of its own group, at the same time", () => {
-    const from = image(portrait);
-    const to = image(desk);
-    const { order, stage, carries } = pairPoints(from, to, groups);
-    for (let i = 0; i < from.count; i++) {
-      if (carries[i]) continue;
-      const led = [...carries.keys()].some(
-        (c) =>
-          carries[c] &&
-          from.group[c] === from.group[i] &&
-          order[c] === order[i] &&
-          stage[c * 3] === stage[i * 3] &&
-          stage[c * 3 + 1] === stage[i * 3 + 1] &&
-          stage[c * 3 + 2] === stage[i * 3 + 2],
-      );
-      assert.ok(led, `point ${i} follows no carrier of its group`);
-    }
-  });
-
-  test("refuses a first image with fewer points than the second", () => {
-    assert.throws(() => pairPoints(image(desk), image(portrait), groups));
+  test("the site's picture has all three, and every square is in one of them", () => {
+    const parts = squareParts(real);
+    const count = (part: number) => parts.filter((value) => value === part).length;
+    assert.equal(count(FACE), real.level.filter((level) => level === 2).length);
+    assert.ok(count(HAIR) > 0 && count(REST) > 0);
+    assert.equal(count(FACE) + count(HAIR) + count(REST), real.count);
   });
 });
 
-describe("arrange", () => {
-  test("gives the second image one point for each point of the first", () => {
-    const from = image(portrait);
-    const to = image(desk);
-    const pairing = pairPoints(from, to, groups);
-    const arranged = arrange(to, pairing);
-    assert.equal(arranged.count, from.count);
-    assert.equal(arranged.position.length, from.count * 3);
-    assert.equal(arranged.look.length, from.count * 4);
-    assert.equal(arranged.stage, pairing.stage);
+describe("pairSquares", () => {
+  test("gives every square one point of the scene, and no point to two squares", () => {
+    for (const [picture, to] of [[small, scene(desk)], [real, scene(full)]] as const) {
+      const { becomes, carries, source } = pairSquares(picture, to, groups);
+      assert.equal(becomes.length, picture.count);
+      assert.equal(new Set(becomes).size, picture.count);
+      assert.equal(carries.filter((carried) => carried === 1).length, picture.count);
+      becomes.forEach((point, square) => {
+        assert.equal(carries[point], 1);
+        assert.equal(source[point], square);
+      });
+    }
   });
 
-  test("keeps what a carrier lands on and takes all strength from a point that only follows", () => {
-    const from = image(portrait);
-    const to = image(desk);
-    const pairing = pairPoints(from, to, groups);
-    const arranged = arrange(to, pairing);
-    let shown = 0;
-    for (let i = 0; i < from.count; i++) {
-      const target = pairing.order[i];
-      assert.equal(arranged.position[i * 3], to.position[target * 3]);
-      assert.equal(arranged.position[i * 3 + 1], to.position[target * 3 + 1]);
-      if (pairing.carries[i]) {
-        assert.equal(arranged.look[i * 4 + 2], to.look[target * 4 + 2]);
-        assert.equal(arranged.look[i * 4 + 3], to.look[target * 4 + 3]);
-        assert.equal(arranged.kind[i * 3], to.kind[target * 3]);
-        shown++;
-      } else {
-        assert.equal(arranged.look[i * 4 + 2], 0);
-        assert.equal(arranged.look[i * 4 + 3], 0);
-        assert.equal(arranged.kind[i * 3], INK);
+  test("sends his face to the skin of the head, his hair to the hair, and the rest to everything else", () => {
+    for (const [picture, to] of [[small, scene(desk)], [real, scene(full)]] as const) {
+      assert.deepEqual(Object.keys(madeBy(picture, to, FACE)).filter((name) => !["face", "lenses"].includes(name)), []);
+      assert.deepEqual(Object.keys(madeBy(picture, to, HAIR)), ["hair"]);
+      assert.deepEqual(Object.keys(madeBy(picture, to, REST)).filter((name) => HEAD.includes(name)), []);
+    }
+  });
+
+  test("shares the rest among the other things by how many points each has", () => {
+    const to = scene(full);
+    const made = madeBy(real, to, REST);
+    const rest = Object.values(made).reduce((sum, n) => sum + n, 0);
+    const room = Object.entries(full).filter(([name]) => !HEAD.includes(name)).reduce((sum, [, n]) => sum + n, 0);
+    for (const [name, n] of Object.entries(full)) {
+      if (HEAD.includes(name)) continue;
+      assert.ok(Math.abs((made[name] ?? 0) - (rest * n) / room) <= 1, `${name} gets ${made[name]} of ${rest}`);
+    }
+    // Every kind of thing gets at least one square to grow from.
+    assert.deepEqual(Object.keys(made).sort(), Object.keys(full).filter((name) => !HEAD.includes(name)).sort());
+  });
+
+  test("takes the points a part lands on from all over what it makes", () => {
+    const to = scene(full);
+    const { carries } = pairSquares(real, to, groups);
+    // The face's squares land in every tenth of the scene's face points, in the file's order.
+    const face = [...carries.keys()].filter((point) => nameOf(to, point) === "face");
+    for (let tenth = 0; tenth < 10; tenth++) {
+      const part = face.slice(Math.floor((tenth * face.length) / 10), Math.floor(((tenth + 1) * face.length) / 10));
+      const landed = part.filter((point) => carries[point]).length;
+      assert.ok(landed > 0, `no square lands in tenth ${tenth} of the face`);
+    }
+  });
+
+  test("keeps the squares of a part in order, across and down", () => {
+    const to = scene(full);
+    const parts = squareParts(real);
+    const { becomes } = pairSquares(real, to, groups);
+    // Of two face squares far apart in height, the upper lands higher. The same across, within a row.
+    const face = [...becomes.keys()].filter((square) => parts[square] === FACE);
+    let asked = 0;
+    let kept = 0;
+    for (let a = 0; a < face.length; a += 7) {
+      for (let b = a + 3; b < face.length; b += 11) {
+        const [upper, lower] = [face[a], face[b]];
+        if (real.row[lower] - real.row[upper] < 12) continue;
+        asked++;
+        if (to.position[becomes[upper] * 3 + 1] <= to.position[becomes[lower] * 3 + 1]) kept++;
       }
     }
-    assert.equal(shown, to.count);
+    assert.ok(asked > 100);
+    assert.ok(kept / asked > 0.97, `${kept} of ${asked} pairs keep their order`);
+  });
+
+  test("starts every other point where a square bound for the same kind of thing starts", () => {
+    const to = scene(full);
+    const { source, carries, becomes } = pairSquares(real, to, groups);
+    const family = (point: number) => (["face", "lenses"].includes(nameOf(to, point)) ? "skin" : nameOf(to, point));
+    let others = 0;
+    for (let point = 0; point < to.count; point++) {
+      if (carries[point]) continue;
+      others++;
+      assert.equal(family(becomes[source[point]]), family(point));
+    }
+    assert.equal(others, to.count - real.count);
+  });
+
+  test("starts a point from the square that lands nearest to it", () => {
+    const to = scene(desk);
+    const { source, carries, becomes } = pairSquares(small, to, groups);
+    const body = [...carries.keys()].filter((point) => nameOf(to, point) === "body");
+    const landed = body.filter((point) => carries[point]);
+    assert.ok(landed.length > 0);
+    const apart = (a: number, b: number) => Math.hypot(to.position[a * 3] - to.position[b * 3], to.position[a * 3 + 1] - to.position[b * 3 + 1]);
+    for (const point of body) {
+      if (carries[point]) continue;
+      const nearest = Math.min(...landed.map((other) => apart(point, other)));
+      assert.ok(Math.abs(apart(point, becomes[source[point]]) - nearest) < 1e-9);
+    }
+  });
+
+  test("still gives every square a point when the scene has no room where it would go", () => {
+    // No hair at all, and less skin than the face has squares.
+    const to = scene({ lenses: 1, face: 4, hands: 6, body: 20, chair: 5, desk: 5, monitor: 3 });
+    const { becomes, carries } = pairSquares(small, to, groups);
+    assert.equal(new Set(becomes).size, small.count);
+    assert.equal(carries.filter((carried) => carried === 1).length, small.count);
+  });
+
+  test("refuses a scene with fewer points than the picture has squares", () => {
+    assert.throws(() => pairSquares(small, scene({ face: 5, hair: 5, body: 5 }), groups), /at least as many points/);
+  });
+
+  test("is the same every time", () => {
+    const to = scene(full);
+    const one = pairSquares(real, to, groups);
+    const two = pairSquares(real, to, groups);
+    assert.deepEqual(one.becomes, two.becomes);
+    assert.deepEqual(one.source, two.source);
+    assert.deepEqual(one.stage, two.stage);
+  });
+});
+
+describe("the stages of the change", () => {
+  const to = scene(full);
+  const { stage } = pairSquares(real, to, groups);
+  const leaves = (point: number) => stage[point * 2];
+  const lands = (point: number) => stage[point * 2 + 1];
+  const points = (name: string) => [...to.group.keys()].filter((point) => nameOf(to, point) === name);
+
+  test("nothing sets off before the picture has landed, and everything is down by the end", () => {
+    for (let point = 0; point < to.count; point++) {
+      assert.ok(leaves(point) >= 0.3 - 0.021, `point ${point} leaves at ${leaves(point)}`);
+      assert.ok(lands(point) > leaves(point));
+      assert.ok(lands(point) <= 1, `point ${point} lands at ${lands(point)}, after the end`);
+    }
+  });
+
+  test("his head forms first and quickly, from the eyes outward", () => {
+    const head = HEAD.flatMap(points);
+    const last = Math.max(...head.map(lands));
+    assert.ok(last < 0.42, `the head is down at ${last}`);
+    for (const name of ["body", "chair", "desk", "monitor"]) {
+      const most = points(name).map(lands).sort((a, b) => a - b)[Math.floor(points(name).length / 2)];
+      assert.ok(most > last, `${name} is down before the head`);
+    }
+    const [x, y] = to.lenses;
+    const fromEyes = (point: number) => Math.hypot(to.position[point * 3] - x, to.position[point * 3 + 1] - y);
+    const sorted = head.slice().sort((a, b) => fromEyes(a) - fromEyes(b));
+    const mean = (list: number[]) => list.reduce((sum, point) => sum + leaves(point), 0) / list.length;
+    assert.ok(mean(sorted.slice(0, 500)) < mean(sorted.slice(-500)));
+  });
+
+  test("each other thing forms from the top down", () => {
+    for (const name of ["body", "chair", "desk", "monitor"]) {
+      const sorted = points(name).sort((a, b) => to.position[a * 3 + 1] - to.position[b * 3 + 1]);
+      const tenth = Math.ceil(sorted.length / 10);
+      const mean = (list: number[]) => list.reduce((sum, point) => sum + lands(point), 0) / list.length;
+      assert.ok(mean(sorted.slice(0, tenth)) < mean(sorted.slice(-tenth)), name);
+    }
   });
 });

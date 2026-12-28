@@ -1,0 +1,34 @@
+import { site } from "@/content/site";
+import { readPixels, type Pixels } from "./pixels";
+import file from "./portrait-pixels.json";
+import { collarRow, ROLE_PALETTES, roleWords, textFile, upToCollar } from "./role";
+
+/**
+ * The filled cells of portrait-pixels.json, down to the foot of his collar: his role is written
+ * under it, so the two stray squares there are left out. Read once, for everything that draws or
+ * moves them.
+ */
+export const picture = readPixels(upToCollar(file));
+
+/** How many cells the grid has across and down. */
+export const pictureGrid = { cols: file.cols, rows: file.rows };
+
+/** The first row of the grid under his collar. His role starts just below it. */
+export const collarEnd = collarRow(file) + 1;
+
+/** His role in the portrait's kind of squares, in red. */
+const role = (lines: string[][]) => readPixels(textFile(lines, file.gapRatio), ROLE_PALETTES);
+
+const words = roleWords(site.role);
+
+/**
+ * Everything drawn in square pixels, by name. The role has two shapes: on one line where the
+ * screen is wide enough, and one word over the other on phones.
+ */
+export const drawings = {
+  portrait: picture,
+  "role-line": role([words]),
+  "role-stack": role(words.map((word) => [word])),
+} satisfies Record<string, Pixels>;
+
+export type DrawingName = keyof typeof drawings;

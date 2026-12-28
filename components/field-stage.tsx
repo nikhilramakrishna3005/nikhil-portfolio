@@ -2,26 +2,26 @@
 
 import { useEffect, useRef } from "react";
 import { gsap, motionOK, ScrollTrigger } from "@/lib/motion";
-import type { Palette } from "@/lib/particles/field";
+import type { Palette, RGB, Tones } from "@/lib/particles/field";
 import { loadPointCloud } from "@/lib/particles/format";
 import { palette } from "@/lib/particles/palette";
-import { arrange, pairPoints } from "@/lib/particles/pairing";
+import { pairSquares, squareParts } from "@/lib/particles/pairing";
 import { deskLevels, sceneLife } from "@/lib/particles/scene";
-import { buildShape, noErosion, pointsInView, type Erosion, type Frame, type ParticleRules } from "@/lib/particles/shape";
+import { buildShape, type Frame, type ParticleRules } from "@/lib/particles/shape";
 import { canvasRatio, expectField, supportsWebGL } from "@/lib/particles/support";
+import { mainSquares, takeMainSquares, watchMainSquares } from "@/lib/portrait/main-picture";
+import { picture } from "@/lib/portrait/picture";
 import { readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
 
 type Props = {
-  /** Addresses of the two point files: the portrait, and the desk scene it turns into. */
-  points: { portrait: string; desk: string };
-  /** How each of the two is drawn. They share their groups. */
-  rules: { portrait: ParticleRules; desk: ParticleRules };
-  /** Read out in place of each picture. */
-  labels: { portrait: string; desk: string };
+  /** Address of the point file of the desk scene, which the hero's portrait turns into. */
+  points: string;
+  /** How the scene is drawn. */
+  rules: ParticleRules;
+  /** Read out in place of the scene. */
+  label: string;
 };
 
-/** Room around the screen kept when cropping, so pushed points do not pop in at the edge. */
-const CROP_MARGIN = 48;
 /** A finger is followed from when it lands until it lifts. */
 const touches = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
 
@@ -37,10 +37,10 @@ const FORMED = 0.48;
 const LANDED = 0.3;
 /** Where the heading lies in the portrait's way it waits, and comes in over this part of the first screen. */
 const HEADING_FROM = 0.8;
-/** The name has faded by this share of the first screen, and the hero's squares, as the particles come in, by this. */
+/** The name has faded by this share of the first screen, and the text that lies in the portrait's way by this. */
 const NAME_GONE = 0.3;
 const OUTLINE_GONE = 0.16;
-/** The scene's own outline and the light on its floor come in over this last part of the change. */
+/** The scene's own outline, the light on its floor and the light of its screen come in over this last part of the change. */
 const SCENE_FROM = 0.8;
 /** How far into the hold the first text comes in, how far apart the texts are, and how long each takes. */
 const TEXT_FROM = 0.5;
@@ -49,11 +49,18 @@ const TEXT_TAKES = 0.13;
 
 const share = (value: number, from: number, to: number) => Math.min(Math.max((value - from) / (to - from), 0), 1);
 const eased = (t: number) => t * t * (3 - 2 * t);
+/** "#RRGGBB" as 0..1 sRGB. */
+const rgb = (hex: string): RGB => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as RGB;
+/** The colours of the picture's squares on a theme, as the field wants them. */
+const tonesOf = (theme: Theme): Tones => {
+  const { rest, pointer } = picture.colours[theme];
+  return [rgb(rest[1]), rgb(rest[2]), rgb(pointer[1]), rgb(pointer[2])];
+};
 
 /** Starts the live field. Resolves to a function that removes it again. */
 async function startField(
   stage: HTMLElement,
-  { points, rules, labels }: Props,
+  { points, rules, label }: Props,
   signal: AbortSignal,
   onFail: () => void,
 ): Promise<() => void> {
@@ -63,48 +70,49 @@ async function startField(
   const opening = stage.closest<HTMLElement>(".opening");
   const find = (selector: string) => opening?.querySelector<HTMLElement>(selector) ?? null;
   const hero = find(".hero");
-  const portraitFrame = find(".portrait-frame");
   const what = find(".what");
   const pin = find(".what-pin");
   const deskFrame = find(".desk-frame");
-  if (!opening || !hero || !portraitFrame || !what || !pin || !deskFrame) throw new Error("The page has no place for the field");
+  if (!opening || !hero || !what || !pin || !deskFrame) throw new Error("The page has no place for the field");
   const front = find(".hero-front");
   const texts = Array.from(what.querySelectorAll<HTMLElement>(".what-practice"));
+  // The glow the screen throws into the room is the page's. The field tells it how strong the light is.
+  const screen = find(".desk-screen");
+  const onLight = (level: number) => screen?.style.setProperty("--level", level.toFixed(3));
 
   // three.js is only fetched here, so visitors who get the still images never download it.
-  const [{ ParticleField }, portraitCloud, deskCloud] = await Promise.all([
-    import("@/lib/particles/field"),
-    loadPointCloud(points.portrait, signal),
-    loadPointCloud(points.desk, signal),
-  ]);
+  const [{ ParticleField }, cloud] = await Promise.all([import("@/lib/particles/field"), loadPointCloud(points, signal)]);
   signal.throwIfAborted();
 
-  // Every point of the portrait goes to one point of the desk scene. Which one is worked out once.
-  // The portrait holds more points than the scene: those left over follow the others and fade on the way.
-  const portrait = buildShape(portraitCloud, rules.portrait);
-  const seated = buildShape(deskCloud, rules.desk, deskLevels);
-  seated.life = sceneLife(seated, rules.desk.groups);
-  const desk = arrange(seated, pairPoints(portrait, seated, rules.desk.groups));
+  // Every square of the portrait becomes one point of the desk scene. Which one is worked out once.
+  // The scene holds many more points than that: the others start where a square does, and come into
+  // sight on their way.
+  const scene = buildShape(cloud, rules, deskLevels);
+  scene.life = sceneLife(scene, rules.groups);
+  const pairing = pairSquares(picture, scene, rules.groups);
   const palettes: Record<Theme, Palette> = { dark: palette("dark"), light: palette("light") };
+  const tones: Record<Theme, Tones> = { dark: tonesOf("dark"), light: tonesOf("light") };
 
   const canvas = document.createElement("canvas");
   canvas.className = "field-canvas";
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", labels.portrait);
+  canvas.setAttribute("aria-label", label);
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.style.opacity = "0";
   stage.append(canvas);
 
-  const field = new ParticleField(canvas, { onFail });
-  // The portrait is whole from the start. The hero's own canvas plays the intro.
-  field.assemble = 1;
+  const field = new ParticleField(canvas, { onFail, onLight });
+  field.setScene(scene, pairing, { level: picture.level, order: picture.order, parts: squareParts(picture) });
   /*
-   * While the page is at rest the hero shows the portrait in square pixels on a canvas of its own,
-   * and this one is clear and does not draw. As the page starts to scroll this one comes in at the
-   * same place, as that one goes, and carries its dots to the desk.
+   * While the page is at the top the hero shows the portrait on a canvas of its own, and this one is
+   * clear and does not draw. With the first pixel of scroll this one takes the squares over: it
+   * draws them where they are, as they are, and the hero's canvas is hidden. From there on they are
+   * this one's to carry to the desk. Back at the top the hero has them again.
    */
-  let visible = true;
-  let silent = false;
-  // The placement the points on the GPU were last cropped for. "all" is every point, "" nothing sent yet.
-  let cropped = "";
+  let taken = false;
+  // Whether the hero's squares have been laid out, so there is something to take over.
+  let placed = false;
+  let silent = true;
   // Where the hero starts on the page, the scroll from there to where the section is held still, and
   // how long it is held.
   let top = 0;
@@ -112,14 +120,13 @@ async function startField(
   let hold = 1;
   // It only draws while it is on the screen and has something to show.
   let onScreen = true;
-  const sync = () => field.setRunning(onScreen && visible && !document.hidden);
-  // 1 where the hero's text lies in the portrait's way and fades with its squares.
+  const sync = () => field.setRunning(onScreen && taken && !document.hidden);
+  // 1 where the hero's text lies in the portrait's way and fades as it leaves.
   let yields = 0;
-  let showing = labels.portrait;
 
   const applyTheme = () => {
     const theme = readTheme();
-    field.setTheme(palettes[theme], theme === "light");
+    field.setTheme(palettes[theme], tones[theme], theme === "light");
   };
 
   // Everything that follows the scroll, worked out from how far the page has been scrolled. Nothing
@@ -129,32 +136,38 @@ async function startField(
     const progress = share(scrolled, 0, lead + FORMED * hold);
     field.progress = progress;
 
-    // The name goes as the portrait leaves, and before it the hero's squares, which the particles replace.
+    // The name goes as the portrait leaves, and before it the text that lies in its way.
     const away = share(scrolled, 0, OUTLINE_GONE * lead);
     hero.style.setProperty("--away", away.toFixed(3));
     hero.style.setProperty("--leaving", share(scrolled, 0, NAME_GONE * lead).toFixed(3));
     // Text that has faded out of the portrait's way cannot be clicked by accident.
     if (front) front.style.pointerEvents = away * yields === 1 ? "none" : "";
     what.style.setProperty("--arrived", eased(share(scrolled, HEADING_FROM * lead, SHRUNK * lead)).toFixed(3));
-    what.style.setProperty("--scene", eased(share(progress, SCENE_FROM, 1)).toFixed(3));
+    // The monitor is the last thing to form. Its light comes on with it, on the dots and in the room.
+    const formed = eased(share(progress, SCENE_FROM, 1));
+    field.screenOn = formed;
+    what.style.setProperty("--scene", formed.toFixed(3));
     texts.forEach((text, index) => {
       const from = (TEXT_FROM + index * TEXT_APART) * hold;
       text.style.setProperty("--shown", eased(share(scrolled - lead, from, from + TEXT_TAKES * hold)).toFixed(3));
     });
 
-    canvas.style.opacity = away.toFixed(3);
-    if (away > 0 !== visible) {
-      visible = away > 0;
+    // The squares change hands. Both canvases change in this one frame, and this one is drawn now,
+    // so the page never shows the squares twice or not at all.
+    const taking = placed && scrolled > 0;
+    if (taking !== taken) {
+      taken = taking;
+      const squares = mainSquares();
+      if (taken && squares) field.showSquares(squares);
+      hero.style.setProperty("--taken", taken ? "1" : "0");
+      canvas.style.opacity = taken ? "1" : "0";
+      takeMainSquares(taken);
       sync();
+      if (taken) field.draw();
     }
 
-    const label = progress < 0.5 ? labels.portrait : labels.desk;
-    if (label !== showing) {
-      showing = label;
-      canvas.setAttribute("aria-label", label);
-    }
     // The hero's canvas is the one read out as his portrait. This one speaks once it shows the desk.
-    const quiet = label === labels.portrait;
+    const quiet = progress < 0.5;
     if (quiet !== silent) {
       silent = quiet;
       if (quiet) canvas.setAttribute("aria-hidden", "true");
@@ -162,16 +175,15 @@ async function startField(
     }
   };
 
-  // The composition lives in CSS. This reads where it put the two pictures and follows it. The canvas
-  // lies over the hero and the first screen of the section and scrolls with them, so the points only
-  // ever need placing against the page, never against the scroll.
+  // The composition lives in CSS. This reads where it put the portrait and the desk and follows it. The
+  // canvas lies over the hero and the first screen of the section and scrolls with them, so the points
+  // only ever need placing against the page, never against the scroll.
   const layout = () => {
     const page = opening.getBoundingClientRect();
     const section = what.getBoundingClientRect();
     const held = pin.getBoundingClientRect();
-    const first = portraitFrame.getBoundingClientRect();
     const second = deskFrame.getBoundingClientRect();
-    if (page.width === 0 || first.height === 0 || second.height === 0) return;
+    if (page.width === 0 || second.height === 0) return;
 
     top = page.top + window.scrollY;
     lead = Math.max(section.top - page.top, 1);
@@ -183,7 +195,13 @@ async function startField(
     const ratio = canvasRatio(view.width, view.height);
     field.setView(view.width, view.height, Math.round(view.width * ratio), Math.round(view.height * ratio));
 
-    const portraitAt: Frame = { x: first.left - page.left, y: first.top - page.top, width: first.width, height: first.height };
+    // The hero's squares, where its canvas has them on the page just now.
+    const squares = mainSquares();
+    placed = Boolean(squares && squares.size > 0);
+    if (squares && placed) {
+      const at = squares.canvas.getBoundingClientRect();
+      field.placeSquares(squares, at.left - page.left, at.top - page.top);
+    }
     // Where the desk sits inside the part that is held still, wherever that part is just now.
     const deskAt: Frame = {
       x: section.left - page.left + second.left - held.left,
@@ -193,48 +211,14 @@ async function startField(
     };
     const number = (element: HTMLElement, property: string) =>
       parseFloat(getComputedStyle(element).getPropertyValue(property)) || 0;
-    const erosion: Erosion = {
-      from: number(portraitFrame, "--erode-from"),
-      to: number(portraitFrame, "--erode-to"),
-      bowl: number(portraitFrame, "--erode-bowl"),
-      drift: number(portraitFrame, "--erode-drift"),
-    };
-    const cut = { from: number(deskFrame, "--cut-from"), to: number(deskFrame, "--cut-to") };
     yields = number(hero, "--front-yields");
-    // Where the screen crops a picture, only the points that can be seen in one or the other are drawn.
-    // They are not thinned any further: the hair's tone depends on how close its dots sit.
-    const close = number(portraitFrame, "--field-crop") === 1;
-    field.setFrame(0, portraitAt);
-    field.setFrame(1, deskAt);
-    // The portrait ends where its dots have fallen away. A dot that has fallen all the way is not drawn
-    // there, so none lie over the text beside him. It is still needed for the desk, so it is kept and
-    // shows again as it leaves for it.
-    field.setErosion(0, erosion, true);
-    field.setCut(1, cut.from, cut.to);
+    field.setFrame(deskAt);
+    field.setCut(number(deskFrame, "--cut-from"), number(deskFrame, "--cut-to"));
 
     const whole = lead + FORMED * hold;
     const shrunk = (SHRUNK * lead) / whole;
     field.setPace(shrunk, Math.max((shrunk - LANDED) / (1 - LANDED), 0));
 
-    const crop =
-      close
-        ? [...Object.values(portraitAt), ...Object.values(deskAt), view.width, view.height, ...Object.values(erosion), cut.to].join()
-        : "all";
-    if (crop !== cropped) {
-      cropped = crop;
-      const seen =
-        crop === "all"
-          ? undefined
-          : pointsInView(
-              [
-                { shape: portrait, frame: portraitAt, erosion, cutAt: Infinity },
-                { shape: desk, frame: deskAt, erosion: noErosion, cutAt: cut.to },
-              ],
-              view,
-              CROP_MARGIN,
-            );
-      field.setShapes(portrait, desk, seen);
-    }
     follow();
     field.draw();
   };
@@ -249,6 +233,13 @@ async function startField(
   const stopTheme = subscribeToTheme(() => {
     applyTheme();
     field.draw();
+  });
+  // The hero says when its squares are laid out anew, and each time it draws them differently:
+  // pushed by the pointer, or further through appearing. While this has them it draws them the same.
+  const stopSquares = watchMainSquares((change) => {
+    const squares = mainSquares();
+    if (change === "placed" || !squares) layout();
+    else if (taken) field.showSquares(squares);
   });
 
   // The text in front covers each section, so the canvas itself never gets a pointer event. The
@@ -279,11 +270,14 @@ async function startField(
 
   const stop = () => {
     trigger.kill();
-    for (const property of ["--away", "--leaving"]) hero.style.removeProperty(property);
+    stopSquares();
+    takeMainSquares(false);
+    for (const property of ["--away", "--leaving", "--taken"]) hero.style.removeProperty(property);
     front?.style.removeProperty("pointer-events");
     for (const property of ["--lead", "--held"]) opening.style.removeProperty(property);
     for (const property of ["--scene", "--arrived"]) what.style.removeProperty(property);
     for (const text of texts) text.style.removeProperty("--shown");
+    screen?.style.removeProperty("--level");
     seen.disconnect();
     sized.disconnect();
     stopTheme();
@@ -306,7 +300,7 @@ async function startField(
     throw error;
   }
 
-  for (const element of [opening, portraitFrame, what, pin, deskFrame]) sized.observe(element);
+  for (const element of [opening, what, pin, deskFrame]) sized.observe(element);
   seen.observe(stage);
   document.addEventListener("visibilitychange", sync);
   window.addEventListener("pointermove", move, { passive: true });
@@ -320,15 +314,13 @@ async function startField(
 }
 
 /**
- * The live particles, laid over the hero and the section after it: the portrait, which turns into him
- * at his desk as the page scrolls. At the top of the page the hero's own squares show instead, and this
- * comes in as the scroll begins. Where motion is not welcome or WebGL is missing this draws nothing:
- * the hero keeps its squares, and the next section shows its still image.
+ * The live particles, laid over the hero and the section after it. As the page scrolls the squares
+ * of the hero's portrait become round dots and flow into him at his desk. At the top of the page the
+ * hero draws its own squares and this draws nothing. Where motion is not welcome or WebGL is missing
+ * it never draws: the hero keeps its squares, and the next section shows its still image.
  */
-export function FieldStage({ points, rules, labels }: Props) {
+export function FieldStage({ points, rules, label }: Props) {
   const stage = useRef<HTMLDivElement>(null);
-  const { portrait, desk } = points;
-  const { portrait: portraitLabel, desk: deskLabel } = labels;
 
   useEffect(() => {
     const media = gsap.matchMedia();
@@ -344,12 +336,7 @@ export function FieldStage({ points, rules, labels }: Props) {
 
       if (stage.current) {
         expectField(true);
-        startField(
-          stage.current,
-          { points: { portrait, desk }, rules, labels: { portrait: portraitLabel, desk: deskLabel } },
-          abort.signal,
-          fallBack,
-        ).then(
+        startField(stage.current, { points, rules, label }, abort.signal, fallBack).then(
           (started) => {
             if (abort.signal.aborted) started();
             else stop = started;
@@ -367,7 +354,7 @@ export function FieldStage({ points, rules, labels }: Props) {
     });
 
     return () => media.revert();
-  }, [portrait, desk, rules, portraitLabel, deskLabel]);
+  }, [points, rules, label]);
 
   return (
     <div className="field-rail">

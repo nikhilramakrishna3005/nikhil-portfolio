@@ -9,8 +9,10 @@ import {
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
+import type { MainSquares } from "../portrait/main-picture";
+import { FACE, REST, type Pairing } from "./pairing";
 import { fragmentShader, vertexShader } from "./shaders";
-import { hash, LENS, noErosion, type Erosion, type Frame, type Shape } from "./shape";
+import { hash, LENS, type Frame, type Shape } from "./shape";
 
 export type RGB = [number, number, number];
 
@@ -18,15 +20,26 @@ export type RGB = [number, number, number];
  * Colours as 0..1 sRGB. `peak` is what the strongest dots reach on the dark theme. `lensInk` is the
  * light theme's ink, which lens dots shade toward on that theme. `screen` is the light of a monitor.
  */
-export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; accent: RGB; screen: RGB };
+export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; screen: RGB };
+
+/** The colours of the picture's squares on one theme: levels 1 and 2 at rest, then the two under the pointer. */
+export type Tones = [RGB, RGB, RGB, RGB];
+
+/** What the field needs to know of the picture's squares, each list in the file's order. */
+export type SquareFacts = {
+  /** The level of each square, 1 or 2. */
+  level: Uint8Array;
+  /** When in the hero's intro each starts to appear, 0..1. */
+  order: Float32Array;
+  /** Which part of the picture each belongs to. See pairing.ts. */
+  parts: Uint8Array;
+};
 
 export type FieldOptions = {
   /** Called once if the GPU context is lost or the shader cannot be built. */
   onFail: () => void;
-  /** Called when the depth shift changes, with the shift of the nearest points in CSS pixels. */
-  onLean?: (x: number, y: number) => void;
-  /** How far the pointer pushes dots, against the full push. Less than 1 for a picture drawn small. */
-  push?: number;
+  /** Called when the light of the monitor's screen changes: how strong it is now, 0..1. */
+  onLight?: (level: number) => void;
 };
 
 /** Shift of the nearest points when the pointer is at the edge of the image, as a share of its height. */
@@ -34,8 +47,6 @@ const PARALLAX = 0.011;
 const PARALLAX_EASE = 0.16;
 /** Dots are drawn this much larger than stored, all by the same factor, so the face reads as dots and not as grain. */
 const DOT_SCALE = 1.25;
-/** Where an image breaks into loose dots, about as many fall as would from an image of this many points. */
-const LOOSE_COUNT = 10000;
 /** Reach of the pointer in CSS pixels. Dots inside it are pushed away from the pointer. */
 const PUSH_RADIUS = 110;
 /** How far a dot right under the pointer is pushed, in CSS pixels. The clear middle is twice this wide. */
@@ -54,27 +65,37 @@ const PUSH_RETURN = 7;
 /** A dot this close to where it belongs, in CSS pixels, and this slow, in CSS pixels per second, is put there. */
 const PUSH_REST = 0.03;
 const PUSH_REST_SPEED = 0.5;
-/** With the first image all but gone or the second all but formed, the pointer has its full effect. In between it has none. */
+/** With the scene all but formed the pointer has its full effect on it. Before that it has none. */
 const PUSH_SETTLED = 0.03;
 /** A smaller picture of him is pushed less, by the square root of how much smaller, and never by less than this. */
 const PUSH_LEAST = 0.5;
-/** The monitor's light: how strong it is at its dimmest, and the seconds one slow swell takes. */
-const PULSE_LOW = 0.4;
-const PULSE_SECONDS = 5.2;
-/** Its small quick changes, as if the page on the screen changed: how much, and seconds between them. */
-const PULSE_FLICKER = 0.22;
-const PULSE_STEP = 0.85;
+/**
+ * The monitor's light. It never falls below the first of these and is 1 at most: a gentle pulse
+ * around 0.86, which is the level the still images are drawn at and the page's own glow rests at.
+ * Part of what is left is a slow swell, this strong and this many seconds long.
+ */
+const PULSE_LOW = 0.72;
+const PULSE_SWELL = 0.06;
+const PULSE_SECONDS = 7;
+/**
+ * The rest is what is on the screen: a level that holds for this many seconds, then passes to the
+ * next over the last share of them, as when a page changes.
+ */
+const PULSE_STEP = 1.7;
+const PULSE_CHANGE = 0.3;
+/** The page hears of the light when it has changed by this much. */
+const LIGHT_STEP = 0.004;
 const GLINT_SECONDS = 0.9;
 const GLINT_WIDTH = 0.16;
-const GLINT_FIRST = [700, 1300];
 const GLINT_EVERY = [6500, 12000];
 
 const seconds = () => performance.now() / 1000;
 const between = ([low, high]: number[]) => low + Math.random() * (high - low);
 
 /**
- * One set of points drawn with three.js. It holds two images and moves every point from the
- * first to the second as `progress` goes from 0 to 1. It only draws while something is changing.
+ * One set of points drawn with three.js: the points of the desk scene. At `progress` 0 they are the
+ * squares of the hero's portrait, drawn as that draws them, and at 1 they are the scene. It only
+ * draws while something is changing.
  */
 export class ParticleField {
   private renderer: WebGLRenderer;
@@ -84,25 +105,24 @@ export class ParticleField {
   private material: ShaderMaterial;
   private points: Points;
 
-  private frames: [Frame, Frame] = [
-    { x: 0, y: 0, width: 1, height: 1 },
-    { x: 0, y: 0, width: 1, height: 1 },
-  ];
-  private lensBoxes: [Shape["lenses"], Shape["lenses"]] = [
-    [0.5, 0.5, 0.5, 0.5],
-    [0.5, 0.5, 0.5, 0.5],
-  ];
-  private heads: [Shape["head"], Shape["head"]] = [
-    [0.5, 0.5, 1],
-    [0.5, 0.5, 1],
-  ];
-  /** Whether the second image has light or movement of its own, so it has to be drawn all the time. */
+  /** Where the scene sits in the canvas, and the head in it: centre x and y, then height, 0..1 of the scene. */
+  private frame: Frame = { x: 0, y: 0, width: 1, height: 1 };
+  private head: Shape["head"] = [0.5, 0.5, 1];
+  /** Whether the scene has light or movement of its own, so it has to be drawn all the time. */
   private alive = false;
-  /** Where each drawn point belongs in its image, for both images: x, y, depth. */
-  private homes: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
-  /** What kind of dot each drawn point is, for both images. */
-  private kinds: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
-  /** How far the pointer has pushed each point: x, y in CSS pixels, then how much brighter it is drawn, 0..1. */
+  /** Where each point belongs in the scene: x, y, depth. And what kind of dot it is. */
+  private home: Float32Array = new Float32Array(0);
+  private kind: Float32Array = new Float32Array(0);
+  /** For each point, the square of the picture it starts from, and what is known of the squares. */
+  private source: Uint32Array = new Uint32Array(0);
+  private carries: Uint8Array = new Uint8Array(0);
+  private facts: SquareFacts | null = null;
+  /** Where each point's square is at home, and how it is drawn just now. See the shader. */
+  private from = new BufferAttribute(new Float32Array(0), 4);
+  private square = new BufferAttribute(new Float32Array(0), 3);
+  /** His head in the picture, in CSS pixels of the canvas: its centre, then its height. Null until the squares are placed. */
+  private pictureHead: [number, number, number] | null = null;
+  /** How far the pointer has pushed each point of the scene: x, y in CSS pixels, then how much brighter it is drawn, 0..1. */
   private push = new BufferAttribute(new Float32Array(0), 3);
   /** How fast each pushed point is moving: x, y in CSS pixels per second. */
   private pushSpeed = new Float32Array(0);
@@ -124,6 +144,10 @@ export class ParticleField {
   private moving = false;
   private glintTimer = 0;
   private glintStart = -1;
+  /** The light of the screen as the page last heard it. */
+  private told = -1;
+  /** How far the monitor's screen has come on, 0..1. */
+  private on = 1;
   private failed = false;
   private disposed = false;
 
@@ -157,93 +181,138 @@ export class ParticleField {
       uniforms: {
         uView: { value: [1, 1] },
         uRatio: { value: 1 },
-        uFrame: { value: new Float32Array(8) },
-        uErode: { value: new Float32Array(8) },
+        uFrame: { value: [0, 0, 1, 1] },
         uProgress: { value: 0 },
         uMini: { value: [0, 0, 1] },
         uSpan: { value: [0, 1, 0, 1] },
-        uCut: { value: [2, 3, 2, 3] },
-        uGone: { value: [0, 0] },
+        uCut: { value: [2, 3] },
         uTime: { value: 0 },
         uScreen: { value: [1, 1, 1] },
         uPulse: { value: 0 },
-        uAssemble: { value: 0 },
         uLight: { value: 0 },
         uDotScale: { value: DOT_SCALE },
-        uLoose: { value: 1 },
         uParallax: { value: [0, 0] },
-        uFocus: { value: [0.5, 0.5] },
         uInk: { value: [1, 1, 1] },
         uPeak: { value: [1, 1, 1] },
         uLensInk: { value: [0, 0, 0] },
         uViolet: { value: [1, 1, 1] },
-        uAccent: { value: [1, 1, 1] },
         uLenses: { value: [0.5, 0.5, 0.5, 0.5] },
         uGlint: { value: [0, GLINT_WIDTH, 0] },
+        uSquare: { value: [1, 1, 1] },
+        uFace: { value: [0, 0, 1] },
+        uTone: { value: new Float32Array(12).fill(1) },
       },
     });
     this.points = new Points(this.geometry, this.material);
     this.points.frustumCulled = false;
     this.scene.add(this.points);
-    this.setErosion(0, noErosion);
-    this.setErosion(1, noErosion);
   }
 
   /**
-   * Load one or two images. Both must hold the same number of points, since each point moves from
-   * its place in the first to its place in the second. `pick` keeps only the listed points.
+   * Load the scene, and for each of its points the square of the picture it starts from. Where the
+   * squares are on the canvas comes later, from placeSquares.
    */
-  setShapes(from: Shape, to: Shape | null = null, pick?: Uint32Array) {
-    if (to && to.count !== from.count) {
-      throw new Error("Both images need the same number of points");
-    }
-    const count = pick ? pick.length : from.count;
-    const take = (source: Float32Array, width: number) => {
-      if (!pick) return new BufferAttribute(source, width);
-      const out = new Float32Array(count * width);
-      for (let i = 0; i < count; i++) {
-        for (let k = 0; k < width; k++) out[i * width + k] = source[pick[i] * width + k];
-      }
-      return new BufferAttribute(out, width);
-    };
-    // Four fixed random numbers per point, tied to its place in the file so they survive a new pick.
+  setScene(scene: Shape, pairing: Pairing, facts: SquareFacts) {
+    const { count } = scene;
+    // Four fixed random numbers per point, tied to its place in the file.
     const seed = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      const index = pick ? pick[i] : i;
-      for (let k = 0; k < 4; k++) seed[i * 4 + k] = hash(index, k);
+      for (let k = 0; k < 4; k++) seed[i * 4 + k] = hash(i, k);
     }
-
-    const position = take(from.position, 3);
-    const look = take(from.look, 4);
-    const kind = take(from.kind, 3);
 
     this.geometry.dispose();
     this.geometry = new BufferGeometry();
-    this.geometry.setAttribute("position", position);
-    this.geometry.setAttribute("aLook", look);
-    this.geometry.setAttribute("aKind", kind);
-    // With one image, the second is the first again.
-    this.geometry.setAttribute("aPositionTo", to ? take(to.position, 3) : position);
-    this.geometry.setAttribute("aLookTo", to ? take(to.look, 4) : look);
-    this.geometry.setAttribute("aKindTo", to ? take(to.kind, 3) : kind);
+    this.geometry.setAttribute("position", new BufferAttribute(scene.position, 3));
+    this.geometry.setAttribute("aLook", new BufferAttribute(scene.look, 4));
+    this.geometry.setAttribute("aKind", new BufferAttribute(scene.kind, 2));
     this.geometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
-    this.geometry.setAttribute("aStage", to?.stage ? take(to.stage, 3) : new BufferAttribute(new Float32Array(count * 3), 3));
-    this.geometry.setAttribute("aLife", to?.life ? take(to.life, 3) : new BufferAttribute(new Float32Array(count * 3), 3));
-    this.alive = Boolean(to?.life);
+    this.geometry.setAttribute("aStage", new BufferAttribute(pairing.stage, 2));
+    this.geometry.setAttribute("aLife", new BufferAttribute(scene.life ?? new Float32Array(count * 4), 4));
+    this.alive = Boolean(scene.life);
+    this.home = scene.position;
+    this.kind = scene.kind;
+    this.source = pairing.source;
+    this.carries = pairing.carries;
+    this.facts = facts;
+    this.from = new BufferAttribute(new Float32Array(count * 4), 4);
+    this.square = new BufferAttribute(new Float32Array(count * 3), 3);
+    this.square.setUsage(DynamicDrawUsage);
+    this.geometry.setAttribute("aFrom", this.from);
+    this.geometry.setAttribute("aSquare", this.square);
     // A new set of points starts with nothing pushed.
-    this.homes = [position.array as Float32Array, this.geometry.getAttribute("aPositionTo").array as Float32Array];
-    this.kinds = [kind.array as Float32Array, this.geometry.getAttribute("aKindTo").array as Float32Array];
     this.push = new BufferAttribute(new Float32Array(count * 3), 3);
     this.push.setUsage(DynamicDrawUsage);
     this.pushSpeed = new Float32Array(count * 2);
     this.geometry.setAttribute("aPush", this.push);
     this.points.geometry = this.geometry;
 
-    this.lensBoxes = [from.lenses, (to ?? from).lenses];
-    this.heads = [from.head, (to ?? from).head];
-    this.material.uniforms.uFocus.value = from.focus;
-    this.material.uniforms.uLoose.value = Math.min(LOOSE_COUNT / from.count, 1);
+    this.head = scene.head;
+    this.material.uniforms.uLenses.value = scene.lenses;
+    this.pictureHead = null;
     this.placeMini();
+    this.invalidate();
+  }
+
+  /**
+   * Where the picture's squares are at home: `squares` as the hero's portrait has laid them out, on
+   * a canvas whose top left is at `x`, `y` on this one, in CSS pixels. From here on the points at
+   * progress 0 are those squares.
+   */
+  placeSquares(squares: MainSquares, x: number, y: number) {
+    const facts = this.facts;
+    if (!facts) return;
+    const { ratio, size, cell, homeX, homeY } = squares;
+    const middle = (home: number) => (home + size / 2) / ratio;
+    const from = this.from.array as Float32Array;
+    for (let i = 0; i < this.source.length; i++) {
+      const square = this.source[i];
+      from[i * 4] = x + middle(homeX[square]);
+      from[i * 4 + 1] = y + middle(homeY[square]);
+      // Its level, and below 0 for a point that only starts where the square is.
+      from[i * 4 + 2] = facts.level[square] * (this.carries[i] ? 1 : -1);
+      from[i * 4 + 3] = facts.order[square];
+    }
+    this.from.needsUpdate = true;
+
+    // His head in the picture, and the middle of his face with the square farthest from it.
+    const head = [Infinity, Infinity, -Infinity, -Infinity];
+    const face = [Infinity, Infinity, -Infinity, -Infinity];
+    const grow = (box: number[], square: number) => {
+      box[0] = Math.min(box[0], x + homeX[square] / ratio);
+      box[1] = Math.min(box[1], y + homeY[square] / ratio);
+      box[2] = Math.max(box[2], x + (homeX[square] + size) / ratio);
+      box[3] = Math.max(box[3], y + (homeY[square] + size) / ratio);
+    };
+    for (let square = 0; square < facts.parts.length; square++) {
+      if (facts.parts[square] !== REST) grow(head, square);
+      if (facts.parts[square] === FACE) grow(face, square);
+    }
+    const centre = face[2] > face[0] ? face : head;
+    const faceX = (centre[0] + centre[2]) / 2;
+    const faceY = (centre[1] + centre[3]) / 2;
+    let far = 1;
+    for (let square = 0; square < facts.parts.length; square++) {
+      far = Math.max(far, Math.hypot(x + middle(homeX[square]) - faceX, y + middle(homeY[square]) - faceY));
+    }
+    this.pictureHead = [(head[0] + head[2]) / 2, (head[1] + head[3]) / 2, Math.max(head[3] - head[1], 1)];
+    this.material.uniforms.uFace.value = [faceX, faceY, far];
+    this.material.uniforms.uSquare.value = [size / ratio, cell, squares.intro];
+    this.placeMini();
+    this.showSquares(squares);
+  }
+
+  /** How the squares are drawn just now: where the pointer has each, in which colour, and how far through the intro they are. */
+  showSquares(squares: MainSquares) {
+    const { ratio, homeX, homeY, x, y, lifted } = squares;
+    const square = this.square.array as Float32Array;
+    for (let i = 0; i < this.source.length; i++) {
+      const index = this.source[i];
+      square[i * 3] = (x[index] - homeX[index]) / ratio;
+      square[i * 3 + 1] = (y[index] - homeY[index]) / ratio;
+      square[i * 3 + 2] = lifted[index];
+    }
+    this.square.needsUpdate = true;
+    this.material.uniforms.uSquare.value[2] = squares.intro;
     this.invalidate();
   }
 
@@ -261,23 +330,23 @@ export class ParticleField {
     this.invalidate();
   }
 
-  /** Where the first (0) or second (1) image sits in the canvas, in CSS pixels. */
-  setFrame(which: 0 | 1, frame: Frame) {
-    this.frames[which] = frame;
-    this.material.uniforms.uFrame.value.set([frame.x, frame.y, frame.width, frame.height], which * 4);
+  /** Where the scene sits in the canvas, in CSS pixels. */
+  setFrame(frame: Frame) {
+    this.frame = frame;
+    this.material.uniforms.uFrame.value = [frame.x, frame.y, frame.width, frame.height];
     this.placeMini();
     this.invalidate();
   }
 
-  /** The first (0) or second (1) image fades out between these two heights, 0..1 down it. */
-  setCut(which: 0 | 1, from: number, to: number) {
-    this.material.uniforms.uCut.value.splice(which * 2, 2, from, to);
+  /** The scene fades out between these two heights, 0..1 down it. */
+  setCut(from: number, to: number) {
+    this.material.uniforms.uCut.value = [from, to];
     this.invalidate();
   }
 
   /**
-   * How the change from the first image to the second is spread over the progress. The first shrinks
-   * onto the head of the second while the progress runs from 0 to `shrunk`, and the second forms out of
+   * How the change from the picture to the scene is spread over the progress. The picture shrinks
+   * onto the head of the scene while the progress runs from 0 to `shrunk`, and the scene forms out of
    * it from `forming` to 1.
    */
   setPace(shrunk: number, forming: number) {
@@ -285,32 +354,19 @@ export class ParticleField {
     this.invalidate();
   }
 
-  /**
-   * How the first (0) or second (1) image breaks into loose dots. With `hideGone`, points that have
-   * broken away completely are not drawn in that image, so it ends in a thin scatter and no more.
-   */
-  setErosion(which: 0 | 1, erosion: Erosion, hideGone = false) {
-    this.material.uniforms.uErode.value.set(
-      [erosion.from, erosion.to, erosion.bowl, erosion.drift],
-      which * 4,
-    );
-    this.material.uniforms.uGone.value[which] = hideGone ? 1 : 0;
-    this.invalidate();
-  }
-
-  setTheme(palette: Palette, light: boolean) {
+  setTheme(palette: Palette, tones: Tones, light: boolean) {
     const { uniforms } = this.material;
     uniforms.uInk.value = palette.ink;
     uniforms.uPeak.value = palette.peak;
     uniforms.uLensInk.value = palette.lensInk;
     uniforms.uViolet.value = palette.violet;
-    uniforms.uAccent.value = palette.accent;
     uniforms.uScreen.value = palette.screen;
+    uniforms.uTone.value = Float32Array.from(tones.flat());
     uniforms.uLight.value = light ? 1 : 0;
     this.invalidate();
   }
 
-  /** 0 shows the first image, 1 the second. */
+  /** 0 shows the picture, 1 the scene. */
   get progress(): number {
     return this.material.uniforms.uProgress.value;
   }
@@ -320,25 +376,22 @@ export class ParticleField {
     this.invalidate();
   }
 
-  /** 0 is scattered, 1 is settled. */
-  get assemble(): number {
-    return this.material.uniforms.uAssemble.value;
-  }
-
-  set assemble(value: number) {
-    const settled = this.assemble >= 1;
-    this.material.uniforms.uAssemble.value = Math.min(Math.max(value, 0), 1);
+  /**
+   * How far the monitor's screen has come on, 0..1. The page says, as it says for its own glow, so
+   * the light does not fall on him before there is a monitor to throw it.
+   */
+  set screenOn(value: number) {
+    this.on = Math.min(Math.max(value, 0), 1);
     this.invalidate();
-    if (!settled && value >= 1) this.armGlint(between(GLINT_FIRST));
   }
 
   /**
-   * A pointer or a finger, in CSS pixels from the canvas's top left. The dots around it are pushed out
-   * into a ring. With `lean` the picture also turns a little toward it.
+   * A pointer or a finger, in CSS pixels from the canvas's top left. The dots of the scene around it
+   * are pushed out into a ring. With `lean` the scene also turns a little toward it.
    */
   pointerAt(x: number, y: number, lean = true) {
     if (lean) {
-      const frame = this.shown;
+      const frame = this.frame;
       this.parallaxGoal.x = this.lean((x - (frame.x + frame.width / 2)) / frame.height) * frame.height;
       this.parallaxGoal.y = this.lean((y - (frame.y + frame.height * 0.45)) / frame.height) * frame.height;
     }
@@ -365,7 +418,7 @@ export class ParticleField {
     if (running) {
       this.then = seconds();
       this.invalidate();
-      if (this.assemble >= 1) this.armGlint(between(GLINT_EVERY));
+      this.armGlint(between(GLINT_EVERY));
     } else {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
@@ -373,7 +426,7 @@ export class ParticleField {
     }
   }
 
-  /** Build the shader ahead of the first frame, so the intro does not start with a stall. */
+  /** Build the shader ahead of the first frame, so the first scroll does not start with a stall. */
   async prepare() {
     await this.renderer.compileAsync(this.scene, this.camera);
   }
@@ -395,34 +448,35 @@ export class ParticleField {
     this.renderer.forceContextLoss();
   }
 
-  private get shown(): Frame {
-    return this.frames[this.progress < 0.5 ? 0 : 1];
-  }
-
   private lean(offset: number): number {
     return Math.min(Math.max(offset, -1), 1) * PARALLAX;
   }
 
-  /** Where the first image ends up when it has shrunk onto the second: the two heads match in place and height. */
+  /**
+   * Where the picture ends up when it has shrunk onto the scene: the two heads match in place and
+   * height. The shader is told where the middle of his face lands, and how small the picture is there.
+   */
   private placeMini() {
-    const [first, second] = this.frames;
-    const [here, there] = this.heads;
-    const scale = (second.height * there[2]) / (first.height * here[2]);
+    const here = this.pictureHead;
+    if (!here) return;
+    const { frame, head } = this;
+    const [faceX, faceY] = this.material.uniforms.uFace.value;
+    const scale = (frame.height * head[2]) / here[2];
     this.material.uniforms.uMini.value = [
-      second.x + there[0] * second.width - here[0] * first.width * scale,
-      second.y + there[1] * second.height - here[1] * first.height * scale,
+      frame.x + head[0] * frame.width + (faceX - here[0]) * scale,
+      frame.y + head[1] * frame.height + (faceY - here[1]) * scale,
       scale,
     ];
   }
 
-  /** The monitor's light now, 0..1: one slow swell with small quick changes on top, the same on every visit. */
+  /** The monitor's light now, 0..1: a slow swell, and on top of it what is on the screen, the same on every visit. */
   private pulse(now: number): number {
     const swell = 0.5 + 0.5 * Math.sin((now / PULSE_SECONDS) * 2 * Math.PI);
     const step = now / PULSE_STEP;
-    const part = step - Math.floor(step);
+    const part = Math.max((step - Math.floor(step) - (1 - PULSE_CHANGE)) / PULSE_CHANGE, 0);
     const blend = part * part * (3 - 2 * part);
-    const flicker = hash(Math.floor(step), 3) * (1 - blend) + hash(Math.floor(step) + 1, 3) * blend;
-    return PULSE_LOW + (1 - PULSE_LOW - PULSE_FLICKER) * swell + PULSE_FLICKER * flicker;
+    const shown = hash(Math.floor(step), 3) * (1 - blend) + hash(Math.floor(step) + 1, 3) * blend;
+    return PULSE_LOW + PULSE_SWELL * swell + (1 - PULSE_LOW - PULSE_SWELL) * shown;
   }
 
   /**
@@ -454,19 +508,17 @@ export class ParticleField {
       }
     }
 
-    const second = this.progress >= 0.5;
-    const home = this.homes[second ? 1 : 0];
-    const kind = this.kinds[second ? 1 : 0];
-    const frame = this.frames[second ? 1 : 0];
+    const { home, kind, frame } = this;
     const out = this.push.array as Float32Array;
     const speed = this.pushSpeed;
     const { x: pointerX, y: pointerY } = this.pointer;
     const { x: leanX, y: leanY } = this.parallax;
-    // Between the two images the points are not where either says, so the pointer lets go of them.
-    const settled = Math.max(1 - this.progress / PUSH_SETTLED, 1 - (1 - this.progress) / PUSH_SETTLED, 0);
-    // His face is much smaller at the desk. The full push there would open a hole the size of an eye.
-    const smaller = second ? Math.min(Math.max(Math.sqrt(this.material.uniforms.uMini.value[2]), PUSH_LEAST), 1) : 1;
-    const lift = PUSH_OUT * this.ring * settled * smaller * (this.options.push ?? 1);
+    // Until the scene has formed its points are not where it says, so the pointer has no hold on them.
+    // The squares of the picture answer the pointer on their own canvas.
+    const settled = Math.max(1 - (1 - this.progress) / PUSH_SETTLED, 0);
+    // His face is much smaller at the desk than in the picture. The full push there would open a hole the size of an eye.
+    const smaller = Math.min(Math.max(Math.sqrt(this.material.uniforms.uMini.value[2]), PUSH_LEAST), 1);
+    const lift = PUSH_OUT * this.ring * settled * smaller;
     const reach2 = PUSH_RADIUS * PUSH_RADIUS;
     const glow2 = PUSH_GLOW * PUSH_GLOW;
     const fade = Math.exp(-PUSH_RETURN * elapsed);
@@ -493,7 +545,7 @@ export class ParticleField {
       const r2 = dx * dx + dy * dy;
       if (r2 < reach2) {
         const inside = 1 - r2 / reach2;
-        share = inside * inside * (kind[k] === LENS ? PUSH_LENS : 1);
+        share = inside * inside * (kind[i * 2] === LENS ? PUSH_LENS : 1);
         want = lift * share;
         near = Math.max(1 - r2 / glow2, 0);
         const r = Math.sqrt(r2);
@@ -595,19 +647,17 @@ export class ParticleField {
     this.parallax.y += (this.parallaxGoal.y - this.parallax.y) * ease;
     const drifting =
       Math.abs(this.parallaxGoal.x - this.parallax.x) + Math.abs(this.parallaxGoal.y - this.parallax.y) > 0.02;
-    const leaning = drifting || this.parallax.x !== this.parallaxGoal.x || this.parallax.y !== this.parallaxGoal.y;
     if (!drifting) {
       this.parallax.x = this.parallaxGoal.x;
       this.parallax.y = this.parallaxGoal.y;
     }
-    if (leaning) this.options.onLean?.(this.parallax.x, this.parallax.y);
 
     // After a pause the first frame would count the whole pause as one step, so steps are kept short.
     const pushing = this.stepPush(Math.min(elapsed, 1 / 30));
     if (this.glintStart >= 0 && now - this.glintStart > GLINT_SECONDS) this.glintStart = -1;
 
     this.render(now);
-    // The second image has a light that comes and goes and hands that move, so while any of it shows
+    // The scene has a light that comes and goes and hands that move, so while any of it shows
     // there is always a next frame.
     this.moving = drifting || pushing || this.glintStart >= 0 || (this.alive && this.progress > 0);
     // Always look once more. An animation on another clock, such as the intro or a scroll, sets its
@@ -618,13 +668,16 @@ export class ParticleField {
   private render(now: number) {
     const { uniforms } = this.material;
     uniforms.uParallax.value = [this.parallax.x, this.parallax.y];
-    uniforms.uLenses.value = this.lensBoxes[this.progress < 0.5 ? 0 : 1];
     // Kept small so the shader's sines stay exact. It starts over once an hour.
     uniforms.uTime.value = now % 3600;
-    uniforms.uPulse.value = this.pulse(now);
+    const light = this.pulse(now);
+    uniforms.uPulse.value = light * this.on;
+    if (Math.abs(light - this.told) >= LIGHT_STEP) {
+      this.told = light;
+      this.options.onLight?.(light);
+    }
 
-    const settled = this.assemble >= 1 && (this.progress === 0 || this.progress === 1);
-    if (this.glintStart >= 0 && settled) {
+    if (this.glintStart >= 0 && this.progress === 1) {
       const t = (now - this.glintStart) / GLINT_SECONDS;
       // The band enters from one side and leaves by the other, brightest in the middle.
       uniforms.uGlint.value = [-1.7 + 3.4 * t, GLINT_WIDTH, Math.sin(Math.PI * Math.min(t, 1))];

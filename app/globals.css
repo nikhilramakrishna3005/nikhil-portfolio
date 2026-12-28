@@ -11,8 +11,14 @@
   --ink: #f3ece8;
   /* The brightest dots of the portrait. */
   --dot-peak: #f4eeec;
-  /* The light a monitor throws on whoever sits at it. Only ever a tint on dots. */
-  --screen-light: #bcd8ff;
+  /*
+   * The light of the monitor's screen in "What I do", a cool pink-violet: the colour the dots it falls
+   * on are tinted with, and the same light as it spills into the room, as red, green and blue.
+   * Used for nothing else.
+   */
+  --screen-light: #e8a1e6;
+  --screen-glow: 228 126 222;
+  --screen-strength: 1;
   --muted: #ad9c99;
   --line: #3a2427;
   --action: #e5202e;
@@ -32,7 +38,10 @@
   --raised: #f8f4f3;
   --ink: #24090d;
   --dot-peak: #24090d;
-  --screen-light: #24090d;
+  /* On paper the light can only colour: a deeper pink-violet, so tinted ink still reads as ink. */
+  --screen-light: #a440b8;
+  --screen-glow: 190 90 200;
+  --screen-strength: 0.5;
   --muted: #5f454a;
   --line: #cbb9ba;
   --action: #e5202e;
@@ -177,15 +186,53 @@
 }
 
 /*
- * Hero. The name across the top, the portrait under it with clear space between the two, the
- * rest of the text in front. Everything is placed from a few lengths set here, so the name and
- * the portrait always agree. The portrait is square pixels on a canvas of its own, in
- * .portrait-pixels, which lies where .portrait-frame does. The particle field reads the same
- * place, and comes in there as the page starts to scroll.
+ * The hero's grid, worked out once on .hero as lengths: the side of a cell of the portrait, the
+ * cell it had before the role was drawn under it, where the top of the grid is, and the side of a
+ * cell of the role. Registered, so each is a length there and not a formula that every use would
+ * have to work out again.
+ */
+@property --hero-cell {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --hero-cell-was {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --hero-grid-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --role-cell {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/*
+ * Hero. The name across the top, the portrait under it with clear space between the two, his role
+ * under his collar in the portrait's kind of squares, and the rest of the text in front. Everything
+ * is placed from a few lengths set here, so the name, the portrait and the role always agree. The
+ * portrait is square pixels on a canvas of its own, in .portrait-pixels. As the page starts to
+ * scroll the particle field takes those squares over where they are, and the canvas is hidden for
+ * as long as it has them. The role stays, and fades with the name.
+ *
+ * The portrait's grid starts where it always has, under the name. Its cell is the one it always had,
+ * or smaller by as many whole pixels as it takes for the role, the tagline and the links under it to
+ * fit on the screen. The role's cell is --role-scale of that, rounded to whole pixels, or less
+ * where the role would be wider than the text across the screen. The hero sets
+ * --cols and --rows, the grid's; --collar-end, the first row under his collar; and the role's two
+ * shapes in cells: --line-cols and --line-rows on one line, --stack-cols and --stack-rows on two.
  */
 @layer components {
   .hero {
-    /* Phones: the name on three lines, his whole head under it, the text under his chin. */
+    /* Phones: the name on three lines, his whole head under it, his role and the text under his collar. */
     --gutter: 1.25rem;
     --leading: 0.82;
     --name-lines: 3;
@@ -198,7 +245,7 @@
     /* The clear space between the name and the top of his hair, as a share of the name's size. */
     --clear: 0.24;
     --hair-top: calc(var(--name-base) + var(--name-size) * var(--clear));
-    /* Height kept free under the portrait for the text in front, and for his neck to break into dots above it. */
+    /* Height kept free under the portrait for the text in front. */
     --foot: 17rem;
     /*
      * The head fills what is left. 0.679 of the square is hair to chin and 0.648 is the width of
@@ -207,26 +254,69 @@
      */
     --frame-size: clamp(96cqw, (100svh - var(--hair-top) - var(--foot)) / 0.679, 148cqw);
     --frame-x: calc(50cqw - var(--frame-size) / 2);
+    /* The square starts this share of its own height above the top of his hair. */
+    --portrait-top: 0.0512;
     --frame-y: calc(var(--hair-top) - var(--frame-size) * var(--portrait-top));
-    /* The text in front starts under the last of the loose dots. */
+    /* Where the text in front would start under the portrait. The portrait's place ended there before it had the role under it. */
     --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.815);
-    /* Both run from 0 to 1 as the portrait leaves for the next section: its squares first, then the name. */
+    --place-was: calc(var(--foot-top) - var(--frame-y));
+
+    /* The screen the hero fills, and the room kept under the links at its foot. */
+    --screen: 100svh;
+    --bottom: 0.75rem;
+    /* The tagline: its size and leading, and the space between it and the role over it. */
+    --tag-size: clamp(1.275rem, 0.6rem + 3.12cqw, 1.5rem);
+    --tag-leading: 1.25;
+    --tag-gap: 0.5rem;
+    /* His role: the empty rows of the portrait's grid between his collar and it, and its shape, here on two lines. */
+    --role-gap: 1;
+    --role-cols: var(--stack-cols);
+    --role-rows: var(--stack-rows);
+    /* The width the text has. The role's cell is --role-scale of the portrait's, or as many whole pixels as fit the role across this. */
+    --across: calc(100cqw - 2 * var(--gutter));
+    /* Rows of the portrait's grid from its top to the foot of the role, the role's cell taken as --role-scale of the portrait's. */
+    --role-end: calc(var(--collar-end) + var(--role-gap) + var(--role-rows) * var(--role-scale));
+    /* Everything under the role on a phone: the tagline on two lines, the two actions, then the links. */
+    --under: calc(var(--tag-gap) + 2 * var(--tag-leading) * var(--tag-size) + 1rem + 3.25rem + 0.5rem + 2.75rem + var(--bottom));
+    /* The largest cell at which the role and all of that fit on the screen. */
+    --fit: calc((var(--screen) - var(--hero-grid-top) - var(--under)) / var(--role-end));
+    /* Never smaller than this to make room, unless the portrait's place is smaller still. */
+    --cell-least: 3px;
+
+    /* Where CSS has no round(): the cell as the place gives it, and the place where it always was. PixelPortrait rounds it. */
+    --hero-cell-was: min(var(--frame-size) / var(--cols), var(--place-was) / var(--rows));
+    --hero-grid-top: var(--frame-y);
+    --hero-cell: var(--hero-cell-was);
+    --role-cell: min(var(--hero-cell) * var(--role-scale), var(--across) / var(--role-cols));
+    /* Where the role starts, one empty row under his collar, and where its foot is. */
+    --role-top: calc(var(--hero-grid-top) + (var(--collar-end) + var(--role-gap)) * var(--hero-cell));
+    --role-foot: calc(var(--role-top) + var(--role-rows) * var(--role-cell));
+
+    /* Both run from 0 to 1 as the portrait leaves for the next section: the text in its way first, then the name. */
     --away: 0;
     --leaving: 0;
-    /* 1 where the text in front lies in the portrait's way down, and so goes with the squares. */
+    /* 1 where the links and actions lie in the portrait's way down, and so go first. */
     --front-yields: 1;
-    /* How the portrait breaks into loose dots: untouched above `from`, gone below `to`, as a share of its height. */
-    /* His chin is whole. The neck breaks up right under it, and the loose dots end just above the text. */
-    --erode-from: 0.728;
-    --erode-to: 0.8;
-    --erode-bowl: 0.3;
-    --erode-drift: 0.02;
-    /* 1: only draw the points the screen does not crop away. */
-    --field-crop: 1;
+    /* 1 while the particle field has the portrait's squares and draws them itself. */
+    --taken: 0;
 
     position: relative;
     /* On phones the portrait's square is wider than the screen. Nothing may spill out and add scrolling. */
     overflow: clip;
+  }
+
+  /*
+   * The cell the portrait had is the most whole pixels its place held, and its grid was in the
+   * middle of that place. The grid keeps that top, and its cell steps down from there only as far
+   * as the screen needs.
+   */
+  @supports (width: round(down, 1px, 1px)) {
+    .hero {
+      --hero-cell-was: round(down, min(var(--frame-size) / var(--cols), var(--place-was) / var(--rows)), 1px);
+      --hero-grid-top: calc(var(--frame-y) + (var(--place-was) - var(--rows) * var(--hero-cell-was)) / 2);
+      --hero-cell: min(var(--hero-cell-was), max(var(--cell-least), round(down, var(--fit), 1px)));
+      --role-cell: min(round(var(--hero-cell) * var(--role-scale), 1px), round(down, var(--across) / var(--role-cols), 1px));
+    }
   }
 
   .hero-back {
@@ -255,28 +345,49 @@
     pointer-events: none;
   }
 
-  .portrait-frame,
+  /*
+   * The portrait in square pixels. Its place is as tall as the grid at the hero's cell, and as wide
+   * as the square, so PixelPortrait finds that cell in it and puts the grid in the middle, across, on
+   * whole device pixels. Nothing is painted behind the squares, so the page and its glow show
+   * between them. It is hidden while the particle field draws them.
+   */
   .portrait-pixels {
     position: absolute;
-    top: var(--frame-y);
+    top: var(--hero-grid-top);
     left: var(--frame-x);
     width: var(--frame-size);
-    height: var(--frame-size);
+    height: calc(var(--rows) * var(--hero-cell));
+    opacity: calc(1 - var(--taken));
   }
 
   /*
-   * The portrait in square pixels. PixelPortrait makes its canvas as large as the grid and puts it
-   * in the middle of this place, on whole device pixels. Nothing is painted behind the squares, so
-   * the page and its glow show between them. It goes as the particle field comes in.
+   * His role, under his collar and centred under him: exactly as wide and tall as its grid at its
+   * own cell, so PixelPortrait finds that cell in it and lays the squares on whole device pixels.
+   * It fades with the name.
    */
-  .portrait-pixels {
-    /* Its place ends where the text in front may begin, so no square ever lies behind a word. */
-    --place-height: calc(var(--foot-top) - var(--frame-y));
-    height: var(--place-height);
-    opacity: calc(1 - var(--away));
+  .role-pixels {
+    position: absolute;
+    top: var(--role-top);
+    left: calc(50cqw - var(--shape-cols) * var(--role-cell) / 2);
+    width: calc(var(--shape-cols) * var(--role-cell));
+    height: calc(var(--shape-rows) * var(--role-cell));
+    opacity: calc(1 - var(--leaving));
   }
 
-  .portrait-pixels canvas {
+  /* Phones have the two-line role. */
+  .role-pixels[data-shape="line"] {
+    --shape-cols: var(--line-cols);
+    --shape-rows: var(--line-rows);
+    display: none;
+  }
+
+  .role-pixels[data-shape="stack"] {
+    --shape-cols: var(--stack-cols);
+    --shape-rows: var(--stack-rows);
+  }
+
+  .portrait-pixels canvas,
+  .role-pixels canvas {
     position: absolute;
     /* The canvas is shown at its own size. Should a browser ever scale it, the squares keep hard edges. */
     image-rendering: pixelated;
@@ -284,26 +395,26 @@
 
   /*
    * Where no script runs the same squares are an SVG, and the canvas is not there. It is sized as
-   * the canvas would be: a whole number of pixels to a cell, the most that fit, in the middle.
-   * --cols and --rows are the grid's, set by the hero.
+   * the canvas would be: the hero's cell to a cell, in the middle of its place.
    */
   .portrait-pixels svg {
-    --cell: min(var(--frame-size) / var(--cols), var(--place-height) / var(--rows));
     position: absolute;
     inset: 0;
-    width: calc(var(--cell) * var(--cols));
-    height: calc(var(--cell) * var(--rows));
+    width: calc(var(--hero-cell) * var(--cols));
+    height: calc(var(--hero-cell) * var(--rows));
     margin: auto;
   }
 
-  @supports (width: round(down, 1px, 1px)) {
-    .portrait-pixels svg {
-      --cell: round(down, min(var(--frame-size) / var(--cols), var(--place-height) / var(--rows)), 1px);
-    }
+  .role-pixels svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
 
   @media (scripting: none) {
-    .portrait-pixels canvas {
+    .portrait-pixels canvas,
+    .role-pixels canvas {
       display: none;
     }
   }
@@ -322,45 +433,62 @@
     display: none;
   }
 
+  /*
+   * The text in front. It starts under the role: the tagline there, in the middle. On phones the two
+   * actions and the links follow at the foot of the screen, each on a row of its own.
+   */
   .hero-front {
+    --tag-top: calc(var(--role-foot) + var(--tag-gap));
     position: relative;
     z-index: 2;
     display: grid;
-    align-content: end;
-    gap: 0.5rem;
-    min-height: 100svh;
-    padding: var(--foot-top) var(--gutter) 0.75rem;
-    opacity: calc(1 - var(--away) * var(--front-yields));
+    grid-template-rows: auto 1fr auto auto;
+    min-height: var(--screen);
+    padding: var(--tag-top) var(--gutter) var(--bottom);
   }
 
-  /* Whatever has the keyboard's focus can be seen. */
-  .hero-front:focus-within {
-    opacity: 1;
-  }
-
-  .hero-lead {
-    display: grid;
-    gap: 1rem;
-  }
-
-  /*
-   * Large enough to hold its own beside the portrait. On a narrow phone it is no larger than lets
-   * it stand on three lines: its longest line is then 13.1em.
-   */
-  .hero-statement {
-    font-size: min(clamp(1.575rem, 1.26rem + 1.33cqw, 2.45rem), (100cqw - 2 * var(--gutter)) / 13.1);
+  .hero-tagline {
+    grid-row: 1;
+    justify-self: center;
+    max-width: 24em;
+    font-size: var(--tag-size);
     font-weight: 500;
-    line-height: 1.2;
+    line-height: var(--tag-leading);
     letter-spacing: -0.018em;
+    text-align: center;
     text-wrap: balance;
+    opacity: calc(1 - var(--leaving));
+  }
+
+  .hero-actions {
+    grid-row: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem 1.5rem;
+    margin-top: 1rem;
   }
 
   .hero-aside {
+    grid-row: 4;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     column-gap: 1.5rem;
+    margin-top: 0.5rem;
+  }
+
+  /* Where they lie in the portrait's way down they go first. Whatever has the keyboard's focus can be seen. */
+  .hero-actions,
+  .hero-aside {
+    opacity: calc(1 - var(--away) * var(--front-yields));
+  }
+
+  .hero-actions:focus-within,
+  .hero-aside:focus-within {
+    opacity: 1;
   }
 
   /* The one filled action: the label, then the arrow in its own square. */
@@ -440,7 +568,11 @@
     animation-duration: 0.3s;
   }
 
-  /* Upright tablets and narrow windows: the name on two lines, the whole portrait under it, the text under that. */
+  /*
+   * Upright tablets and narrow windows: the name on two lines, the whole portrait under it, his role
+   * on one line under that, and the tagline under the role. The two actions sit at the foot on the
+   * left and the links on the right, on one row under the tagline.
+   */
   @media (min-width: 640px) {
     .hero {
       --gutter: 2rem;
@@ -449,14 +581,24 @@
       --name-fit: 6.8;
       --foot: 12.5rem;
       --hero-height: max(100svh, 30rem);
-      /* His shoulders run to the foot of the square, and have broken into dots before the text. */
+      /* The square fits the height under the name, less the room kept for the text. */
       --frame-size: max(16rem, min(100cqw, (var(--hero-height) - var(--hair-top) - var(--foot)) / 0.95));
       --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.99);
-      --erode-from: 0.8;
-      --erode-to: 0.97;
-      --erode-bowl: 0.7;
-      --erode-drift: 0.05;
-      --field-crop: 0;
+      --screen: var(--hero-height);
+      --bottom: 1.5rem;
+      --tag-size: clamp(1.5rem, 1.74cqw, 1.95rem);
+      --tag-leading: 1.2;
+      --tag-gap: 0.375rem;
+      --role-cols: var(--line-cols);
+      --role-rows: var(--line-rows);
+      /* The row the two groups stand on, and the gap over it. Under the role: the tagline on up to two lines, then that row. */
+      --row: 3.25rem;
+      --row-gap: 0.75rem;
+      --fit: min(
+        (var(--screen) - var(--hero-grid-top) - var(--tag-gap) - 2 * var(--tag-leading) * var(--tag-size) - var(--row-gap) - var(--row) - var(--bottom)) /
+          var(--role-end),
+        var(--across) / var(--line-cols)
+      );
     }
 
     .hero-name span {
@@ -467,27 +609,47 @@
       display: block;
     }
 
-    /* The sentence has the width of the page. Under it, the two actions on the left and the quiet links on the right. */
+    .role-pixels[data-shape="line"] {
+      display: block;
+    }
+
+    .role-pixels[data-shape="stack"] {
+      display: none;
+    }
+
     .hero-front {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-      gap: 1rem 2rem;
-      min-height: var(--hero-height);
-      padding-bottom: 1.5rem;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto 1fr;
+      gap: var(--row-gap) 1.5rem;
     }
 
-    .hero-lead {
-      display: contents;
+    .hero-tagline {
+      grid-area: 1 / 1 / 2 / -1;
+      max-width: min(100%, var(--line-cols) * var(--role-cell));
     }
 
-    .hero-statement {
-      grid-column: 1 / -1;
-      max-width: 44rem;
+    .hero-actions,
+    .hero-aside {
+      grid-row: 2;
+      align-self: end;
+      min-height: var(--row);
+      margin: 0;
+    }
+
+    .hero-actions {
+      grid-column: 1;
+      justify-content: flex-start;
     }
 
     .hero-aside {
+      grid-column: 3;
       justify-content: flex-end;
-      column-gap: 1.75rem;
+    }
+
+    .hero-aside > li {
+      display: flex;
+      align-items: center;
+      min-height: var(--row);
     }
   }
 
@@ -499,73 +661,93 @@
       --name-lines: 1;
       --name-fit: 11.45;
       --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.975);
-      --erode-to: 0.95;
-      --erode-drift: 0.03;
+      --bottom: clamp(1.25rem, 4svh, 2.5rem);
     }
 
     .hero-name span:last-child {
       display: inline;
     }
-
-    .hero-front {
-      padding-bottom: clamp(1.25rem, 4svh, 2.5rem);
-    }
-
-    /* The quiet links sit on the same line as the two actions. */
-    .hero-aside > li {
-      display: flex;
-      align-items: center;
-      min-height: 3.25rem;
-    }
   }
 
   /*
-   * Wide screens, where there is room beside him: the portrait fills the height under the name
-   * and the text moves to its left, sized to the space it has so it never runs into the dots.
+   * Wide screens: the portrait's square fills the height under the name, and the role, the tagline
+   * and the two groups share the foot of the screen with it. The groups stand clear of his way down.
    */
   @media (min-aspect-ratio: 8/5) and (min-width: 1000px), (min-aspect-ratio: 2/1) and (min-width: 700px) {
     .hero {
       --frame-size: calc((100svh - var(--hair-top)) / 0.955);
-      /* The room to the left of him at the height of the text: 0.3 of the square is half his width there. */
-      --side: calc(50cqw - var(--frame-size) * 0.3 - var(--gutter));
-      --foot-top: 0px;
+      /* The square was the portrait's place here: there was no text under him. */
+      --place-was: var(--frame-size);
+      --screen: max(100svh, 22rem);
       --front-yields: 0;
+    }
+  }
+
+  /*
+   * From 1100 pixels across the tagline fits between the two groups, on one line from about 1400 and
+   * on two below that. So it can share the row at the foot with them, its last line on their
+   * baseline: it comes down to it from straight under the role, if that is no further than --reach.
+   * Further than that it stays under the role, well clear of the row. Where the role leaves it
+   * lower than the groups' baseline, the groups come down to meet it instead, into the room under
+   * them, down to --bottom-least.
+   *
+   * The role then stands beside the groups, if it fits between them: --fit-beside. Or it ends above
+   * them: --fit-over. The cell is the larger of the two.
+   */
+  @media (min-width: 1100px) {
+    .hero {
+      /* The widest of the two groups, and the gap kept clear beside each. The links are 19rem with the theme switch saying "light"; the actions a little less. */
+      --group: 19rem;
+      --group-gap: 1rem;
+      --between: calc(var(--across) - 2 * (var(--group) + var(--group-gap)));
+      --bottom-least: 1.25rem;
       /*
-       * His shoulders break away from the outside in, so the text has the corners of the square
-       * to itself, and the middle of his chest lasts to the foot of the screen. The dots fall a long way.
+       * The groups' baseline, as the two groups share it: under the middle of their row by 0.35em of
+       * the links' 0.9375rem, the drop from the middle of a line to its baseline in Hanken Grotesk.
        */
-      --erode-from: 0.86;
-      --erode-to: 1;
-      --erode-bowl: 2.4;
-      --erode-drift: 0.15;
+      --row-drop: calc(0.35 * 0.9375rem - var(--row) / 2);
+      /* How far the tagline reaches above its last baseline: half a line and the drop to the baseline, and a line more where it takes two. Its one line is 27.65em; 28em leaves a little to spare. */
+      --tag-second: clamp(0px, (28 * var(--tag-size) - var(--between)) * 1000, var(--tag-leading) * var(--tag-size));
+      --tag-above: calc(var(--tag-leading) * var(--tag-size) / 2 + 0.35 * var(--tag-size) + var(--tag-second));
+      --fit-beside: min(
+        (var(--screen) - var(--bottom-least) + var(--row-drop) - var(--tag-gap) - var(--tag-above) - var(--hero-grid-top)) / var(--role-end),
+        var(--between) / (var(--line-cols) * var(--role-scale))
+      );
+      --fit-over: min(
+        (min(var(--screen) - var(--bottom-least) + var(--row-drop) - var(--tag-gap) - var(--tag-above), var(--screen) - var(--bottom) - var(--row)) -
+            var(--hero-grid-top)) /
+          var(--role-end),
+        var(--across) / var(--line-cols)
+      );
+      --fit: max(var(--fit-beside), var(--fit-over));
+      --reach: 2.5rem;
     }
 
-    /* The text is beside him here, so the squares have the whole of their place. */
-    .portrait-pixels {
-      --place-height: var(--frame-size);
-    }
-
+    /*
+     * One row the height of the screen. --drop is how far the tagline, straight under the role, is
+     * above the groups' baseline: it comes down by that much where that is no more than --reach, and
+     * where it is less than nothing the groups come down instead.
+     */
     .hero-front {
-      grid-template-columns: minmax(0, min(var(--side), 27rem)) auto;
-      justify-content: space-between;
-      /* The portrait is sized to the screen here, so the text is too, down to a phone on its side. */
-      min-height: max(100svh, 22rem);
+      --drop: calc(var(--screen) - var(--bottom) + var(--row-drop) - var(--tag-top) - var(--tag-above));
+      grid-template-rows: 1fr;
+      height: var(--screen);
+      padding-top: 0;
+      padding-bottom: calc(var(--bottom) - max(0px, -1 * var(--drop)));
     }
 
-    /* The sentence and the two actions are one column again, beside him. */
-    .hero-lead {
-      display: grid;
+    .hero-tagline {
+      grid-row: 1;
+      align-self: start;
+      max-width: var(--between);
+      margin-top: calc(var(--tag-top) + min(max(var(--drop), 0px), clamp(0px, (var(--reach) - var(--drop)) * 1000, 10000px)));
     }
 
-    /* 10.9em is the longest line of the sentence once it is set on three. */
-    .hero-statement {
-      grid-column: auto;
-      max-width: none;
-      font-size: clamp(1.25rem, var(--side) / 10.9, 2.45rem);
-    }
-
-    .hero-role {
-      display: block;
+    /* The two groups stand on one baseline, at the foot of the row. */
+    .hero-actions,
+    .hero-aside {
+      grid-row: 1;
+      align-self: last baseline;
     }
   }
 }
@@ -706,6 +888,43 @@
     opacity: var(--scene);
   }
 
+  /*
+   * The monitor is on. It has its back to us, so its screen is the edge of it that faces him: a line
+   * from 0.611, 0.153 to 0.601, 0.410 of the picture, leaning 3 degrees. This is the light that
+   * spills from that edge into the room: strongest at the screen, reaching toward his face and
+   * hands, and only a little way round the edge onto our side. The dots it falls on are tinted by
+   * the particle field, or in the still image. --level is how strong the light is just now: the
+   * field moves it gently, and it rests at the level the still images are drawn with.
+   */
+  .desk-screen {
+    --level: 0.86;
+    /* How far the light reaches toward him and up and down, and how far round the edge, against the picture. */
+    --reach: calc(var(--scene-w) * 0.17);
+    --round: calc(var(--scene-w) * 0.024);
+    position: absolute;
+    top: calc(var(--scene-y) + var(--scene-h) * 0.026);
+    left: calc(var(--scene-x) + var(--scene-w) * 0.606 - var(--reach));
+    width: calc(var(--reach) + var(--round));
+    height: calc(var(--scene-h) * 0.51);
+    background: radial-gradient(
+      ellipse var(--reach) 50% at var(--reach) 50%,
+      rgb(var(--screen-glow) / calc(0.42 * var(--screen-strength))),
+      rgb(var(--screen-glow) / calc(0.25 * var(--screen-strength))) 14%,
+      rgb(var(--screen-glow) / calc(0.12 * var(--screen-strength))) 36%,
+      rgb(var(--screen-glow) / calc(0.04 * var(--screen-strength))) 66%,
+      transparent
+    );
+    /* Round the edge it is gone within a short way. */
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--round) * 1.4), transparent);
+    transform-origin: var(--reach) 50%;
+    rotate: 3deg;
+    opacity: calc(var(--scene) * var(--level));
+  }
+
+  [data-field="live"] .desk-screen {
+    will-change: opacity;
+  }
+
   .what-front {
     position: relative;
     z-index: 2;
@@ -775,29 +994,57 @@
   }
 
   /*
-   * Wide screens: three columns. The heading on the left with the foot of its last letter behind the
-   * back of the chair, him in the middle, the two texts close on his right: one beside the monitor,
-   * one under the far end of the desk, which reaches in between them.
+   * Wide screens: three parts side by side, as one group. The heading on the left, as tall as the
+   * back of the chair and with the end of its first word tucked behind it. Him at his desk in the
+   * middle of the screen, his feet near the bottom of it. The two texts on the right, clear of the
+   * desk, centred as a pair.
    */
-  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+  @media (min-aspect-ratio: 5/4) and (min-width: 1024px) {
     .what {
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      --hold: 1.5;
       --heading-waits: 0;
     }
 
     .what-pin {
-      --text-w: clamp(17rem, 25cqw, 24rem);
-      /* Room kept clear between the texts and the edge of the screen. */
-      --edge: clamp(2.5rem, 5.5cqw, 6rem);
-      --scene-h: min(88cqh, 52cqw);
-      --scene-y: calc((100cqh - var(--scene-h)) / 2 + 1cqh);
-      /* The texts start just right of the monitor, which ends 0.79 across the picture. */
-      --text-x: calc(var(--scene-x) + var(--scene-w) * 0.82);
-      --scene-x: calc(100cqw - var(--edge) - var(--text-w) - var(--scene-w) * 0.82);
-      /* The far end of the desk is the only thing that reaches past there, between these two heights. */
-      --desk-top: calc(var(--scene-y) + var(--scene-h) * 0.454);
-      --desk-end: calc(var(--scene-y) + var(--scene-h) * 0.481);
+      /* The size of the heading: about 100px on a screen 1440 wide. Then the width of its longer line. */
+      --heading: clamp(4rem, 6.95cqw, 7rem);
+      --heading-w: calc(var(--heading) * (var(--fit) - var(--tuck)));
+      /* Width of the heading's longer line in em, measured from Archivo at this width and weight. */
+      --fit: 2.97;
+      /*
+       * How far that line runs past the chair's edge, in em. The stem of its last letter ends 0.159em
+       * short of the line's end, so the stem stops just clear of the chair and only the foot of the
+       * letter passes behind it. The word stays whole.
+       */
+      --tuck: 0.119;
+      --text-w: clamp(15.5rem, 23.6cqw, 24rem);
+      /* Room kept clear between the texts and the edge of the screen, and between them and the desk. */
+      --edge: clamp(2rem, 3.9cqw, 6rem);
+      --text-gap: clamp(1.25rem, 2cqw, 2.25rem);
+      /* Clear floor under the feet of the desk. */
+      --foot: clamp(1.25rem, 3cqh, 2.25rem);
+      /*
+       * The picture is as tall as the screen allows, with his hair well clear of the bar: on a short
+       * screen it starts no nearer to the bar than it does on one 900 high. On a narrow screen it is
+       * as tall as leaves room beside it: from the chair's back, 0.3177 across the picture, to the
+       * far end of the desk, 0.8631 across, is 0.8181 of its height.
+       */
+      --scene-h: min(
+        84.5cqh,
+        100cqh - var(--foot) - var(--site-bar) - 4rem,
+        (100cqw - var(--gutter) - var(--heading-w) - var(--text-gap) - var(--text-w) - var(--edge)) / 0.8181
+      );
+      --scene-y: calc(100cqh - var(--foot) - var(--scene-h));
+      /*
+       * Him and his desk, from the chair to the end of the desk, have their middle 0.588 across the
+       * picture. That is put mid-screen, or as near to it as leaves the texts their room.
+       */
+      --scene-x: min(
+        50cqw - var(--scene-w) * 0.588,
+        100cqw - var(--edge) - var(--text-w) - var(--text-gap) - var(--scene-w) * 0.8631
+      );
+      /* The texts start past the far end of the desk. */
+      --text-x: calc(var(--scene-x) + var(--scene-w) * 0.8631 + var(--text-gap));
       /* The left edge of the chair's back, where the heading meets it. */
       --chair: calc(var(--scene-x) + var(--scene-w) * 0.3177);
       display: block;
@@ -826,23 +1073,16 @@
     }
 
     .what-heading {
-      /* Width of its longer line in em. */
-      --fit: 2.97;
-      /*
-       * How far the line runs past the chair's edge, in em. The stem of its last letter ends 0.159em
-       * short of the line's end, so the stem stops just clear of the chair and only the foot of the
-       * letter passes behind it. The word stays whole.
-       */
-      --tuck: 0.119;
       position: absolute;
-      top: calc(var(--scene-y) + var(--scene-h) * 0.47);
+      /* Level with the back of the chair, which is close to the middle of the screen. */
+      top: calc(var(--scene-y) + var(--scene-h) * 0.48);
       right: calc(100cqw - var(--chair) - var(--tuck) * 1em);
-      font-size: min((var(--chair) - var(--gutter)) / (var(--fit) - var(--tuck)), 24cqh);
+      font-size: var(--heading);
       line-height: 0.88;
       translate: 0 -50%;
     }
 
-    .what-heading span {
+    .what-heading > span {
       display: block;
     }
 
@@ -851,24 +1091,24 @@
       inset: 0;
     }
 
-    .what-front {
-      --clear: 1.375rem;
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: var(--text-x);
-      display: grid;
-      grid-template-columns: none;
-      /* The first text ends above the end of the desk and the second starts below it. */
-      grid-template-rows: calc(var(--desk-top) - var(--clear)) auto;
-      align-content: start;
-      gap: calc(var(--desk-end) - var(--desk-top) + 2 * var(--clear));
-      width: var(--text-w);
-      padding: 0;
+    /* The floor's light is flatter here, so it has faded out where the screen ends below his feet. */
+    .desk-floor {
+      top: calc(var(--scene-y) + var(--scene-h) * 0.92);
+      height: calc(var(--scene-h) * 0.13);
     }
 
-    .what-practice:first-child {
-      align-self: end;
+    /* The two texts as one group, in the middle of what the bar leaves of the screen. */
+    .what-front {
+      position: absolute;
+      top: var(--site-bar);
+      bottom: 0;
+      left: var(--text-x);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: clamp(1.75rem, 5cqh, 3.25rem);
+      width: var(--text-w);
+      padding: 0;
     }
 
     .what-practice h3 {
@@ -878,6 +1118,13 @@
     .what-practice p {
       max-width: none;
       font-size: clamp(1.125rem, 0.9rem + 0.4cqw, 1.3125rem);
+    }
+  }
+
+  /* On the widest of these the section is held for longer, as the scene has further to form across. */
+  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+    .what {
+      --hold: 1.5;
     }
   }
 }

@@ -9,7 +9,6 @@ export function palette(theme: Theme): Palette {
     // On light, lens dots shade toward that theme's ink so the eyes stay visible.
     lensInk: readColor("light", "--ink"),
     violet: readColor(theme, "--violet"),
-    accent: readColor(theme, "--action"),
     screen: readColor(theme, "--screen-light"),
   };
 }

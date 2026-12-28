@@ -9,7 +9,7 @@ import { SiteNav } from "@/components/site-nav";
 import { Skills } from "@/components/skills";
 import { WhatIDo } from "@/components/what-i-do";
 import { pages, site } from "@/content/site";
-import { deskFiles, deskRules, portraitFiles, portraitRules } from "@/lib/particles/manifest";
+import { deskFiles, deskRules } from "@/lib/particles/manifest";
 
 export default function Page() {
   return (
@@ -20,11 +20,7 @@ export default function Page() {
         <div className="opening">
           <Hero />
           <WhatIDo />
-          <FieldStage
-            points={{ portrait: portraitFiles.points, desk: deskFiles.points }}
-            rules={{ portrait: portraitRules, desk: deskRules }}
-            labels={{ portrait: site.portrait, desk: site.whatIDo.scene }}
-          />
+          <FieldStage points={deskFiles.points} rules={deskRules} label={site.whatIDo.scene} />
         </div>
         {/* From here each section is one screen on a wide display. The full projects are on their own page. */}
         <Featured />

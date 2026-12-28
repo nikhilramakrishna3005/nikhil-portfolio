@@ -2,7 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import { gsap, motionOK } from "@/lib/motion";
-import { mainCell, setMainCell, watchMainCell } from "@/lib/portrait/main-picture";
+import {
+  mainCell,
+  mainSquaresTaken,
+  setMainCell,
+  showMainSquares,
+  watchMainCell,
+  watchMainSquaresTaken,
+  type MainSquares,
+} from "@/lib/portrait/main-picture";
 import {
   cellSize,
   cellsNear,
@@ -11,18 +19,19 @@ import {
   introAlpha,
   placeSquares,
   pushAt,
-  readPixels,
   REPEL_PUSH,
   REPEL_SCAN,
   repelScale,
   springSpeed,
 } from "@/lib/portrait/pixels";
-import file from "@/lib/portrait/portrait-pixels.json";
+import { drawings, type DrawingName } from "@/lib/portrait/picture";
 import { readTheme, subscribeToTheme } from "@/lib/theme";
 
 type Props = {
-  /** Read out in place of the picture. */
-  label: string;
+  /** Read out in place of the picture. Without one the canvas is hidden from screen readers: the page says it in words. */
+  label?: string;
+  /** What is drawn: the portrait, or his role in the same squares. */
+  picture?: DrawingName;
   /**
    * When the squares appear: as the page loads, or, for a picture further down the page, when it
    * first comes on screen. Everything else about the picture is the same.
@@ -30,15 +39,13 @@ type Props = {
   intro?: "load" | "seen";
   /**
    * How far the pointer reaches into the picture and pushes its squares. "full" is the hero's: the
-   * lengths as they are written, in pixels. That picture is the page's main one. "scaled" is for
-   * the same picture drawn smaller: the same lengths in cells, so the pointer opens the same share
-   * of it as it does of the hero's.
+   * lengths as they are written, in pixels. That picture is the page's main one: the particle
+   * field takes its squares over as the page scrolls. "scaled" is for any other picture, at a
+   * cell of its own: the same lengths in cells, so the pointer opens the same share of it as it
+   * does of the hero's. Smaller cells are pushed less, larger ones more.
    */
   pointer?: "full" | "scaled";
 };
-
-/** The filled cells of the picture. Read once, when this file loads. */
-const pixels = readPixels(file);
 
 /** Milliseconds the layout has to hold still before the squares are placed again. */
 const SETTLE = 150;
@@ -68,12 +75,19 @@ const SEEN = 0.35;
  *     on the dark theme, a step darker on the light one;
  *   - those within 90 pixels of it are pushed away from it, and are drawn in that colour for as
  *     long as they are out of place. Each has a home, its cell, and goes back to it on a spring.
- *     Where the picture is drawn again, smaller, it is asked to scale that reach and the push to
- *     its own cells.
+ *     A picture drawn at another cell, such as the portrait in Contact or his role under the
+ *     hero's, is asked to scale that reach and the push to its own cells.
  * Only the part of the canvas where something changed is drawn again, and nothing runs once every
  * square has arrived. Where motion is not welcome the picture is simply drawn.
+ *
+ * The hero's picture also hands its squares out, as they are drawn, through lib/portrait/main-picture.
+ * As the page scrolls the particle field draws them in its place and carries them off. For as long
+ * as it has them this one lets go of the pointer, so its squares are at home when they come back.
+ *
+ * His role is drawn the same way under the hero's portrait, on a canvas of its own, at a cell about
+ * 30% larger. Both canvases follow the same pointer, so near both they move together.
  */
-export function PixelPortrait({ label, intro: when = "load", pointer: reach = "full" }: Props) {
+export function PixelPortrait({ label, picture: name = "portrait", intro: when = "load", pointer: reach = "full" }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -81,6 +95,8 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
     const place = canvas?.parentElement;
     const context = canvas?.getContext("2d");
     if (!canvas || !place || !context) return;
+
+    const pixels = drawings[name];
 
     // How far through the intro the squares are, 0..1. They are whole at 1.
     const state = { intro: 1 };
@@ -92,7 +108,7 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
     // The side of a cell, in CSS pixels, and the clear room around the grid, in device pixels.
     let cell = 0;
     let room = 0;
-    // The pointer's reach and push here against the hero's: 1 in the hero, less in a smaller picture.
+    // The pointer's reach and push here against the hero's: 1 in the hero, and in any other picture as its cell is to the hero's.
     const scaled = reach === "scaled";
     let scale = 1;
     // Where each square's home is on the canvas, in device pixels from its top left.
@@ -134,6 +150,17 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
     let due = false;
     let intro: gsap.core.Tween | null = null;
     let timer = 0;
+    // The hero's picture: its squares as they are drawn, for the particle field, and whether that has them just now.
+    const live: MainSquares | null = scaled
+      ? null
+      : { canvas, ratio: 1, cell: 0, size: 0, homeX: baseX, homeY: baseY, x: shownX, y: shownY, lifted: shownLifted, intro: 1 };
+    let taken = !scaled && mainSquaresTaken();
+    /** Says that the squares are drawn differently now, if anything is listening. */
+    const drawn = () => {
+      if (!live || live.size === 0) return;
+      live.intro = state.intro;
+      showMainSquares(live, "drawn");
+    };
 
     /** The colour a square was last drawn in: its level's, for under the pointer or at rest. */
     const colourOf = (index: number) => (shownLifted[index] ? colours.pointer : colours.rest)[pixels.level[index]];
@@ -149,6 +176,7 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
         context.fillRect(shownX[index], shownY[index], size, size);
       }
       context.globalAlpha = 1;
+      drawn();
     };
 
     /**
@@ -198,7 +226,8 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
       let here = false;
       let px = 0;
       let py = 0;
-      if (pointer) {
+      // While the particle field has the squares the pointer holds none of them here.
+      if (pointer && !taken) {
         const box = canvas.getBoundingClientRect();
         if (box.width > 0) {
           here = true;
@@ -324,6 +353,7 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
       }
       if (right >= left) {
         drawPart(Math.max(left, 0), Math.max(top, 0), Math.min(right + size, canvas.width), Math.min(bottom + size, canvas.height));
+        drawn();
       }
 
       if (!waiting && !travelling) {
@@ -361,7 +391,7 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
       const pageY = box.top + window.scrollY;
       const left = Math.round((pageX + (box.width - wide / pixelRatio) / 2) * grain) / grain - pageX;
       const top = Math.round((pageY + (box.height - tall / pixelRatio) / 2) * grain) / grain - pageY;
-      // The hero's picture is the measure. A smaller one takes its reach and push from the two cells.
+      // The hero's picture is the measure. Any other takes its reach and push from the two cells.
       if (!scaled) setMainCell(side);
       const pushed = scaled ? repelScale(side, mainCell()) : 1;
       const key = [side, pixelRatio, left.toFixed(3), top.toFixed(3), pushed].join();
@@ -390,6 +420,13 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
         homeY[index] = (squares.y[index] + size / 2) / ratio;
       }
       release();
+      if (live) {
+        live.ratio = ratio;
+        live.cell = cell;
+        live.size = size;
+        live.intro = state.intro;
+        showMainSquares(live, "placed");
+      }
       drawAll();
       wake();
     };
@@ -486,12 +523,20 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
     });
     // Zooming changes the device pixels to a CSS pixel without always changing the size of the place.
     window.addEventListener("resize", settle, { passive: true });
-    // A smaller picture is laid out again when the hero's cell changes, which its own place may not show.
-    const stopWatching = scaled ? watchMainCell(layout) : undefined;
+    // Any other picture is laid out again when the hero's cell changes, which its own place may not show.
+    const stopWatching = scaled
+      ? watchMainCell(layout)
+      : watchMainSquaresTaken((away) => {
+          taken = away;
+          wake();
+        });
 
     return () => {
-      stopWatching?.();
-      if (!scaled) setMainCell(0);
+      stopWatching();
+      if (!scaled) {
+        setMainCell(0);
+        showMainSquares(null);
+      }
       window.clearTimeout(timer);
       sized.disconnect();
       seen.disconnect();
@@ -499,7 +544,7 @@ export function PixelPortrait({ label, intro: when = "load", pointer: reach = "f
       window.removeEventListener("resize", settle);
       media.revert();
     };
-  }, [when, reach]);
+  }, [name, when, reach]);
 
-  return <canvas ref={ref} role="img" aria-label={label} />;
+  return label ? <canvas ref={ref} role="img" aria-label={label} /> : <canvas ref={ref} aria-hidden="true" />;
 }

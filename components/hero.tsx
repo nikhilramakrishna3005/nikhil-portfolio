@@ -5,20 +5,41 @@ import { pixelGrid, PixelStill } from "@/components/pixel-still";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { pages, site } from "@/content/site";
 import { hrefOn } from "@/lib/nav/href";
-import { portraitFiles } from "@/lib/particles/manifest";
+import { collarEnd, drawings } from "@/lib/portrait/picture";
+import { ROLE_SCALE } from "@/lib/portrait/role";
+
+/** The two shapes of his role: on one line, and one word over the other on phones. The stylesheet shows one. */
+const shapes = ["line", "stack"] as const;
+
+/**
+ * The portrait's grid, where his collar ends on it, and the role's two shapes in cells, with its
+ * cell against the portrait's: for the stylesheet to lay the hero out by.
+ */
+const heroGrid = {
+  ...pixelGrid,
+  "--collar-end": collarEnd,
+  "--role-scale": ROLE_SCALE,
+  "--line-cols": drawings["role-line"].cols,
+  "--line-rows": drawings["role-line"].rows,
+  "--stack-cols": drawings["role-stack"].cols,
+  "--stack-rows": drawings["role-stack"].rows,
+} as CSSProperties;
 
 /**
  * Three layers: the name at the back, the portrait over it, the rest of the text in front.
  * Sizes and positions are set in app/globals.css under "Hero". The portrait is drawn in square
- * pixels by PixelPortrait, in the middle of the place .portrait-frame marks. As the page scrolls
- * FieldStage comes in at that place with the particles and carries them to the desk.
+ * pixels by PixelPortrait, in the middle of .portrait-pixels. As the page scrolls FieldStage takes
+ * those squares over where they are and carries them to the desk.
+ *
+ * Under his collar his role is drawn in the same kind of squares, in red, at a cell of its own
+ * about 30% larger than the portrait's. Its words are in the page as text for screen readers and
+ * search; the squares are hidden from them.
  */
 export function Hero() {
   const [first, ...rest] = site.name.split(" ");
-  const style = { "--portrait-top": portraitFiles.top } as CSSProperties;
 
   return (
-    <section className="hero" style={style} aria-labelledby="name">
+    <section className="hero" aria-labelledby="name" style={heroGrid}>
       <div className="hero-back">
         <h1 id="name" className="hero-name font-wide">
           <span>{first}</span>{" "}
@@ -29,34 +50,36 @@ export function Hero() {
       </div>
 
       <div className="portrait-stage">
-        {/* Nothing is drawn in this one. It marks the place, and FieldStage reads it. */}
-        <div className="portrait-frame" />
-        <div className="portrait-pixels" style={pixelGrid}>
+        <div className="portrait-pixels">
           <PixelPortrait label={site.pixelPortrait} />
           {/* The same squares as an SVG, for a browser that runs no script. */}
           <PixelStill label={site.pixelPortrait} />
         </div>
+        <p className="hero-role">
+          <span className="sr-only">{site.role}</span>
+          {shapes.map((shape) => (
+            <span key={shape} className="role-pixels" data-shape={shape} aria-hidden="true">
+              <PixelPortrait picture={`role-${shape}`} pointer="scaled" />
+              <PixelStill picture={`role-${shape}`} />
+            </span>
+          ))}
+        </p>
       </div>
 
       <div className="hero-front">
-        <div className="hero-lead">
-          <p className="hero-statement">
-            <span className="hero-role text-muted">{site.role}.</span> {site.statement}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
-            <a href={hrefOn(pages.home, site.work.href)} className="action">
-              <span>{site.work.label}</span>
-              <span className="action-end">
-                <Arrow className="action-arrow" />
-              </span>
-            </a>
-            <a href={site.resume.href} className="text-link">
-              {site.resume.label}{" "}
-              <span className="text-[0.7em] font-medium tracking-wider text-muted">
-                {site.resume.format}
-              </span>
-            </a>
-          </div>
+        <p className="hero-tagline">{site.statement}</p>
+
+        <div className="hero-actions">
+          <a href={hrefOn(pages.home, site.work.href)} className="action">
+            <span>{site.work.label}</span>
+            <span className="action-end">
+              <Arrow className="action-arrow" />
+            </span>
+          </a>
+          <a href={site.resume.href} className="text-link">
+            {site.resume.label}{" "}
+            <span className="text-[0.7em] font-medium tracking-wider text-muted">{site.resume.format}</span>
+          </a>
         </div>
 
         <ul className="hero-aside">
