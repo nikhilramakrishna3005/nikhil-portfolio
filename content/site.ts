@@ -19,14 +19,20 @@ export type Degree = { degree: string; school: string; date: string };
 /** One side of a comparison of two durations. `minutes` is what the picture draws: one length, or a range. */
 export type Duration = { label: string; value: string; minutes: number | [number, number] };
 
+/**
+ * The key numbers of a sentence, as they stand in it, set in red. A few to a section at most, and
+ * only figures AGENTS.md approves.
+ */
+export type Figures = string[];
+
 export type ExperienceCopy = {
   heading: string;
   /** The job shown at length. Its id is its address on the page. */
   main: Role & {
     id: string;
     location: string;
-    facts: { label: string; text: string }[];
-    /** One change, shown as two rows of dots on one scale. */
+    facts: { label: string; text: string; figures?: Figures }[];
+    /** One change, shown as two rows of dots on one scale. The faster time is its key number. */
     query: { label: string; before: Duration; after: Duration; scale: string };
   };
   earlier: { label: string; roles: Role[] };
@@ -133,6 +139,8 @@ export type SimulationResult = {
   benefit: string;
   cost: string;
   limit: string;
+  /** One from the benefit and one from the cost, so neither stands out over the other. */
+  figures: Figures;
 };
 
 export type Project = {
@@ -143,6 +151,7 @@ export type Project = {
   /** `access` is how to get in where the live site asks for a code. */
   live?: Link & { note?: string; access?: Link };
   note?: string;
+  noteFigures?: Figures;
   result?: SimulationResult;
 };
 
@@ -277,6 +286,7 @@ export type Tile = {
   name: string;
   /** One line. */
   summary: string;
+  figures?: Figures;
   stack: string[];
   href: string;
   scene: CallsScene | OrbitScene | BasketScene;
@@ -387,6 +397,7 @@ const fairShot: Researched = {
       "27.7% of simulated people got a booking, instead of 18.8% with first come, first served.",
     cost: "The median wait for a booking rose from 5 to 157 seconds.",
     limit: "If customers leave within a minute, the queue fails.",
+    figures: ["27.7%", "157"],
   },
 };
 
@@ -508,6 +519,7 @@ export const site: Site = {
         id: ids.nutriCart,
         name: "NutriCart AI",
         summary: "Budget meal planner. 2nd place at a hackathon.",
+        figures: ["2nd"],
         stack: ["Next.js", "FastAPI", "Gemini"],
         href: onProjects(ids.nutriCart),
         scene: {
@@ -654,6 +666,7 @@ export const site: Site = {
       stack: ["Next.js", "FastAPI", "Gemini"],
       repo: { label: "nutricart-ai", href: `${github}/nutricart-ai` },
       note: "2nd place at a hackathon.",
+      noteFigures: ["2nd"],
     },
   },
   experience: {
@@ -665,9 +678,9 @@ export const site: Site = {
       location: "Bengaluru",
       period: "Aug 2021 to Jul 2024",
       facts: [
-        { label: "Gepard", text: "15 to 20 microservices, used by 4 production plants." },
-        { label: "APIs", text: "32+ REST APIs in Java and Spring Boot." },
-        { label: "Team", text: "A team of 12: code reviews, onboarding, Scrum Master." },
+        { label: "Gepard", text: "15 to 20 microservices, used by 4 production plants.", figures: ["15 to 20", "4"] },
+        { label: "APIs", text: "32+ REST APIs in Java and Spring Boot.", figures: ["32+"] },
+        { label: "Team", text: "A team of 12: code reviews, onboarding, Scrum Master.", figures: ["12"] },
       ],
       query: {
         label: "One SQL query",

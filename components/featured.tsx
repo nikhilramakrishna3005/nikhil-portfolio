@@ -1,4 +1,5 @@
 import { Arrow } from "@/components/arrow";
+import { Figures } from "@/components/figures";
 import { SeatsDemo } from "@/components/seats-demo";
 import { SiteLink } from "@/components/site-link";
 import { ids, pages, site } from "@/content/site";
@@ -29,7 +30,7 @@ export function Featured() {
           <p className="work-label">{research}</p>
           {/* The benefit is never shown without what it cost and where it stops working. */}
           <p className="featured-result">
-            {result.setting}, {result.benefit} {result.cost} {result.limit}
+            <Figures text={`${result.setting}, ${result.benefit} ${result.cost} ${result.limit}`} figures={result.figures} />
           </p>
         </div>
         <ul className="featured-links">

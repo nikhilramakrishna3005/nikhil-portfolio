@@ -52,7 +52,7 @@ export function Contact() {
           ))}
           <li>
             <a href={resume.href} className="text-link">
-              {resume.label} <span className="text-[0.7em] font-medium tracking-wider text-muted">{resume.format}</span>
+              {resume.label} <span className="text-[0.7em] font-medium tracking-wider text-secondary">{resume.format}</span>
             </a>
           </li>
         </ul>

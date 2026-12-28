@@ -20,10 +20,20 @@
   --screen-glow: 228 126 222;
   --screen-strength: 1;
   --muted: #ad9c99;
+  /*
+   * Warm grey for what supports the main text: small labels, dates, places, a line under a title.
+   * 9.3:1 on the ground, 8.8:1 on --raised.
+   */
+  --secondary: #b9aea6;
   --line: #3a2427;
   --action: #e5202e;
   --action-hover: #c91824;
   --on-action: #ffffff;
+  /*
+   * A key number, in the red of --action. #e5202e itself is 4.4:1 on this ground, under the 4.5:1
+   * text needs, so numbers take the same red a step lighter: 4.9:1. Dots and fills keep --action.
+   */
+  --number: #eb3643;
   --violet: #b79cff;
   --focus-edge: transparent;
   --glow-core: 204 24 38;
@@ -43,10 +53,14 @@
   --screen-glow: 190 90 200;
   --screen-strength: 0.5;
   --muted: #5f454a;
+  /* The same warm grey, darker for paper: 5.4:1 on the ground, 6.2:1 on --raised. */
+  --secondary: #665952;
   --line: #cbb9ba;
   --action: #e5202e;
   --action-hover: #c91824;
   --on-action: #ffffff;
+  /* On paper #e5202e is 3.7:1, so numbers take the same red a step darker: 4.9:1. */
+  --number: #c21522;
   --violet: #b79cff;
   --focus-edge: #24090d;
   --glow-core: 229 32 46;
@@ -64,6 +78,8 @@
   --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
+  --color-secondary: var(--secondary);
+  --color-number: var(--number);
   --color-line: var(--line);
   --color-action: var(--action);
   --color-action-hover: var(--action-hover);
@@ -1282,6 +1298,12 @@
     --section-top: 3.5rem;
     --section-foot: 3.5rem;
     --section-heading: clamp(2.75rem, 13vw, 4.75rem);
+    /*
+     * From the foot of a section's heading to the top of what it heads, on every section of the
+     * home page and of the projects page: 48 pixels at 1440 wide, 56 at 1905, 32 on a phone.
+     * Where a heading has one line of its own beside or under it, that line belongs to the heading.
+     */
+    --heading-gap: clamp(2rem, 3rem + (100vw - 90rem) * 0.0172, 3.5rem);
   }
 
   @media (min-width: 640px) {
@@ -1317,16 +1339,20 @@
 @layer components {
   .featured {
     --gutter: 1.25rem;
+    /* The space between the section's rows. The heading's own is --heading-gap. */
+    --rows-gap: 1.5rem;
     container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    gap: var(--rows-gap);
     padding: var(--section-top) var(--gutter) var(--section-foot);
   }
 
+  /* The name and the problem in a line: the heading, with the line that belongs to it. */
   .featured-intro {
     display: grid;
     gap: 0.75rem;
+    margin-bottom: calc(var(--heading-gap) - var(--rows-gap));
   }
 
   /* What the section is, and under it the project's name. */
@@ -1349,10 +1375,10 @@
     text-wrap: balance;
   }
 
-  /* A small line that names what is under it. */
+  /* A small line that names what is under it, as .work-label. */
   .seats-label {
-    color: var(--muted);
-    font-size: 0.875rem;
+    color: var(--secondary);
+    font-size: 0.9375rem;
     font-weight: 500;
     line-height: 1.3;
     letter-spacing: 0.01em;
@@ -1370,7 +1396,7 @@
   .seats-key {
     display: flex;
     gap: 1.125rem;
-    color: color-mix(in oklab, var(--ink) 86%, var(--ground));
+    color: var(--secondary);
     font-size: 0.875rem;
     font-weight: 500;
     line-height: 1.35;
@@ -1388,7 +1414,7 @@
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: 0.625rem;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.35;
   }
@@ -1434,7 +1460,7 @@
   .seats-zone {
     position: absolute;
     padding-bottom: 0.5rem;
-    color: color-mix(in oklab, var(--ink) 86%, var(--ground));
+    color: var(--secondary);
     font-size: 0.9375rem;
     font-weight: 500;
     line-height: 1.2;
@@ -1532,7 +1558,7 @@
   .seats-rule {
     min-height: 2.9em;
     margin-top: 0.25rem;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.45;
     text-wrap: pretty;
@@ -1671,7 +1697,7 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.8125rem;
     font-weight: 500;
   }
@@ -1747,7 +1773,7 @@
 
   /* Before any run: what to do. After both: what the two results show. */
   .seats-summary {
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 1rem;
     line-height: 1.4;
     text-wrap: pretty;
@@ -1814,7 +1840,7 @@
   @media (min-width: 640px) {
     .featured {
       --gutter: 2rem;
-      gap: 2rem;
+      --rows-gap: 2rem;
     }
 
     /* Its full width even where its height is held back: the picture then spreads its parts. */
@@ -1856,7 +1882,8 @@
         "main side"
         "research research";
       grid-template-rows: auto 1fr auto;
-      gap: clamp(0.875rem, 2.4svh, 1.5rem) var(--columns-gap);
+      --rows-gap: clamp(0.875rem, 2.4svh, 1.5rem);
+      gap: var(--rows-gap) var(--columns-gap);
       min-height: 100svh;
     }
 
@@ -1877,9 +1904,13 @@
       grid-area: main;
     }
 
-    /* As tall as the screen leaves it: 25rem is what the section holds above and below the picture. */
+    /*
+     * As tall as the screen leaves it: 25.75rem is what the section holds above and below the
+     * picture, with the heading's gap as wide as the other rows'. The rest of that gap comes off
+     * the picture. 25rem left a screen 1905 by 955 six pixels short.
+     */
     .seats-stage {
-      max-height: max(16rem, 100svh - 25rem);
+      max-height: max(16rem, 100svh - 25.75rem - (var(--heading-gap) - var(--rows-gap)));
       margin-top: 0.625rem;
     }
 
@@ -1936,14 +1967,17 @@
 @layer components {
   .more {
     --gutter: 1.25rem;
+    /* The space between the section's rows. The heading's own is --heading-gap. */
+    --rows-gap: 2rem;
     container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
+    gap: var(--rows-gap);
     padding: var(--section-top) var(--gutter) var(--section-foot);
   }
 
   .more-heading {
+    margin-bottom: calc(var(--heading-gap) - var(--rows-gap));
     font-size: var(--section-heading);
     line-height: 0.95;
   }
@@ -1988,7 +2022,7 @@
   }
 
   .tile-summary {
-    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
+    color: var(--secondary);
     font-size: 1rem;
     line-height: 1.4;
     text-wrap: pretty;
@@ -2159,7 +2193,7 @@
   }
 
   .more-now-by {
-    color: var(--muted);
+    color: var(--secondary);
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -2172,7 +2206,7 @@
   @media (min-width: 640px) {
     .more {
       --gutter: 2rem;
-      gap: 2.5rem;
+      --rows-gap: 2.5rem;
     }
 
     /* A tablet has room for the picture beside the words. */
@@ -2204,12 +2238,15 @@
         "tiles tiles"
         "now now";
       grid-template-rows: auto 1fr auto;
-      gap: clamp(1rem, 3svh, 1.75rem) 3rem;
+      --rows-gap: clamp(1rem, 3svh, 1.75rem);
+      gap: var(--rows-gap) 3rem;
       min-height: 100svh;
     }
 
+    /* The gap is the tiles' own here, as the button shares the heading's row. */
     .more-heading {
       grid-area: heading;
+      margin-bottom: 0;
     }
 
     .more-all {
@@ -2218,12 +2255,13 @@
       margin-bottom: 0.375rem;
     }
 
-    /* Spare height goes over and under the tiles alike, not into them. */
+    /* The tiles start the heading's gap under it. Spare height goes under them, not into them. */
     .tiles {
       grid-area: tiles;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-template-rows: repeat(4, auto);
-      align-self: center;
+      align-self: start;
+      margin-top: calc(var(--heading-gap) - var(--rows-gap));
       gap: 0 var(--columns-gap);
     }
 
@@ -2288,7 +2326,7 @@
   .work-top {
     display: grid;
     gap: 0.25rem;
-    margin-bottom: 3rem;
+    margin-bottom: var(--heading-gap);
   }
 
   /* The way back home, at the foot of the page. The bar holds it the whole way down. */
@@ -2313,12 +2351,23 @@
     column-gap: 1.5rem;
   }
 
-  /* A small line that names what is under it. */
+  /*
+   * A key number in a sentence: the number alone in red, a few to a section. Red is otherwise for
+   * actions and the role. --number is --action as text needs it, for 4.5:1 on either ground.
+   */
+  .key-number {
+    color: var(--number);
+  }
+
+  /*
+   * A small line that names what is under it, on every page: in the warm grey, a step smaller than
+   * the text it names.
+   */
   .work-label,
   .chapter-facts dt,
   .job-facts dt {
-    color: var(--muted);
-    font-size: 0.875rem;
+    color: var(--secondary);
+    font-size: 0.9375rem;
     font-weight: 500;
     line-height: 1.3;
     letter-spacing: 0.01em;
@@ -2341,10 +2390,12 @@
      * stand side by side, these put their tops on one line.
      */
     --cap: calc(var(--name-size) * 0.123);
-    --label-cap: calc(0.875rem * 0.31);
+    --label-cap: calc(0.9375rem * 0.31);
+    /* The space between the chapter's rows. Its name's own is --heading-gap. */
+    --rows-gap: 1.75rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.75rem;
+    gap: var(--rows-gap);
     /* A link to a chapter stops a little above it, clear of the bar. */
     scroll-margin-top: calc(var(--site-bar) + 1.5rem);
     opacity: calc((0.4 + 0.6 * var(--near)) * (1 - 0.55 * var(--far)));
@@ -2360,12 +2411,18 @@
     line-height: 0.95;
   }
 
+  /* The name, and what it is in a line: the heading, with the line that belongs to it. */
+  .chapter-head {
+    margin-bottom: calc(var(--heading-gap) - var(--rows-gap));
+  }
+
   .chapter-intro {
     margin-top: 0.875rem;
   }
 
   .chapter-summary {
     max-width: 22em;
+    color: var(--secondary);
     font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
     font-weight: 500;
     line-height: 1.24;
@@ -2375,7 +2432,7 @@
 
   .chapter-note {
     margin-top: 0.5rem;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.4;
   }
@@ -2468,7 +2525,7 @@
   .chapter-figure figcaption {
     /* Room for one line under a wide screenshot. Under the phone it takes the phone's width. */
     max-width: 60em;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.875rem;
     line-height: 1.45;
     text-wrap: pretty;
@@ -2527,7 +2584,7 @@
   /* Right under the link it is about. */
   .chapter-access {
     margin-bottom: 0.5rem;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.4;
   }
@@ -2668,7 +2725,7 @@
   .path-after {
     max-width: 44em;
     margin-top: 1.5rem;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.45;
     text-wrap: pretty;
@@ -2782,12 +2839,8 @@
       padding-block: calc(var(--site-bar) + 2rem) 5rem;
     }
 
-    .work-top {
-      margin-bottom: 4rem;
-    }
-
     .chapter {
-      gap: 2rem;
+      --rows-gap: 2rem;
     }
 
     .chapter-shot:not([data-phone]) {
@@ -2870,7 +2923,6 @@
     .work-top {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
-      margin-bottom: 4.5rem;
     }
 
     .work-index {
@@ -2880,7 +2932,8 @@
     .chapter {
       /* The width of a layout's two columns together: all of it but the gap between them. */
       --row: calc(100% - 3rem);
-      gap: 2rem 3rem;
+      --rows-gap: 2rem;
+      gap: var(--rows-gap) 3rem;
     }
 
     .chapter-head {
@@ -2908,15 +2961,16 @@
     /*
      * The picture first, the text beside it, the name over both. The picture is as large as the
      * screen lets the whole chapter be seen at once: seven tenths of the width where the screen is
-     * tall enough, less on a shorter one, never under 58 hundredths. 19rem is what this layout
-     * holds above and below a screenshot, with a little air; --shape is the screenshot's width
-     * over its height. The text keeps a column wide enough to read.
+     * tall enough, less on a shorter one, never under 57 hundredths. 19rem is what this layout
+     * holds above and below a screenshot, with a little air, and the name's gap past the other
+     * rows'; --shape is the screenshot's width over its height. The text keeps a column wide
+     * enough to read.
      */
     .chapter[data-layout="picture-first"] {
       --picture: min(
         var(--row) * 0.7,
         var(--row) - 20rem,
-        max(var(--row) * 0.58, (100svh - 19rem) * var(--shape) + 0.75rem)
+        max(var(--row) * 0.57, (100svh - 19rem - (var(--heading-gap) - var(--rows-gap))) * var(--shape) + 0.75rem)
       );
       grid-template-columns: var(--picture) minmax(0, 1fr);
       grid-template-rows: auto auto 1fr auto;
@@ -3021,7 +3075,7 @@
   }
 
   .experience-heading {
-    margin-bottom: 2.25rem;
+    margin-bottom: var(--heading-gap);
     font-size: var(--section-heading);
     line-height: 0.95;
   }
@@ -3047,6 +3101,11 @@
     font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
     line-height: 1.24;
     letter-spacing: -0.014em;
+  }
+
+  /* The role is the fact. The place and the dates support it. */
+  .job-terms li + li {
+    color: var(--secondary);
   }
 
   /* Too narrow for all three: the dates take the second line, and no dot is left hanging before them. */
@@ -3134,8 +3193,17 @@
     opacity: 0.45;
   }
 
+  /* After: the faster time is the key number, and its minutes are red dots. Before stays grey. */
+  .query-row[data-side="after"] .query-value {
+    color: var(--number);
+  }
+
+  .query-row[data-side="after"] [data-lit] {
+    background: var(--action);
+  }
+
   .query-scale {
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.875rem;
     line-height: 1.45;
   }
@@ -3173,7 +3241,7 @@
   }
 
   .record-when {
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.9375rem;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -3182,7 +3250,7 @@
   .record-text {
     grid-column: 1 / -1;
     margin-top: 0.125rem;
-    color: color-mix(in oklab, var(--ink) 82%, var(--ground));
+    color: var(--secondary);
     font-size: 1rem;
     line-height: 1.45;
   }
@@ -3190,10 +3258,6 @@
   @media (min-width: 640px) {
     .experience {
       --gutter: 2rem;
-    }
-
-    .experience-heading {
-      margin-bottom: 3rem;
     }
 
     .job {
@@ -3262,15 +3326,10 @@
       min-height: 100svh;
     }
 
-    .experience-heading {
-      margin-bottom: 0;
-    }
-
-    /* Centred in the height left between the heading and the foot. */
+    /* The heading's gap under the heading, and the height left over under the job, before the foot. */
     .job {
       gap: clamp(1rem, 4.4svh, 2.5rem) 3rem;
-      margin-block: auto;
-      padding-block: clamp(1rem, 3svh, 1.75rem) 0;
+      margin-bottom: auto;
     }
 
     .job-head {
@@ -3354,10 +3413,11 @@
     padding: var(--section-top) var(--gutter) var(--section-foot);
   }
 
+  /* The heading, and the line that belongs to it. */
   .skills-top {
     display: grid;
     gap: 0.75rem;
-    margin-bottom: 1.5rem;
+    margin-bottom: var(--heading-gap);
   }
 
   .skills-heading {
@@ -3367,7 +3427,7 @@
 
   .skills-note {
     max-width: 30em;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 1rem;
     line-height: 1.45;
     text-wrap: balance;
@@ -3719,10 +3779,6 @@
       padding-bottom: 2.5rem;
     }
 
-    .skills-top {
-      margin-bottom: 2rem;
-    }
-
     /* Each skill over what proves it, two to a row. */
     .skill-list {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3780,7 +3836,6 @@
     .skills-top {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
-      margin-bottom: clamp(0.875rem, 2.6svh, 1.5rem);
     }
 
     .skills-note {
@@ -3928,13 +3983,15 @@
   }
 
   .contact-text {
+    --text-gap: 1.5rem;
     position: relative;
     z-index: 1;
     display: grid;
-    gap: 1.5rem;
+    gap: var(--text-gap);
   }
 
   .contact-heading {
+    margin-bottom: calc(var(--heading-gap) - var(--text-gap));
     font-size: min(100cqw / var(--heading-fit), 7.5rem);
     line-height: 0.92;
   }
@@ -4010,7 +4067,7 @@
     margin-inline: calc(var(--gutter) + var(--rail));
     padding-block: 1rem;
     border-top: 1px solid var(--line);
-    color: var(--muted);
+    color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.5;
   }
@@ -4083,8 +4140,8 @@
 
     /* The text keeps the height the portrait's square gave its row, and its place at the foot of it. */
     .contact-text {
+      --text-gap: 2rem;
       align-content: end;
-      gap: 2rem;
       min-height: var(--portrait);
       padding-bottom: calc(var(--portrait) * 0.06);
     }

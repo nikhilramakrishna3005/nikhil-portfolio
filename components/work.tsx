@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
+import { Figures } from "@/components/figures";
 import { SiteLink } from "@/components/site-link";
 import { WorkMotion } from "@/components/work-motion";
 import { pages, site, type Chapter, type Project, type Screenshot, type WorkCopy } from "@/content/site";
@@ -87,7 +88,11 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
         </h2>
         <div className="chapter-intro">
           <p className="chapter-summary">{chapter.summary}</p>
-          {chapter.note && <p className="chapter-note">{chapter.note}</p>}
+          {chapter.note && (
+            <p className="chapter-note">
+              <Figures text={chapter.note} figures={chapter.noteFigures} />
+            </p>
+          )}
         </div>
       </header>
 
@@ -213,7 +218,11 @@ export function Work() {
           <h2 id={`${moreId}-name`} className="work-more-name font-wide">
             {more.name}
           </h2>
-          {more.note && <p className="chapter-note">{more.note}</p>}
+          {more.note && (
+            <p className="chapter-note">
+              <Figures text={more.note} figures={more.noteFigures} />
+            </p>
+          )}
         </div>
         <p className="work-more-text">
           {more.summary} {more.detail}

@@ -1,4 +1,5 @@
 import { Arrow } from "@/components/arrow";
+import { Figures } from "@/components/figures";
 import { SiteLink } from "@/components/site-link";
 import { TileScene } from "@/components/tile-scene";
 import { ids, pages, site } from "@/content/site";
@@ -32,7 +33,7 @@ export function MoreWork() {
                   <Arrow className="tile-arrow -rotate-90" />
                 </h3>
                 <p id={`${nameId}-summary`} className="tile-summary">
-                  {tile.summary}
+                  <Figures text={tile.summary} figures={tile.figures} />
                 </p>
                 <TileScene scene={tile.scene} />
                 <ul className="work-stack tile-stack">

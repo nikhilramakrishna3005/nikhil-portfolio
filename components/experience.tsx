@@ -1,3 +1,4 @@
+import { Figures } from "@/components/figures";
 import { QueryRace } from "@/components/query-race";
 import { ids, site } from "@/content/site";
 
@@ -32,7 +33,9 @@ export function Experience() {
           {main.facts.map((fact) => (
             <div key={fact.label}>
               <dt>{fact.label}</dt>
-              <dd>{fact.text}</dd>
+              <dd>
+                <Figures text={fact.text} figures={fact.figures} />
+              </dd>
             </div>
           ))}
         </dl>
