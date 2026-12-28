@@ -192,7 +192,7 @@ export type WorkCopy = {
   heading: string;
   /** For search results and link previews. */
   description: string;
-  /** The way back to the home page, above the heading and again at the foot. */
+  /** The way back to the home page, at the foot. The bar holds one the whole way down. */
   back: Link;
   /** Names the list of links to the chapters. */
   index: string;
@@ -205,7 +205,7 @@ export type WorkCopy = {
   /** Follows the name of a repository in a link to it. */
   source: string;
   chapters: Chapter[];
-  /** Shown smaller, after the chapters. Its id is its address on the page. */
+  /** Shown smaller, in one row after the chapters. Its id is its address on the page. Its note is its result. */
   more: Project & { id: string; detail: string };
 };
 
@@ -545,7 +545,7 @@ export const site: Site = {
     heading: "Projects",
     description:
       "FairShot, DialGuard, TapAct and NutriCart AI: the problem each one solves, its hardest decision, its stack and how it works.",
-    back: { label: "Home", href: pages.home },
+    back: { label: "Back to home", href: pages.home },
     index: "Projects",
     labels: { problem: "Problem", decision: "Hardest decision", stack: "Stack" },
     how: "How it works",

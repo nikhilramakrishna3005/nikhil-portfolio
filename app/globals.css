@@ -221,7 +221,7 @@
   margin-inline-start: -0.075em;
 }
 
-/* The colour of the corners of a box in "What I do", registered so it can change gently. */
+/* The colour of the corners of a box, in "What I do" and on the projects page, registered so it can change gently. */
 @property --corner {
   syntax: "<color>";
   inherits: true;
@@ -1032,12 +1032,12 @@
   }
 
   /*
-   * Each kind of work in a box: a thin dashed edge, with a short solid bracket at each corner that
-   * turns red under the pointer. --box-x and --box-y are the space inside it.
+   * A box: a thin dashed edge, with a short solid bracket at each corner that turns red under the
+   * pointer. --box-x and --box-y are the space inside it. Each kind of work here is in one, and so
+   * are the problem and the hardest decision of each project on the projects page (.panel).
    */
-  .what-practice {
-    /* 0 hidden, 1 shown. FieldStage brings each one in as the page scrolls. */
-    --shown: 1;
+  .what-practice,
+  .panel {
     --box-x: 1.25rem;
     --box-y: 1.125rem;
     --corner: color-mix(in oklab, var(--ink) 50%, transparent);
@@ -1047,12 +1047,18 @@
     position: relative;
     padding: var(--box-y) var(--box-x);
     border: 1px dashed color-mix(in oklab, var(--ink) 22%, transparent);
+  }
+
+  .what-practice {
+    /* 0 hidden, 1 shown. FieldStage brings each one in as the page scrolls. */
+    --shown: 1;
     opacity: var(--shown);
     translate: 0 calc((1 - var(--shown)) * 1.25rem);
   }
 
   /* The four brackets, laid over the corners of the edge. */
-  .what-practice::before {
+  .what-practice::before,
+  .panel::before {
     --l: linear-gradient(var(--corner), var(--corner));
     content: "";
     position: absolute;
@@ -1071,13 +1077,15 @@
   }
 
   @media (hover: hover) {
-    .what-practice:hover {
+    .what-practice:hover,
+    .panel:hover {
       --corner: var(--action);
     }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .what-practice {
+    .what-practice,
+    .panel {
       transition: --corner 0.2s ease-out;
     }
   }
@@ -2299,15 +2307,20 @@
 }
 
 /*
- * Projects page. The heading and the list of projects, then three projects as chapters and a
- * smaller entry, each at an address of its own, and the way back home at the foot.
- * Each chapter is built around one real screenshot and laid out its own way on wide screens: the
- * picture first with the text beside it, the text first with the picture beside it, and a phone
- * between two columns of text. On narrow screens all three are one column, in the same order.
+ * Projects page, in the home page's terms: its margins, its heading and the gap under it, its
+ * labels, its boxes. The heading with the list of projects on its row, then three projects as
+ * chapters and a smaller entry in one row, each at an address of its own, then what he is building
+ * now and the way back home.
  *
- * A screenshot is always shown whole, in the outline of a browser window or of a phone. On a
- * screen 1440 wide and 900 tall, a chapter with its diagram closed fits the screen from its name
- * to "How it works". The widths of the columns below are what make that so.
+ * Every chapter is laid out the same way. Its name and what it is on one row. Under them one real
+ * screenshot and, beside it, the problem and the hardest decision in a box each, the stack, the
+ * links and "How it works". On a wide screen that is two columns, two thirds for the screenshot
+ * and one third for the rest, and the screenshot changes side from one chapter to the next: left,
+ * right, left. On a narrow one it is one column: the screenshot, the name, the boxes, the rest.
+ *
+ * A screenshot is always shown whole, in the outline of a browser window or of a phone, and is as
+ * large as lets its whole chapter be seen at once: where the screen is wide, a chapter with its
+ * diagram closed fits it from its name to "How it works", under the bar.
  *
  * As the page scrolls a chapter comes forward and then recedes. WorkMotion sets --near and --far
  * on it, both 0 to 1. Only the screenshot changes size. Text is never scaled or blurred, so it
@@ -2316,39 +2329,40 @@
 @layer components {
   .work {
     --gutter: 1.25rem;
-    /* From one chapter to the next: the same space a section starts with, and no more. */
-    --between: 4.5rem;
+    /* From one chapter to the next, and from the last to the smaller entry: the same every time. */
+    --between: 4rem;
     container-type: inline-size;
     /* The bar is on the screen from the start here, so the page begins under it. */
-    padding: calc(var(--site-bar) + 1rem) var(--gutter) 3.5rem;
+    padding: max(var(--section-top), var(--site-bar) + 1rem) var(--gutter) 2.5rem;
   }
 
+  /* The heading, and on its row the list of projects. Where they do not fit one row the list goes under it. */
   .work-top {
-    display: grid;
-    gap: 0.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 2rem;
     margin-bottom: var(--heading-gap);
   }
 
-  /* The way back home, at the foot of the page. The bar holds it the whole way down. */
-  .work-back {
-    font-weight: 600;
-  }
-
-  .work-foot {
-    margin-top: var(--between);
-    padding-top: 1rem;
-    border-top: 1px solid var(--line);
-  }
-
   .work-heading {
-    font-size: clamp(4rem, 18cqw, 7.5rem);
-    line-height: 0.92;
+    font-size: var(--section-heading);
+    line-height: 0.95;
   }
 
+  /* Each link is as tall as a finger needs. The row is counted by its words, so the gap under the heading holds. */
+  .work-top nav {
+    flex: 1 1 100%;
+    margin-bottom: -0.5rem;
+  }
+
+  /* On a phone the four links share the width of the screen, as the bar's do. */
   .work-index {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 1.5rem;
+    justify-content: space-between;
+    column-gap: 0.75rem;
   }
 
   /*
@@ -2383,16 +2397,10 @@
     /* 1 once it has come forward, and 1 once it has receded. At rest it stands at the front. */
     --near: 1;
     --far: 0;
-    --name-size: clamp(2.75rem, 1.4rem + 6cqw, 4.75rem);
-    /*
-     * How far below the top of its line the capitals start: 0.123em for the name and 0.31em for a
-     * label, measured from the two fonts at these line heights. Where a name, a picture and a label
-     * stand side by side, these put their tops on one line.
-     */
-    --cap: calc(var(--name-size) * 0.123);
-    --label-cap: calc(0.9375rem * 0.31);
+    /* A step under the page's heading, as a job's name is under "Experience". */
+    --name-size: clamp(2.25rem, 1.2rem + 5cqw, 3.5rem);
     /* The space between the chapter's rows. Its name's own is --heading-gap. */
-    --rows-gap: 1.75rem;
+    --rows-gap: 1.5rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--rows-gap);
@@ -2406,22 +2414,27 @@
     opacity: 1;
   }
 
+  /*
+   * The name, what it is in a line, and a note on it where there is one: the heading, with the
+   * lines that belong to it. In one column each has a line of its own.
+   */
+  .chapter-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.625rem 2rem;
+    /* Under the screenshot it has more room over it than under it, so it reads with the boxes it heads. */
+    margin-top: 1rem;
+    margin-bottom: calc(var(--heading-gap) - var(--rows-gap));
+  }
+
   .chapter-name {
+    flex-basis: 100%;
     font-size: var(--name-size);
     line-height: 0.95;
   }
 
-  /* The name, and what it is in a line: the heading, with the line that belongs to it. */
-  .chapter-head {
-    margin-bottom: calc(var(--heading-gap) - var(--rows-gap));
-  }
-
-  .chapter-intro {
-    margin-top: 0.875rem;
-  }
-
   .chapter-summary {
-    max-width: 22em;
     color: var(--secondary);
     font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
     font-weight: 500;
@@ -2431,13 +2444,15 @@
   }
 
   .chapter-note {
-    margin-top: 0.5rem;
+    flex-basis: 100%;
     color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.4;
   }
 
+  /* In one column the screenshot leads its chapter, over the name. A reader hears the name first. */
   .chapter-figure {
+    order: -1;
     display: grid;
     gap: 0.875rem;
     min-width: 0;
@@ -2459,58 +2474,81 @@
    * dots, a thin rim, rounded corners and a soft shadow, so it stands on the page as the phone
    * does. No address and no tabs, nothing that is not in the screenshot. The screenshot sits
    * whole inside the rim and is never cut to fit.
+   *
+   * It is dark on either ground, as a window's own frame is: on the dark page a step up from the
+   * ground, on the light one in the page's ink. Its lengths are set on the page, which sizes the
+   * chapters' columns by them.
    */
-  .chapter-shot:not([data-phone]) {
-    --bar: 1.5rem;
-    --bar-dot: 0.375rem;
-    --rim: 0.25rem;
-    --corner: 0.625rem;
-    --dots: color-mix(in oklab, var(--ink) 24%, var(--ground));
-    padding: 0 var(--rim) var(--rim);
-    border: 1px solid color-mix(in oklab, var(--ink) 20%, var(--ground));
-    border-radius: var(--corner);
-    background: color-mix(in oklab, var(--ink) 8%, var(--ground));
-    box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in oklab, var(--ink) 32%, transparent);
+  .work {
+    --frame-bar: 1.5rem;
+    --frame-dot: 0.375rem;
+    --frame-rim: 0.25rem;
+    --frame-radius: 0.625rem;
+    --frame: color-mix(in oklab, var(--ink) 9%, var(--ground));
+    --frame-edge: color-mix(in oklab, var(--ink) 22%, var(--ground));
+    --frame-dots: color-mix(in oklab, var(--ink) 30%, var(--ground));
   }
 
-  /* The three dots: one, and two copies of it. Around it, the bar. */
-  .chapter-shot:not([data-phone])::before {
-    display: block;
-    width: var(--bar-dot);
-    height: var(--bar-dot);
-    margin: calc((var(--bar) - var(--bar-dot)) / 2) calc(var(--bar) / 2 - var(--rim));
-    border-radius: 50%;
-    background: var(--dots);
-    box-shadow:
-      calc(var(--bar-dot) * 1.75) 0 var(--dots),
-      calc(var(--bar-dot) * 3.5) 0 var(--dots);
-    content: "";
+  [data-theme="light"] .work {
+    --frame: color-mix(in oklab, var(--ink) 92%, var(--ground));
+    --frame-edge: var(--ink);
+    --frame-dots: color-mix(in oklab, var(--ink) 58%, var(--ground));
   }
 
-  /* Its lower corners follow the frame's. */
-  .chapter-shot:not([data-phone]) img {
-    border-radius: 0.125rem 0.125rem calc(var(--corner) - var(--rim)) calc(var(--corner) - var(--rim));
-  }
-
-  /* On the dark page a light screenshot is turned down a little, so it does not glare. */
-  [data-theme="dark"] .chapter-shot:not([data-phone]) {
+  .chapter[data-frame="browser"] .chapter-shot {
+    padding: 0 var(--frame-rim) var(--frame-rim);
+    border: 1px solid var(--frame-edge);
+    border-radius: var(--frame-radius);
+    background: var(--frame);
     box-shadow:
       0 0.5rem 1.25rem -0.5rem rgb(0 0 0 / 0.55),
       0 2rem 4rem -1.5rem rgb(0 0 0 / 0.85);
   }
 
-  [data-theme="dark"] .chapter-shot:not([data-phone]) img {
+  /* On paper the shadow is the ink's, and soft. */
+  [data-theme="light"] .chapter[data-frame="browser"] .chapter-shot {
+    box-shadow:
+      0 0.375rem 1rem -0.375rem color-mix(in oklab, var(--ink) 28%, transparent),
+      0 1.75rem 3.5rem -1.5rem color-mix(in oklab, var(--ink) 42%, transparent);
+  }
+
+  /* The three dots: one, and two copies of it. Around it, the bar. */
+  .chapter[data-frame="browser"] .chapter-shot::before {
+    display: block;
+    width: var(--frame-dot);
+    height: var(--frame-dot);
+    margin: calc((var(--frame-bar) - var(--frame-dot)) / 2) calc(var(--frame-bar) / 2 - var(--frame-rim));
+    border-radius: 50%;
+    background: var(--frame-dots);
+    box-shadow:
+      calc(var(--frame-dot) * 1.75) 0 var(--frame-dots),
+      calc(var(--frame-dot) * 3.5) 0 var(--frame-dots);
+    content: "";
+  }
+
+  /* Its lower corners follow the frame's. */
+  .chapter[data-frame="browser"] .chapter-shot img {
+    border-radius: 0.125rem 0.125rem calc(var(--frame-radius) - var(--frame-rim)) calc(var(--frame-radius) - var(--frame-rim));
+  }
+
+  /* On the dark page a light screenshot is turned down a little, so it does not glare. */
+  [data-theme="dark"] .chapter[data-frame="browser"] .chapter-shot img {
     filter: brightness(0.8) contrast(1.04);
   }
 
   /*
    * The outline of a phone around a screenshot taken at a phone's size: a rim and rounded corners,
-   * nothing else. No clock, no notch, nothing that is not in the screenshot.
+   * nothing else. No clock, no notch, nothing that is not in the screenshot. --phone is its width.
+   * In one column it is small enough that the name under it is on the screen with it.
    */
-  .chapter-shot[data-phone] {
-    --phone: min(74cqw, 20rem);
+  .chapter[data-frame="phone"] {
+    --phone: min(62cqw, 15rem);
+  }
+
+  /* In one column it stands in the middle, and its caption starts at the page's edge as the others do. */
+  .chapter[data-frame="phone"] .chapter-shot {
+    justify-self: center;
     width: var(--phone);
-    margin-inline: auto;
     padding: calc(var(--phone) * 0.028);
     /* Lighter than the page's own lines, so the rim shows around a dark screen. */
     border: 1px solid color-mix(in oklab, var(--ink) 26%, var(--ground));
@@ -2518,33 +2556,57 @@
     background: color-mix(in oklab, var(--ink) 7%, var(--ground));
   }
 
-  .chapter-shot[data-phone] img {
+  /* On paper the phone is a dark one, as its screen is, with the same soft shadow as the window. */
+  [data-theme="light"] .chapter[data-frame="phone"] .chapter-shot {
+    border-color: var(--ink);
+    background: color-mix(in oklab, var(--ink) 92%, var(--ground));
+    box-shadow:
+      0 0.375rem 1rem -0.375rem color-mix(in oklab, var(--ink) 28%, transparent),
+      0 1.75rem 3.5rem -1.5rem color-mix(in oklab, var(--ink) 42%, transparent);
+  }
+
+  .chapter[data-frame="phone"] .chapter-shot img {
     border-radius: calc(var(--phone) * 0.122);
   }
 
   .chapter-figure figcaption {
-    /* Room for one line under a wide screenshot. Under the phone it takes the phone's width. */
-    max-width: 60em;
     color: var(--secondary);
     font-size: 0.875rem;
     line-height: 1.45;
     text-wrap: pretty;
   }
 
+  /*
+   * The two boxes, and under them the stack. The boxes stand one under the other, or side by side
+   * where their column has room for two of them.
+   */
   .chapter-facts {
-    display: grid;
-    align-content: start;
-    gap: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 1rem;
+  }
+
+  .panel {
+    flex: 1 1 18rem;
   }
 
   .chapter-facts dd {
-    max-width: 36em;
-    margin-top: 0.3rem;
+    margin-top: 0.375rem;
+  }
+
+  /* The box itself is the one in "What I do", set there. This is the sentence in it. */
+  .panel dd {
     /* Stronger than the muted text elsewhere: this is the chapter's reading text. */
     color: color-mix(in oklab, var(--ink) 88%, var(--ground));
     font-size: 1.0625rem;
     line-height: 1.45;
     text-wrap: pretty;
+  }
+
+  .chapter-stack {
+    flex: 1 1 100%;
+    margin-top: 0.5rem;
   }
 
   /* What it is built with, on one line, a dot between each. */
@@ -2570,11 +2632,12 @@
     content: "";
   }
 
-  /* One link to a row: the live site, then the code. */
+  /* One link to a row: where to try it, then the code. */
   .chapter-links {
     display: grid;
     align-content: start;
     justify-items: start;
+    margin-top: -0.375rem;
   }
 
   .chapter-links .text-link {
@@ -2583,7 +2646,7 @@
 
   /* Right under the link it is about. */
   .chapter-access {
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.375rem;
     color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.4;
@@ -2602,9 +2665,10 @@
   }
 
   /*
-   * "How it works": closed until asked for. It is a <details>, so it opens without scripts and a
-   * search of the page finds what is inside. Its summary is a control in the page's own terms: the
-   * arrow in a red square, as on the hero's button, with its name beside it. No border, no card.
+   * "How it works": closed until asked for, right under the links, and it opens where it is. It
+   * is a <details>, so it opens without scripts and a search of the page finds what is inside.
+   * Its summary is a control in the page's own terms: the arrow in a red square, as on the hero's
+   * button, with its name beside it. No border, no card.
    */
   .how summary {
     display: flex;
@@ -2647,15 +2711,17 @@
     translate: 0 -0.1875rem;
   }
 
+  /* The diagram is laid out by the width it is given itself, not by the page's. */
   .how-body {
+    container: how / inline-size;
     /* How long the request takes from one stop to the next. */
     --pace: 0.62s;
-    padding-top: 1.75rem;
+    padding-top: 1.5rem;
   }
 
   /*
-   * The path of one request: a dot for each stop, a line from each to the next. On narrow screens
-   * it runs down the page, on wide ones across it. --at is a stop's place in the order, from 0.
+   * The path of one request: a dot for each stop, a line from each to the next. It runs down the
+   * page, or across it where it has the width. --at is a stop's place in the order, from 0.
    */
   .path {
     --dot: 0.625rem;
@@ -2670,7 +2736,7 @@
 
   .path li {
     position: relative;
-    padding: 0 0 1.5rem calc(var(--dot) + 1.125rem);
+    padding: 0 0 1.25rem calc(var(--dot) + 1.125rem);
   }
 
   .path li:last-child {
@@ -2724,30 +2790,63 @@
   /* What happens after the last stop. */
   .path-after {
     max-width: 44em;
-    margin-top: 1.5rem;
+    margin-top: 1.25rem;
     color: var(--secondary);
     font-size: 0.9375rem;
     line-height: 1.45;
     text-wrap: pretty;
   }
 
-  /* The smaller entry: no picture, one row. */
+  /*
+   * The smaller entry, under a line as the tiles of "More work" are: its name and what it is, its
+   * result and a sentence on it, then the stack and the code. No picture.
+   */
   .work-more {
     display: grid;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "result"
+      "text"
+      "end";
     margin-top: var(--between);
-    padding-top: 1.75rem;
+    padding-top: 1.5rem;
     border-top: 1px solid var(--line);
     scroll-margin-top: calc(var(--site-bar) + 1.5rem);
   }
 
+  .work-more-head {
+    grid-area: head;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.375rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+
+  /* A tile's name, in size. */
   .work-more-name {
-    font-size: clamp(1.75rem, 1.3rem + 2cqw, 2.5rem);
-    line-height: 1;
+    font-size: clamp(1.75rem, 1.3rem + 2cqw, 2.25rem);
+    line-height: 1.05;
+  }
+
+  .work-more-head .chapter-summary {
+    font-size: clamp(1.0625rem, 0.95rem + 0.5cqw, 1.25rem);
+  }
+
+  /* The result is the fact here, set as a job's facts are. Its number is the key number. */
+  .work-more-result {
+    grid-area: result;
+    font-size: clamp(1.125rem, 1rem + 0.55cqw, 1.375rem);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
   }
 
   .work-more-text {
-    max-width: 34em;
+    grid-area: text;
+    max-width: 36em;
+    margin-top: 0.375rem;
     color: color-mix(in oklab, var(--ink) 88%, var(--ground));
     font-size: 1.0625rem;
     line-height: 1.45;
@@ -2755,10 +2854,26 @@
   }
 
   .work-more-end {
+    grid-area: end;
     display: grid;
     align-content: start;
     justify-items: start;
-    gap: 0.25rem;
+    gap: 0.3rem;
+    margin-top: 1.25rem;
+  }
+
+  /* What he is building now closes the page as it closes "More work", under its own line. */
+  .work > .more-now {
+    margin-top: 2.5rem;
+  }
+
+  /* The way back home, at the foot of the page. The bar holds it the whole way down. */
+  .work-foot {
+    margin-top: 1.25rem;
+  }
+
+  .work-back {
+    font-weight: 600;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -2832,53 +2947,8 @@
     }
   }
 
-  /* Upright tablets and narrow windows: still one column, with the two sentences side by side. */
-  @media (min-width: 640px) {
-    .work {
-      --gutter: 2rem;
-      padding-block: calc(var(--site-bar) + 2rem) 5rem;
-    }
-
-    .chapter {
-      --rows-gap: 2rem;
-    }
-
-    .chapter-shot:not([data-phone]) {
-      --bar: 2rem;
-      --bar-dot: 0.5rem;
-      --rim: 0.3125rem;
-      --corner: 0.75rem;
-    }
-
-    .chapter-shot[data-phone] {
-      --phone: 20rem;
-    }
-
-    .chapter-facts {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 2.5rem;
-    }
-
-    .chapter-facts > :last-child {
-      grid-column: 1 / -1;
-    }
-
-    .chapter-facts dd {
-      font-size: 1.125rem;
-    }
-
-    .work-more {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 2.5rem;
-    }
-
-    .work-more > :first-child {
-      grid-column: 1 / -1;
-    }
-  }
-
-  /* Where there is room for five stops in a row, the path runs across the page. */
-  @container (min-width: 60rem) {
+  /* Where the diagram has room for five stops in a row, the path runs across. */
+  @container how (min-width: 52rem) {
     .path {
       --grow-from: 0 1;
       grid-template-columns: repeat(var(--stops), minmax(0, 1fr));
@@ -2886,7 +2956,7 @@
 
     .path li,
     .path li:last-child {
-      padding: calc(var(--dot) + 1rem) 1.75rem 0 0;
+      padding: calc(var(--dot) + 1rem) 1.5rem 0 0;
     }
 
     .path li:not(:last-child) {
@@ -2906,48 +2976,143 @@
       width: auto;
       height: 2px;
     }
+  }
 
-    .path-after {
-      margin-top: 1.75rem;
+  /* Upright tablets and narrow windows: still one column, with the two boxes side by side. */
+  @media (min-width: 640px) {
+    .work {
+      --gutter: 2rem;
+      --between: 4.5rem;
+      padding-bottom: 3rem;
+    }
+
+    .chapter {
+      --rows-gap: 1.75rem;
+    }
+
+    .chapter-name,
+    .chapter-note {
+      flex-basis: auto;
+    }
+
+    .work {
+      --frame-bar: 2rem;
+      --frame-dot: 0.5rem;
+      --frame-rim: 0.3125rem;
+      --frame-radius: 0.75rem;
+    }
+
+    /* Wider than a phone, the list keeps together at the start of its row. */
+    .work-index {
+      justify-content: flex-start;
+      column-gap: 1.5rem;
+    }
+
+    .chapter[data-frame="phone"] {
+      --phone: 18rem;
+    }
+
+    .panel {
+      --box-x: 1.5rem;
+      --box-y: 1.25rem;
+    }
+
+    /* The result and its sentence, and beside them the stack and the code. */
+    .work-more {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas:
+        "head head"
+        "result end"
+        "text end";
+      column-gap: 2.5rem;
+    }
+
+    .work-more-end {
+      margin-top: 0;
     }
   }
 
-  /* Wide screens: each chapter in its own layout. */
-  @media (min-width: 1100px) {
-    .work {
-      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      padding-block: calc(var(--site-bar) + 2rem) 5rem;
-    }
-
-    /* The list of projects beside the heading, on its baseline. */
-    .work-top {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
+  /* The heading and the list of projects on one row, the list at its far end. */
+  @media (min-width: 900px) {
+    .work-top nav {
+      flex: none;
     }
 
     .work-index {
       column-gap: 2rem;
     }
+  }
+
+  /*
+   * Wide screens: two columns, two thirds for the screenshot and one third for the rest, as
+   * "Experience" has them. Every chapter hangs on the same two, and so does the smaller entry
+   * under them. --picture is the wider one and --third the least the other gets: the boxes are
+   * never narrower than 22rem.
+   */
+  @media (min-width: 1100px) {
+    .work {
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      --between: 6rem;
+    }
+
+    .chapter,
+    .work-more {
+      --third: max(22rem, (100% - var(--columns-gap)) / 3);
+      --picture: calc(100% - var(--columns-gap) - var(--third));
+      grid-template-columns: var(--picture) minmax(0, 1fr);
+      column-gap: var(--columns-gap);
+    }
 
     .chapter {
-      /* The width of a layout's two columns together: all of it but the gap between them. */
-      --row: calc(100% - 3rem);
-      --rows-gap: 2rem;
-      gap: var(--rows-gap) 3rem;
+      --rows-gap: 1.25rem;
+      grid-template-rows: auto auto auto 1fr;
+      grid-template-areas:
+        "head head"
+        "figure facts"
+        "figure links"
+        "figure how";
     }
 
+    /* The same two columns, the other way round. */
+    .chapter[data-side="right"] {
+      grid-template-columns: minmax(0, 1fr) var(--picture);
+      grid-template-areas:
+        "head head"
+        "facts figure"
+        "links figure"
+        "how figure";
+    }
+
+    /* The name, then what it is on its line, and a note at the far end of the row. */
     .chapter-head {
       grid-area: head;
+      margin-top: 0;
     }
 
+    .chapter-note {
+      margin-inline-start: auto;
+    }
+
+    /* The screenshot fills its column. */
     .chapter-figure {
       grid-area: figure;
+      order: 0;
       align-self: start;
+    }
+
+    /* A phone cannot: it stands in the middle of it, with its caption under it. */
+    .chapter[data-frame="phone"] {
+      --phone: 20rem;
+    }
+
+    .chapter[data-frame="phone"] .chapter-figure {
+      justify-self: center;
+      width: var(--phone);
     }
 
     .chapter-facts {
       grid-area: facts;
-      grid-template-columns: none;
     }
 
     .chapter-links {
@@ -2956,105 +3121,55 @@
 
     .how {
       grid-area: how;
+      align-self: start;
     }
+  }
 
-    /*
-     * The picture first, the text beside it, the name over both. The picture is as large as the
-     * screen lets the whole chapter be seen at once: seven tenths of the width where the screen is
-     * tall enough, less on a shorter one, never under 57 hundredths. 19rem is what this layout
-     * holds above and below a screenshot, with a little air, and the name's gap past the other
-     * rows'; --shape is the screenshot's width over its height. The text keeps a column wide
-     * enough to read.
-     */
-    .chapter[data-layout="picture-first"] {
-      --picture: min(
-        var(--row) * 0.7,
-        var(--row) - 20rem,
-        max(var(--row) * 0.57, (100svh - 19rem - (var(--heading-gap) - var(--rows-gap))) * var(--shape) + 0.75rem)
-      );
-      grid-template-columns: var(--picture) minmax(0, 1fr);
-      grid-template-rows: auto auto 1fr auto;
-      grid-template-areas:
-        "head head"
-        "figure facts"
-        "figure links"
-        "how how";
-    }
-
-    /* What it is stands on the name's last line, over the text column it leads into. */
-    .chapter[data-layout="picture-first"] .chapter-head {
-      display: grid;
-      grid-template-columns: subgrid;
-      align-items: end;
-      align-items: last baseline;
-    }
-
-    .chapter[data-layout="picture-first"] .chapter-intro {
-      margin-top: 0;
-    }
-
-    /* The first label's capitals start level with the top of the picture. */
-    .chapter[data-layout="picture-first"] .chapter-facts {
-      margin-top: calc(-1 * var(--label-cap));
-    }
-
-    /*
-     * The text first, in a column of its own from the name down, the picture beside it. The
-     * picture takes two thirds of the width, or less on a short screen, as above: this layout
-     * holds 14rem above and below a screenshot. The name is set no larger than the narrowest its
-     * column gets can hold: 5.76 is the width of the longest name here, in em.
-     */
-    .chapter[data-layout="text-first"] {
-      --name-size: min(4.75rem, (100cqw - 3rem) / 3 / 5.76);
-      --picture: min(var(--row) * 2 / 3, max(var(--row) * 0.58, (100svh - 14rem) * var(--shape) + 0.75rem));
-      grid-template-columns: minmax(0, 1fr) var(--picture);
-      grid-template-rows: auto auto 1fr auto;
-      grid-template-areas:
-        "head figure"
-        "facts figure"
-        "links figure"
-        "how how";
-    }
-
-    /* The picture starts level with the top of the name's capitals. */
-    .chapter[data-layout="text-first"] .chapter-figure {
-      margin-top: var(--cap);
-    }
-
-    /*
-     * A phone between two columns of text, both starting level with its top: the name, what it is
-     * and the links on its left, the sentences on its right.
-     */
-    .chapter[data-layout="phone"] {
-      --phone: clamp(17rem, 23cqw, 21rem);
-      grid-template-columns: minmax(0, 1fr) var(--phone) minmax(0, 1fr);
-      grid-template-rows: auto 1fr auto;
-      grid-template-areas:
-        "head figure facts"
-        "links figure facts"
-        "how how how";
-    }
-
-    .chapter[data-layout="phone"] .chapter-shot {
-      --phone: inherit;
-    }
-
-    .chapter[data-layout="phone"] .chapter-figure {
-      margin-top: var(--cap);
-    }
-
-    .chapter[data-layout="phone"] .chapter-facts {
-      margin-top: calc(var(--cap) - var(--label-cap));
-    }
-
-    /* Three columns, in line with the chapters above. */
+  /*
+   * One screen. A link to a chapter stops it just under the bar, and from there the whole of it
+   * shows: --fit is the height the screen has left, less a little air at the foot. The name and
+   * what it is are sized by the screen, as a job's are in "Experience", and stay on one row.
+   *
+   * A screenshot's frame gets what the name's row, its gap and the caption leave of --fit. A
+   * window that tall is as wide as the screenshot's shape makes it: its width over its height.
+   * --squarest is that of the squarest screenshot on the page, set by Work. On a screen too short
+   * for that one to fill two thirds, the wider column of every chapter is as wide as it can be
+   * shown whole, so all of them keep the same two columns and the text takes up the rest.
+   */
+  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
+    .chapter,
     .work-more {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      column-gap: 3rem;
+      --name-size: clamp(2.25rem, min(6.2svh, 4.4cqw), 3.5rem);
+      --fit: calc(100svh - var(--site-bar) - 1.5rem - clamp(1rem, 3svh, 1.75rem));
+      --body-fit: calc(var(--fit) - var(--name-size) * 0.95 - var(--heading-gap));
+      /* One line of caption under a window, and the space over it. */
+      --window-fit: calc(var(--body-fit) - 2.25rem);
+      /* A window is its bar, its rim and its edge taller than the screenshot, and two rims and its edge wider. */
+      --window-wide: calc(
+        (var(--window-fit) - var(--frame-bar) - var(--frame-rim) - 2px) * var(--squarest) + 2 * var(--frame-rim) + 2px
+      );
+      --picture: min(100% - var(--columns-gap) - var(--third), max(24rem, var(--window-wide)));
     }
 
-    .work-more > :first-child {
-      grid-column: auto;
+    .chapter {
+      --rows-gap: clamp(0.875rem, 2.2svh, 1.25rem);
+    }
+
+    .chapter-summary {
+      font-size: clamp(1.125rem, min(2.6svh, 1.9cqw), 1.5rem);
+    }
+
+    /* Two lines of caption under a phone. It is its rim taller and wider: 0.028 of its width on every side. */
+    .chapter[data-frame="phone"] {
+      --phone: clamp(12rem, (var(--body-fit) - 3.5rem) / (0.944 / var(--shape) + 0.056), 20rem);
+    }
+
+    .chapter-facts {
+      gap: clamp(0.75rem, 1.8svh, 1rem);
+    }
+
+    .panel {
+      --box-y: clamp(0.875rem, 2.2svh, 1.25rem);
     }
   }
 }
@@ -4175,8 +4290,8 @@
  * them, so whatever scrolls under it dims and goes, and the glow is never cut by a line.
  */
 /*
- * The sections below the hero keep --rail free on either side, so they stay centred. So does the
- * page's last line, under .site-footer. "What I do"
+ * The sections below the hero keep --rail free on either side, so they stay centred. So do the
+ * projects page and the page's last line, under .site-footer. "What I do"
  * does not: it is held still while it is on the screen, and its heading is well clear of the icons.
  */
 @layer components {
@@ -4184,7 +4299,8 @@
   .more,
   .experience,
   .skills,
-  .contact {
+  .contact,
+  .work {
     margin-inline: var(--rail);
   }
 }
@@ -4192,7 +4308,7 @@
 /*
  * The profile icons: GitHub over LinkedIn, fixed at the foot of the screen on the left, in line with
  * the bar's left edge. They come in once the hero has gone, and turn red under the pointer. Only on
- * screens where the sections leave --rail for them.
+ * screens where the sections leave --rail for them. The projects page has them too, from the start.
  */
 @layer components {
   .side-links {
@@ -4215,6 +4331,12 @@
     }
 
     .side-links[data-shown="true"] {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    /* A page with no hero gives them nothing to wait for: they are there from the first paint, script or not. */
+    :root:not(:has(.hero)) .side-links {
       visibility: visible;
       opacity: 1;
     }

@@ -1,33 +1,37 @@
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
 import { Figures } from "@/components/figures";
+import { NowBuilding } from "@/components/now-building";
 import { SiteLink } from "@/components/site-link";
 import { WorkMotion } from "@/components/work-motion";
 import { pages, site, type Chapter, type Project, type Screenshot, type WorkCopy } from "@/content/site";
 import { fill } from "@/lib/text";
 import { shotFiles } from "@/lib/work/shots";
 
-/** How a chapter is laid out on wide screens. Each has its own, set in app/globals.css under "Projects page". */
-type Layout = "picture-first" | "text-first" | "phone";
+/** The side of a wide screen a chapter's screenshot stands on. They alternate down the page. */
+type Side = "left" | "right";
+
+const sideOf = (index: number): Side => (index % 2 === 0 ? "left" : "right");
+
+/** The outline a screenshot is shown in: a browser window, or a phone for one taken at a phone's size. */
+type Frame = "browser" | "phone";
+
+const frameOf = (shot: Screenshot): Frame => (shot.phone ? "phone" : "browser");
 
 /**
- * How wide each layout shows its screenshot, so the browser can pick a file before it has laid the
+ * How wide each frame shows its screenshot, so the browser can pick a file before it has laid the
  * page out. These follow the widths set in globals.css and only have to be roughly right.
  */
-const sizes: Record<Layout, string> = {
-  "picture-first": "(min-width: 1100px) 64vw, 90vw",
-  "text-first": "(min-width: 1100px) 61vw, 90vw",
-  phone: "(min-width: 640px) 20rem, 72vw",
+const sizes: Record<Frame, string> = {
+  browser: "(min-width: 1100px) 60vw, 92vw",
+  phone: "(min-width: 640px) 20rem, 60vw",
 };
-
-const layoutOf = (chapter: Chapter, index: number): Layout =>
-  chapter.shot.phone ? "phone" : index % 2 === 0 ? "picture-first" : "text-first";
 
 /**
  * A real screenshot, whole, served as built: WebP at several widths, fetched only as it nears the
  * screen. The files are already the right sizes, so next/image has nothing to add.
  */
-function Shot({ shot, layout }: { shot: Screenshot; layout: Layout }) {
+function Shot({ shot }: { shot: Screenshot }) {
   const files = shotFiles(shot.file);
 
   return (
@@ -35,7 +39,7 @@ function Shot({ shot, layout }: { shot: Screenshot; layout: Layout }) {
     <img
       src={files.src}
       srcSet={files.srcSet}
-      sizes={sizes[layout]}
+      sizes={sizes[frameOf(shot)]}
       width={files.width}
       height={files.height}
       alt={shot.alt}
@@ -65,20 +69,22 @@ function RepoLink({ project, source }: { project: Project; source: string }) {
 }
 
 /**
- * One project at length: what it is, one real screenshot, the problem, the hardest decision, the
- * stack, where to see it, and the path of one request, which opens on demand.
+ * One project at length: its name and what it is, one real screenshot, the problem and the hardest
+ * decision in a box each, the stack, where to see it, and the path of one request, which opens on
+ * demand. On a wide screen the screenshot stands on `side` and the rest beside it.
  */
-function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layout; copy: WorkCopy }) {
+function ChapterView({ chapter, side, copy }: { chapter: Chapter; side: Side; copy: WorkCopy }) {
   const { id, live, demo, path } = chapter;
   const nameId = `${id}-name`;
   const { width, height } = shotFiles(chapter.shot.file);
 
   return (
-    // --shape is the screenshot's width over its height. A wide layout sizes its picture by it.
+    // --shape is the screenshot's width over its height. Its frame is sized by it to fit the screen.
     <article
       id={id}
       className="chapter"
-      data-layout={layout}
+      data-side={side}
+      data-frame={frameOf(chapter.shot)}
       aria-labelledby={nameId}
       style={{ "--shape": (width / height).toFixed(4) } as CSSProperties}
     >
@@ -86,33 +92,31 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
         <h2 id={nameId} className="chapter-name font-wide">
           {chapter.name}
         </h2>
-        <div className="chapter-intro">
-          <p className="chapter-summary">{chapter.summary}</p>
-          {chapter.note && (
-            <p className="chapter-note">
-              <Figures text={chapter.note} figures={chapter.noteFigures} />
-            </p>
-          )}
-        </div>
+        <p className="chapter-summary">{chapter.summary}</p>
+        {chapter.note && (
+          <p className="chapter-note">
+            <Figures text={chapter.note} figures={chapter.noteFigures} />
+          </p>
+        )}
       </header>
 
       <figure className="chapter-figure">
-        <div className="chapter-shot" data-phone={chapter.shot.phone}>
-          <Shot shot={chapter.shot} layout={layout} />
+        <div className="chapter-shot">
+          <Shot shot={chapter.shot} />
         </div>
         <figcaption>{chapter.shot.caption}</figcaption>
       </figure>
 
       <dl className="chapter-facts">
-        <div>
+        <div className="panel">
           <dt>{copy.labels.problem}</dt>
           <dd>{chapter.problem}</dd>
         </div>
-        <div>
+        <div className="panel">
           <dt>{copy.labels.decision}</dt>
           <dd>{chapter.decision}</dd>
         </div>
-        <div>
+        <div className="chapter-stack">
           <dt>{copy.labels.stack}</dt>
           <dd>
             <Stack items={chapter.stack} />
@@ -120,6 +124,7 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
         </div>
       </dl>
 
+      {/* The one place to try it leads, with the red underline. The code follows, quieter. */}
       <ul className="chapter-links">
         {live && (
           <li>
@@ -139,17 +144,17 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
             )}
           </li>
         )}
-        <li>
-          <RepoLink project={chapter} source={copy.source} />
-        </li>
         {demo && (
           <li>
-            <SiteLink href={demo.href} page={pages.projects} className="quiet-link">
+            <SiteLink href={demo.href} page={pages.projects} className={live ? "quiet-link" : "text-link"}>
               {demo.label}
-              <Arrow className="-rotate-90 text-action" />
+              <Arrow className={live ? "-rotate-90 text-action" : "-rotate-90"} />
             </SiteLink>
           </li>
         )}
+        <li>
+          <RepoLink project={chapter} source={copy.source} />
+        </li>
       </ul>
 
       {/* Closed, the diagram is still in the page for search and for readers. Opening it plays it once. */}
@@ -177,8 +182,10 @@ function ChapterView({ chapter, layout, copy }: { chapter: Chapter; layout: Layo
 }
 
 /**
- * The projects page: three projects as chapters, each with its own layout and its own address,
- * then a smaller entry and the way back home. The bar over the page leads home too. Sizes, layouts
+ * The projects page, in the home page's terms: its margins, its heading gap, its labels and its
+ * boxes. The heading with the list of projects, then three projects as chapters, each at an
+ * address of its own and each one screen on a wide display, the screenshot on alternate sides.
+ * Then a smaller entry in one row, what he is building now, and the way back home. Sizes, the grid
  * and the diagram's animation are set in app/globals.css under "Projects page". WorkMotion moves
  * the chapters back and forward as the page scrolls.
  */
@@ -187,9 +194,17 @@ export function Work() {
   const { more, back } = copy;
   const id = "projects";
   const moreId = more.id;
+  // The squarest of the screenshots shown in a window. It is the tallest for its width, so on a
+  // short screen it sets how wide the chapters' wider column can be.
+  const squarest = Math.min(
+    ...copy.chapters
+      .filter((chapter) => frameOf(chapter.shot) === "browser")
+      .map((chapter) => shotFiles(chapter.shot.file))
+      .map(({ width, height }) => width / height),
+  );
 
   return (
-    <div id={id} className="work">
+    <div id={id} className="work" style={{ "--squarest": squarest.toFixed(4) } as CSSProperties}>
       <header className="work-top">
         <h1 className="work-heading font-wide">{copy.heading}</h1>
         <nav aria-label={copy.index}>
@@ -209,29 +224,32 @@ export function Work() {
 
       <div className="chapters">
         {copy.chapters.map((chapter, index) => (
-          <ChapterView key={chapter.id} chapter={chapter} layout={layoutOf(chapter, index)} copy={copy} />
+          <ChapterView key={chapter.id} chapter={chapter} side={sideOf(index)} copy={copy} />
         ))}
       </div>
 
+      {/* No picture: its repository holds no screenshot, and one is never drawn in its place. */}
       <article id={moreId} className="work-more" aria-labelledby={`${moreId}-name`}>
-        <div>
+        <header className="work-more-head">
           <h2 id={`${moreId}-name`} className="work-more-name font-wide">
             {more.name}
           </h2>
-          {more.note && (
-            <p className="chapter-note">
-              <Figures text={more.note} figures={more.noteFigures} />
-            </p>
-          )}
-        </div>
-        <p className="work-more-text">
-          {more.summary} {more.detail}
-        </p>
+          <p className="chapter-summary">{more.summary}</p>
+        </header>
+        {more.note && (
+          <p className="work-more-result">
+            <Figures text={more.note} figures={more.noteFigures} />
+          </p>
+        )}
+        <p className="work-more-text">{more.detail}</p>
         <div className="work-more-end">
+          <p className="work-label">{copy.labels.stack}</p>
           <Stack items={more.stack} />
           <RepoLink project={more} source={copy.source} />
         </div>
       </article>
+
+      <NowBuilding />
 
       <p className="work-foot">
         <SiteLink href={back.href} page={pages.projects} className="quiet-link work-back">

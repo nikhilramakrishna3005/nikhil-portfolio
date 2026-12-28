@@ -1,9 +1,9 @@
 import { Arrow } from "@/components/arrow";
 import { Figures } from "@/components/figures";
+import { NowBuilding } from "@/components/now-building";
 import { SiteLink } from "@/components/site-link";
 import { TileScene } from "@/components/tile-scene";
 import { ids, pages, site } from "@/content/site";
-import { fill } from "@/lib/text";
 
 /**
  * More work: three projects as tiles side by side, each a link to its chapter on the projects
@@ -13,7 +13,6 @@ import { fill } from "@/lib/text";
  */
 export function MoreWork() {
   const { heading, all, tiles } = site.moreWork;
-  const now = site.nowBuilding;
 
   return (
     <section id={ids.moreWork} className="more" aria-labelledby="more-heading">
@@ -55,13 +54,7 @@ export function MoreWork() {
       </SiteLink>
 
       {/* A note, not a project: one line, no picture, no link. */}
-      <p className="more-now">
-        <span className="work-label">{now.label}</span>
-        <span>
-          <strong className="font-wide">{now.name}</strong> {now.summary}{" "}
-          <span className="more-now-by">{fill(now.byline, { role: now.role, since: now.since })}</span>
-        </span>
-      </p>
+      <NowBuilding />
     </section>
   );
 }
