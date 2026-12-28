@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CROWDS, first, next, seedOf, type Step } from "./autoplay.ts";
+import { CROWDS, HOLD, first, next, seedOf, type Step } from "./autoplay.ts";
 import { defaults, simulate, type Mode } from "./simulate.ts";
 
 const modes: Mode[] = ["first-come", "draw"];
@@ -41,5 +41,11 @@ describe("the crowds are typical ones", () => {
         assert.ok(Math.abs(shown - typical) <= 1, `${mode}, seed ${seed}: ${shown} seats for people, the median is ${typical}`);
       }
     }
+  });
+});
+
+describe("results are held", () => {
+  test("first come's for about 2.5 s, both for about 3 s", () => {
+    assert.deepEqual(HOLD, { "first-come": 2500, draw: 3000 });
   });
 });

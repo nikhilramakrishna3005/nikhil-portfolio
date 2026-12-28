@@ -211,7 +211,7 @@ export type WorkCopy = {
 
 /**
  * Text with {names} in it, which the demo fills in as it runs: {contenders}, {seats}, {bots},
- * {people}, {seconds}, {left} and {rule}. Every number that goes in comes from the browser simulation.
+ * {people}, {seconds} and {left}. Every number that goes in comes from the browser simulation.
  */
 export type Template = string;
 
@@ -225,25 +225,20 @@ export type SeatsCopy = {
   picture: string;
   /** `left` names the crowd once the seats are gone: those who did not get one, back where they stood. */
   zones: { crowd: string; queue: string; gate: string; seats: string; left: Template };
+  /** Names the two rules beside the picture, the one running marked. */
   rule: string;
-  /** For each rule: its name, what it does, and the button that runs it once the other has run. */
-  modes: Record<Mode, { name: string; rule: Template; run: string }>;
-  bots: { label: string; value: Template; spoken: Template };
-  start: string;
-  replay: string;
-  /** While the demo plays by itself, Start pauses it. Once paused mid-run, it plays the run on. */
-  pause: string;
-  play: string;
-  reset: string;
-  /** Over the picture: whether the rule on show is running, paused or standing still, then its name. */
-  now: { running: string; paused: string; showing: string };
+  /** For each rule: its name and what it does. */
+  modes: Record<Mode, { name: string; rule: Template }>;
+  /** Over the picture: whether the rule on show is running or its result is standing, then its name. */
+  now: { running: string; showing: string };
   kinds: { people: string; bots: string };
-  /** Shown in place of the results until a rule has run. */
-  compare: string;
-  /** One line under the picture, before a run and at each step of it. "done" is the result, under the results. */
+  /** In the results, for the rule that runs next on this crowd. */
+  next: string;
+  /**
+   * One line under the picture, before a run and at each step of it. "done" is the result, under
+   * the results, and it is all a screen reader hears of a run.
+   */
   status: Record<Phase, string> & { ready: Template; done: Template };
-  /** Read out by screen readers as a run goes on. */
-  spoken: { started: Template; tally: Template; reset: string };
   /** Shown once both rules have run. */
   summary: string;
 };
@@ -449,40 +444,23 @@ export const site: Site = {
         "first-come": {
           name: "First come, first served",
           rule: "Whoever reaches the gate first gets in first.",
-          run: "Run first come, first served",
         },
         draw: {
           name: "Random draw",
           rule: "Everyone who arrives in the first {seconds} seconds joins the queue. A draw then sets the order.",
-          run: "Run random draw",
         },
       },
-      bots: {
-        label: "Bots",
-        value: "{bots} of {contenders}",
-        spoken: "{bots} bots, {people} people",
-      },
-      start: "Start",
-      replay: "Replay",
-      pause: "Pause",
-      play: "Play",
-      reset: "Reset",
-      now: { running: "Now running", paused: "Paused", showing: "Showing" },
+      now: { running: "Now running", showing: "Now showing" },
       kinds: { people: "People", bots: "Bots" },
-      compare: "Run both rules to compare.",
+      next: "Up next",
       status: {
-        ready: "{contenders} dots, {seats} seats. Press Start.",
+        ready: "{contenders} dots, {seats} seats.",
         open: "Gate open.",
         window: "Window open. Everyone who arrives now joins the queue.",
         drawing: "Window closed. Drawing the order.",
         entering: "Gate open. Entering in drawn order.",
         sold: "Sold out.",
         done: "Sold out. People got {people} of {seats} seats, bots got {bots}.",
-      },
-      spoken: {
-        started: "{rule} started.",
-        tally: "People {people}, bots {bots}.",
-        reset: "Reset.",
       },
       summary: "Same crowd, same arrival times. Only the rule changed.",
     },

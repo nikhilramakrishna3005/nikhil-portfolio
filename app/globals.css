@@ -1459,6 +1459,18 @@
     text-overflow: ellipsis;
   }
 
+  .seats-state {
+    display: inline-grid;
+  }
+
+  .seats-state > span {
+    grid-area: 1 / 1;
+  }
+
+  .seats-state > :not([data-shown="true"]) {
+    visibility: hidden;
+  }
+
   .seats-now strong {
     color: var(--ink);
     font-weight: 600;
@@ -1513,7 +1525,7 @@
     line-height: 1.45;
   }
 
-  /* The controls and, under them, the results. Close under the picture, so a phone shows both at once. */
+  /* The two rules and, under them, the results. Close under the picture, so a phone shows both at once. */
   .seats-side {
     display: grid;
     align-content: start;
@@ -1521,17 +1533,11 @@
     margin-top: -0.75rem;
   }
 
-  .seats-controls {
-    display: grid;
-    align-content: start;
-    gap: 0.75rem;
-  }
-
   .seats-modes {
     min-width: 0;
   }
 
-  .seats-modes legend {
+  .seats-modes .seats-label {
     margin-bottom: 0.125rem;
   }
 
@@ -1542,6 +1548,10 @@
     column-gap: 1.75rem;
   }
 
+  /*
+   * A mark, not a control: the rule running has a red dot and full colour, the other a faint ring.
+   * Only colours change, so neither name moves.
+   */
   .seats-mode {
     display: flex;
     align-items: center;
@@ -1550,40 +1560,27 @@
     color: var(--muted);
     font-weight: 500;
     line-height: 1.2;
-    cursor: pointer;
   }
 
-  .seats-mode:has(:checked) {
+  .seats-mode::before {
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    content: "";
+  }
+
+  .seats-mode[aria-current="true"] {
     color: var(--ink);
   }
 
-  /* The choice is a dot in a ring, as a taken seat is in the picture. */
-  .seats-mode input {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 1.125rem;
-    height: 1.125rem;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-    appearance: none;
-    cursor: pointer;
+  .seats-mode[aria-current="true"]::before {
+    border-color: var(--action);
+    background: var(--action);
   }
 
-  .seats-mode input::before {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    background: currentColor;
-    content: "";
-    scale: 0;
-  }
-
-  .seats-mode input:checked::before {
-    scale: 1;
-  }
-
-  /* Room for the longer of the two rules, so nothing below moves when the choice changes. */
+  /* Room for the longer of the two rules, so nothing below moves when the rule changes. */
   .seats-rule {
     min-height: 2.9em;
     margin-top: 0.25rem;
@@ -1593,88 +1590,9 @@
     text-wrap: pretty;
   }
 
-  /* One row: its name, the control, its value. */
-  .seats-bots {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 1rem;
-  }
-
-  .seats-bots output {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
   /*
-   * The bots control: a thin line with a red dot on it, red up to the dot. --at is how far along
-   * the dot is, 0 to 1, and the red ends under its middle.
-   */
-  .seats-range {
-    --thumb: 1.25rem;
-    --fill: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)));
-    width: 100%;
-    height: 2.75rem;
-    background: transparent;
-    appearance: none;
-    cursor: pointer;
-  }
-
-  .seats-range::-webkit-slider-runnable-track {
-    height: 2px;
-    background: linear-gradient(to right, var(--action) var(--fill), var(--line) var(--fill));
-  }
-
-  .seats-range::-webkit-slider-thumb {
-    width: var(--thumb);
-    height: var(--thumb);
-    margin-top: calc(1px - var(--thumb) / 2);
-    border-radius: 50%;
-    background: var(--action);
-    box-shadow: 0 0 0 4px var(--ground);
-    appearance: none;
-  }
-
-  .seats-range::-moz-range-track {
-    height: 2px;
-    background: var(--line);
-  }
-
-  .seats-range::-moz-range-progress {
-    height: 2px;
-    background: var(--action);
-  }
-
-  .seats-range::-moz-range-thumb {
-    width: var(--thumb);
-    height: var(--thumb);
-    border: 0;
-    border-radius: 50%;
-    background: var(--action);
-    box-shadow: 0 0 0 4px var(--ground);
-  }
-
-  .seats-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1.75rem;
-  }
-
-  .seats-actions button {
-    cursor: pointer;
-  }
-
-  .seats-actions [aria-disabled="true"] {
-    color: var(--muted);
-    cursor: default;
-    text-decoration: none;
-  }
-
-  /*
-   * The results: one quiet line until a run begins, then the two rules side by side. Sizes inside
-   * follow its own width, since it is a narrow column on wide screens and a full row elsewhere.
+   * The results: the two rules side by side, then the result in words. Sizes inside follow its own
+   * width, since it is a narrow column on wide screens and a full row elsewhere.
    */
   .seats-results {
     container-type: inline-size;
@@ -1773,23 +1691,25 @@
     opacity: 0.16;
   }
 
-  /* In place of the counts of a rule that has not run yet: a button that runs it on the same crowd. */
-  .seats-other {
-    color: var(--ink);
-    line-height: 1.25;
-    text-align: start;
-    cursor: pointer;
+  /*
+   * Until a rule has run on this crowd: "Up next" where its counts will be. The counts keep their
+   * room, hidden, so the board never changes height.
+   */
+  .seats-counts {
+    position: relative;
   }
 
-  .seats-other svg {
-    flex: none;
-    color: var(--action);
+  .seats-counts[data-waiting="true"] > :not(.seats-next) {
+    visibility: hidden;
   }
 
-  .seats-other[aria-disabled="true"] {
-    color: var(--muted);
-    cursor: default;
-    text-decoration: none;
+  .seats-next {
+    position: absolute;
+    top: 0.375rem;
+    left: 0;
+    color: var(--secondary);
+    font-size: 0.9375rem;
+    line-height: 1.3;
   }
 
   /* The result in words, under the counts. */
@@ -1800,21 +1720,20 @@
     text-wrap: pretty;
   }
 
-  /* Before any run: what to do. After both: what the two results show. */
+  /* Once both have run: what the two results show. */
   .seats-summary {
-    color: var(--secondary);
+    margin-top: 0.375rem;
+    color: var(--ink);
     font-size: 1rem;
+    font-weight: 500;
     line-height: 1.4;
     text-wrap: pretty;
   }
 
-  .seats-outcome + .seats-summary {
-    margin-top: 0.375rem;
-  }
-
-  .seats-summary[data-ready="true"] {
-    color: var(--ink);
-    font-weight: 500;
+  /* Both lines keep their room while hidden, so nothing under them moves when they come and go. */
+  .seats-outcome:not([data-shown="true"]),
+  .seats-summary:not([data-shown="true"]) {
+    visibility: hidden;
   }
 
   /* The research result in a line, and beside it the way to the code and to the full chapter. */
@@ -1886,15 +1805,6 @@
     .seats-side {
       margin-top: 0;
     }
-
-    .seats-controls {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-      column-gap: 2.5rem;
-    }
-
-    .seats-modes {
-      grid-row: span 2;
-    }
   }
 
   /*
@@ -1948,28 +1858,15 @@
       margin-top: 0.5rem;
     }
 
-    /* The first control starts level with the top of the picture, under the line that names it. */
+    /* The rules start level with the top of the picture: "Rule" level with the line over it. */
     .seats-side {
       grid-area: side;
       gap: clamp(0.75rem, 2svh, 1.125rem);
       padding-top: 1.75rem;
     }
 
-    .seats-controls {
-      grid-template-columns: none;
-      gap: clamp(0.375rem, 1.2svh, 0.75rem);
-    }
-
-    .seats-modes {
-      grid-row: auto;
-    }
-
     .seats-mode {
       min-height: 2.25rem;
-    }
-
-    .seats-range {
-      height: 2.25rem;
     }
 
     .featured-research {

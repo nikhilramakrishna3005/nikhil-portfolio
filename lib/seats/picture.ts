@@ -11,8 +11,9 @@ import { takenBy, type Outcome, type Tally } from "./simulate";
  * start, at its end or anywhere between without playing it, and it looks the same at any frame rate.
  *
  * The dots follow the portrait's rules: round discs with a crisp edge, no glow, strength as opacity.
- * Nothing is drawn unless something changed: a run that is playing draws each frame, everything
- * else draws once.
+ * It draws only when asked: lib/seats/loop.ts asks once a frame while a run plays or one run fades
+ * into the next, and never while a result is held. Dots of one colour and strength are one path,
+ * filled once, so a frame is a handful of fills however many dots there are.
  */
 
 export type Phase = "open" | "window" | "drawing" | "entering" | "sold";
@@ -28,12 +29,8 @@ export type Point = { x: number; y: number };
  */
 export type Marks = { flow: "across" | "down"; crowd: Point; queue: Point; gate: Point; seats: Point };
 
-type Options = {
-  onPhase: (phase: Phase) => void;
-  onTally: (tally: Tally) => void;
-  onEnd: (outcome: Outcome) => void;
-  onMarks: (marks: Marks) => void;
-};
+/** A moment of one outcome's run, in ms from its start. Past the run's length is its end. */
+export type Shot = { outcome: Outcome; at: number };
 
 /*
  * What the viewer sees happens a little after the simulation's own times: a dot sets off when the
@@ -110,12 +107,27 @@ const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
 const ease = (t: number) => t * t * (3 - 2 * t);
-const mix = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+/*
+ * The helpers that place a dot write into a point they are given rather than make a new one, so a
+ * frame makes no garbage and no collection ever lands in the middle of a run. `out` may be one of
+ * the points read.
+ */
+/** `t` of the way from a to b. */
+const mix = (a: Point, b: Point, t: number, out: Point): Point => {
+  const x = a.x + (b.x - a.x) * t;
+  out.y = a.y + (b.y - a.y) * t;
+  out.x = x;
+  return out;
+};
 /** Where a dot is on its way from one place to another, `way` of it done. It swings a little off the straight line. */
-const fly = (from: Point, to: Point, way: number): Point => {
-  const hop = { x: to.x - from.x, y: to.y - from.y };
+const fly = (from: Point, to: Point, way: number, out: Point): Point => {
+  const hopX = to.x - from.x;
+  const hopY = to.y - from.y;
   const swing = BOW * Math.sin(way * Math.PI);
-  return { x: from.x + hop.x * way - hop.y * swing, y: from.y + hop.y * way + hop.x * swing };
+  const x = from.x + hopX * way - hopY * swing;
+  out.y = from.y + hopY * way + hopX * swing;
+  out.x = x;
+  return out;
 };
 /** A share from 0 up to 1 that is the same every time for the same id, and unlike its neighbours'. */
 const scattered = (id: number) => (id * 0.6180339887) % 1;
@@ -132,12 +144,12 @@ type Layout = {
   /** Where each contender waits in the crowd, by id. */
   home: Point[];
   /** A place in the line, counted from its head. Fractions lie between two places. */
-  slot: (place: number) => Point;
+  slot: (place: number, out: Point) => Point;
   /** Every place in the line, one for each contender. */
   places: Point[];
   seat: Point[];
   /** Where someone is who has left the head of the line for a seat and walked this far, in CSS px. */
-  walk: (seat: number, gone: number) => Point;
+  walk: (seat: number, gone: number, out: Point) => Point;
   /** The gate: a dotted line. Its last dots are the door, beside the head of the line. */
   gate: { dots: Point[]; door: number };
   timer: Point[];
@@ -210,9 +222,11 @@ function layOut(width: number, height: number, contenders: number, seats: number
     const row = index % shape.abreast;
     return put(head - column * unit, headSide - (column % 2 === 0 ? row : shape.abreast - 1 - row) * unit);
   };
-  const slot = (at: number): Point => {
-    const from = Math.floor(Math.max(at, 0));
-    return mix(place(from), place(from + 1), Math.max(at, 0) - from);
+  // Every place, and one past the last, so a fraction past the last place still has two to lie between.
+  const places = Array.from({ length: contenders + 1 }, (_, index) => place(index));
+  const slot = (at: number, out: Point): Point => {
+    const from = Math.min(Math.floor(Math.max(at, 0)), contenders - 1);
+    return mix(places[Math.max(from, 0)], places[Math.max(from, 0) + 1], Math.max(at, 0) - from, out);
   };
 
   // Seats fill a column at a time, starting next to the gate, each column from its far end. So
@@ -223,10 +237,14 @@ function layOut(width: number, height: number, contenders: number, seats: number
   }));
   // Out of the head of the line and through the door, along the aisle beside the seats, then up
   // their column to the seat.
-  const walk = (index: number, gone: number): Point => {
+  const walk = (index: number, gone: number, out: Point): Point => {
     const to = seatAt[index];
     const aisle = to.far - head;
-    return gone < aisle ? put(head + gone, headSide) : put(to.far, Math.max(headSide - (gone - aisle), to.side));
+    const far = gone < aisle ? head + gone : to.far;
+    const side = gone < aisle ? headSide : Math.max(headSide - (gone - aisle), to.side);
+    out.x = down ? side : far;
+    out.y = down ? far : side;
+    return out;
   };
 
   // The gate's dots, half a place apart. Where the picture runs down, "Gate" stands at its start.
@@ -251,7 +269,7 @@ function layOut(width: number, height: number, contenders: number, seats: number
     rim,
     home,
     slot,
-    places: Array.from({ length: contenders }, (_, index) => place(index)),
+    places: places.slice(0, contenders),
     seat: seatAt.map((at) => put(at.far, at.side)),
     walk,
     gate: { dots, door: 3 },
@@ -318,6 +336,21 @@ function planFor(outcome: Outcome, layout: Layout): Plan {
   };
 }
 
+const TAU = 2 * Math.PI;
+
+/**
+ * Contenders are painted in four groups, by colour and by whether they get a seat: people and bots
+ * left without one first, so nothing dim ever lies over a dot that counts.
+ */
+const PEOPLE = 0;
+const BOTS = 1;
+const SEATED_PEOPLE = 2;
+const SEATED_BOTS = 3;
+const GROUPS = [PEOPLE, BOTS, SEATED_PEOPLE, SEATED_BOTS];
+
+/** The parts of the picture that never move, as paths made once for each layout. */
+type Fixtures = { wall: Path2D; door: Path2D; places: Path2D; rings: Path2D };
+
 export class SeatsPicture {
   private readonly context: CanvasRenderingContext2D;
   private width = 0;
@@ -325,27 +358,31 @@ export class SeatsPicture {
   private ratio = 1;
   private layout: Layout | null = null;
   private colours: Colours = { people: "#fff", bots: "#f00" };
-  private outcome: Outcome | null = null;
-  private plan: Plan | null = null;
-  /** Ms into the run on show. */
-  private clock = 0;
-  private playing = false;
-  private seen = true;
-  private frame = 0;
-  private last = 0;
-  private phase: Phase | null = null;
-  private tally = "";
-  /** The outcome is on show as it stands after its run. */
-  private ended = false;
+  /** Each outcome's plan for the layout as it is. A new layout plans afresh. */
+  private plans = new WeakMap<Outcome, Plan>();
+  /** What was drawn last, so a resize or a new theme can draw it again. */
+  private shown: [Shot, Shot | null, number] | null = null;
   private marked = "";
+  private fixtures: Fixtures | null = null;
+  /** Where each contender is in the frame being drawn, and its group. Made once, written each frame. */
+  private readonly xs: Float32Array;
+  private readonly ys: Float32Array;
+  private readonly groupOf: Uint8Array;
+  private readonly point: Point = { x: 0, y: 0 };
+  private readonly before: Point = { x: 0, y: 0 };
+  private readonly after: Point = { x: 0, y: 0 };
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly options: Options,
+    private readonly crowd: { contenders: number; seats: number },
+    private readonly onMarks: (marks: Marks) => void,
   ) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("This browser cannot draw on a canvas");
     this.context = context;
+    this.xs = new Float32Array(crowd.contenders);
+    this.ys = new Float32Array(crowd.contenders);
+    this.groupOf = new Uint8Array(crowd.contenders);
   }
 
   /** Size in CSS px, and device px per CSS px. */
@@ -357,130 +394,123 @@ export class SeatsPicture {
     this.canvas.width = Math.max(Math.round(width * ratio), 1);
     this.canvas.height = Math.max(Math.round(height * ratio), 1);
     this.arrange();
-    this.draw();
+    this.redraw();
   }
 
   setColours(colours: Colours) {
     this.colours = colours;
-    this.draw();
+    this.redraw();
   }
 
-  /** Shows an outcome standing still: before its run, or after it. */
-  show(outcome: Outcome, at: "start" | "end") {
-    this.halt();
-    this.take(outcome);
-    this.ended = at === "end";
-    this.clock = 0;
-    this.draw();
+  /** How long a run of this outcome takes on screen, in ms. The first call plans it. */
+  length(outcome: Outcome) {
+    return this.planOf(outcome)?.endsAt ?? 0;
   }
 
-  /** Plays an outcome from the start. What it has reached is reported from its first frame on. */
-  play(outcome: Outcome) {
-    this.halt();
-    this.take(outcome);
-    this.ended = false;
-    this.clock = 0;
-    this.phase = null;
-    this.tally = "0,0";
-    this.playing = true;
-    this.draw();
-    this.wake();
+  /** What a run has reached at a moment: its step, and the seats taken so far. */
+  progress({ outcome, at }: Shot): { phase: Phase; tally: Tally } {
+    const plan = this.planOf(outcome);
+    const now = plan ? Math.min(at, plan.endsAt) : at;
+    let phase: Phase = "open";
+    if (plan && now >= plan.soldAt) phase = "sold";
+    else if (outcome.mode === "draw") {
+      if (now < outcome.closesAt) phase = "window";
+      else if (now < outcome.opensAt + REACH) phase = "drawing";
+      else phase = "entering";
+    }
+    // A seat counts as taken when its dot leaves the line for the door: from then on it is theirs.
+    return { phase, tally: takenBy(outcome, now - REACH) };
   }
 
-  /** Stops a run where it is. Nothing is reported after this. */
-  halt() {
-    this.playing = false;
-    this.sleep();
+  /** Draws a moment of a run. With a second one, a crossfade: `blend` of the way from the first to it. */
+  draw(shot: Shot, to: Shot | null = null, blend = 0) {
+    this.shown = [shot, to, blend];
+    const { context, layout } = this;
+    if (!layout) return;
+    const from = this.moment(shot);
+    const into = to && this.moment(to);
+    if (!from) return;
+    const weight = into ? clamp(blend) : 0;
+
+    context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    context.clearRect(0, 0, this.width, this.height);
+    context.fillStyle = this.colours.people;
+    context.strokeStyle = this.colours.people;
+
+    // The gate. Its door stands open from when the gate opens until the last seat is taken.
+    const fixtures = this.fixtures!;
+    const open = this.doorOf(from) * (1 - weight) + (into ? this.doorOf(into) * weight : 0);
+    context.globalAlpha = FIXTURE;
+    context.fill(fixtures.wall);
+    if (open < 1) {
+      context.globalAlpha = FIXTURE * (1 - open);
+      context.fill(fixtures.door);
+    }
+
+    // The queue's places: faint specks, which whoever stands there covers.
+    context.globalAlpha = PLACE;
+    context.fill(fixtures.places);
+
+    // Seats: rings, empty until someone sits in them.
+    context.globalAlpha = SEAT;
+    context.lineWidth = layout.rim;
+    context.stroke(fixtures.rings);
+
+    this.paint(from, 1 - weight);
+    if (into && weight > 0) this.paint(into, weight);
+    context.globalAlpha = 1;
   }
 
-  /** Off screen, or in a hidden tab, a run waits. It goes on from where it was. */
-  setSeen(seen: boolean) {
-    this.seen = seen;
-    if (seen) this.wake();
-    else this.sleep();
+  private redraw() {
+    if (this.shown) this.draw(...this.shown);
   }
 
-  dispose() {
-    this.halt();
+  private planOf(outcome: Outcome) {
+    const { layout } = this;
+    if (!layout) return null;
+    let plan = this.plans.get(outcome);
+    if (!plan) {
+      plan = planFor(outcome, layout);
+      this.plans.set(outcome, plan);
+    }
+    return plan;
   }
 
-  private take(outcome: Outcome) {
-    this.outcome = outcome;
-    this.arrange();
+  private moment({ outcome, at }: Shot) {
+    const plan = this.planOf(outcome);
+    return plan && { outcome, plan, now: Math.min(at, plan.endsAt) };
   }
 
-  /** Lays the picture out for the outcome on show and the canvas as it is, and times the run to fit. */
+  /** How far the door is open, from 0 to 1. */
+  private doorOf({ outcome, plan, now }: Moment) {
+    const opensAt = outcome.mode === "draw" ? outcome.opensAt + REACH - DOOR_TAKES : 0;
+    return now <= 0 ? 0 : clamp((now - opensAt) / DOOR_TAKES) * (1 - clamp((now - plan.soldAt) / DOOR_TAKES));
+  }
+
+  /** Lays the picture out for the canvas as it is. Every outcome is planned afresh for it. */
   private arrange() {
-    if (!this.outcome || this.width === 0 || this.height === 0) return;
-    this.layout = layOut(this.width, this.height, this.outcome.setup.contenders, this.outcome.setup.seats);
-    this.plan = planFor(this.outcome, this.layout);
+    if (this.width === 0 || this.height === 0) return;
+    const layout = layOut(this.width, this.height, this.crowd.contenders, this.crowd.seats);
+    this.layout = layout;
+    this.plans = new WeakMap();
+    const { gate, speck } = layout;
+    const fixtures: Fixtures = { wall: new Path2D(), door: new Path2D(), places: new Path2D(), rings: new Path2D() };
+    gate.dots.forEach((at, index) => disc(index >= gate.dots.length - gate.door ? fixtures.door : fixtures.wall, at, speck));
+    for (const at of layout.places) disc(fixtures.places, at, speck * 0.8);
+    for (const at of layout.seat) disc(fixtures.rings, at, layout.ring);
+    this.fixtures = fixtures;
     const { marks } = this.layout;
     const key = [marks.flow, marks.crowd, marks.queue, marks.gate, marks.seats]
       .map((mark) => (typeof mark === "string" ? mark : `${mark.x.toFixed(1)},${mark.y.toFixed(1)}`))
       .join(" ");
     if (key !== this.marked) {
       this.marked = key;
-      this.options.onMarks(marks);
-    }
-  }
-
-  private wake() {
-    if (!this.playing || !this.seen || this.frame) return;
-    this.last = performance.now();
-    this.frame = requestAnimationFrame(this.step);
-  }
-
-  private sleep() {
-    if (this.frame) cancelAnimationFrame(this.frame);
-    this.frame = 0;
-  }
-
-  private step = (now: number) => {
-    this.frame = 0;
-    if (!this.playing || !this.outcome) return;
-    // A long gap between frames is a stall, not time the viewer saw pass.
-    this.clock += Math.min(Math.max(now - this.last, 0), 50);
-    this.last = now;
-    // With no room to draw in there is nothing to wait for.
-    const over = !this.plan || this.clock >= this.plan.endsAt;
-    if (over) {
-      this.ended = true;
-      this.playing = false;
-    }
-    this.report();
-    this.draw();
-    if (over) this.options.onEnd(this.outcome);
-    else this.frame = requestAnimationFrame(this.step);
-  };
-
-  /** Tells the page what the run has reached, only when that changes. */
-  private report() {
-    const { outcome, plan } = this;
-    if (!outcome || !plan) return;
-    const now = this.ended ? plan.endsAt : this.clock;
-    let phase: Phase = "open";
-    if (now >= plan.soldAt) phase = "sold";
-    else if (outcome.mode === "draw") {
-      if (now < outcome.closesAt) phase = "window";
-      else if (now < outcome.opensAt + REACH) phase = "drawing";
-      else phase = "entering";
-    }
-    if (phase !== this.phase) {
-      this.phase = phase;
-      this.options.onPhase(phase);
-    }
-    // A seat counts as taken when its dot leaves the line for the door: from then on it is theirs.
-    const tally = takenBy(outcome, now - REACH);
-    const key = `${tally.people},${tally.bots}`;
-    if (key !== this.tally) {
-      this.tally = key;
-      this.options.onTally(tally);
+      this.onMarks(marks);
     }
   }
 
   /** How far the line has moved up by a moment of the simulation: one place for each entry. */
-  private moved(time: number) {
-    const { entries, step } = this.plan!;
+  private moved({ entries, step }: Plan, time: number) {
     let moved = 0;
     for (const entry of entries) {
       if (entry >= time) break;
@@ -489,89 +519,83 @@ export class SeatsPicture {
     return moved;
   }
 
-  private draw() {
-    const { context, layout, outcome, plan } = this;
-    if (!layout || !outcome || !plan) return;
-    const now = this.ended ? plan.endsAt : this.clock;
-    const { radius, speck, gate } = layout;
-    const doorFrom = gate.dots.length - gate.door;
-    context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    context.clearRect(0, 0, this.width, this.height);
-
-    const disc = (at: Point, size: number) => {
-      context.beginPath();
-      context.arc(at.x, at.y, size, 0, 2 * Math.PI);
-      context.fill();
-    };
-
-    // The gate. Its door stands open from when the gate opens until the last seat is taken.
-    const opensAt = outcome.mode === "draw" ? outcome.opensAt + REACH - DOOR_TAKES : 0;
-    const open = now <= 0 ? 0 : clamp((now - opensAt) / DOOR_TAKES) * (1 - clamp((now - plan.soldAt) / DOOR_TAKES));
-    context.fillStyle = this.colours.people;
-    gate.dots.forEach((at, index) => {
-      context.globalAlpha = FIXTURE * (index >= doorFrom ? 1 - open : 1);
-      if (context.globalAlpha > 0.004) disc(at, speck);
-    });
-
-    // The queue's places: faint specks, which whoever stands there covers.
-    context.globalAlpha = PLACE;
-    for (const at of layout.places) disc(at, speck * 0.8);
+  /** The draw's timer and the contenders of one moment, at `strength` of their full opacity. */
+  private paint({ outcome, plan, now }: Moment, strength: number) {
+    const { context, xs, ys, groupOf, point, before, after } = this;
+    const layout = this.layout!;
+    const { radius } = layout;
 
     // The draw's window, as a row of dots beside the line that runs out toward the gate.
     if (outcome.mode === "draw" && outcome.closesAt > 0) {
       const spent = Math.round(clamp(now / outcome.closesAt) * layout.timer.length);
-      context.globalAlpha = TIMER;
-      layout.timer.forEach((at, index) => {
-        if (index >= spent) disc(at, layout.mark);
-      });
-    }
-
-    // Seats: rings, empty until someone sits in them.
-    context.globalAlpha = SEAT;
-    context.strokeStyle = this.colours.people;
-    context.lineWidth = layout.rim;
-    for (const at of layout.seat) {
       context.beginPath();
-      context.arc(at.x, at.y, layout.ring, 0, 2 * Math.PI);
-      context.stroke();
+      for (let index = spent; index < layout.timer.length; index++) trace(context, layout.timer[index], layout.mark);
+      context.fillStyle = this.colours.people;
+      context.globalAlpha = TIMER * strength;
+      context.fill();
     }
 
-    // The contenders. Those left without a seat dim once the last one is taken, and are drawn first,
-    // so nothing dim ever lies over a dot that counts.
-    const dimmed = ease(clamp((now - plan.soldAt) / DIM_TAKES));
-    const moved = this.moved(now - REACH);
+    // Where each contender is.
+    const moved = this.moved(plan, now - REACH);
     const shuffled = plan.shuffle ? ease(clamp((now - plan.shuffle.from) / (plan.shuffle.to - plan.shuffle.from))) : 1;
-    for (const pass of [0, 1]) {
-      for (const contender of outcome.contenders) {
-        const seated = contender.seat !== null && contender.entersAt !== null;
-        if ((seated ? 1 : 0) !== pass) continue;
-        const bot = contender.kind === "bot";
-        const home = layout.home[contender.id];
-        let at = home;
+    const { contenders } = outcome;
+    for (let index = 0; index < contenders.length; index++) {
+      const contender = contenders[index];
+      const seated = contender.seat !== null && contender.entersAt !== null;
+      const bot = contender.kind === "bot";
+      const home = layout.home[contender.id];
+      let at = home;
 
-        const leaves = plan.leaves[contender.id];
-        if (now > leaves) {
-          const enters = seated ? contender.entersAt! + REACH : Infinity;
-          if (now >= enters) {
-            // On the way to their seat, at the line's own pace, one behind the other.
-            at = layout.walk(contender.seat!, ((now - enters) / plan.step) * layout.unit);
-          } else {
-            // In the line, or on the way to it. Until the draw the line stands in order of arrival.
-            const before = layout.slot(contender.arrival);
-            const after = layout.slot(Math.max(contender.place - moved, 0));
-            const standing = contender.drawn ? mix(before, after, shuffled) : after;
-            at = fly(home, standing, ease(clamp((now - leaves) / REACH)));
-            // Left without a seat: back to where they stood, once the door has shut.
-            const back = seated ? 0 : ease(clamp((now - plan.returns[contender.id]) / RETURN));
-            if (back > 0) at = fly(at, home, back);
-          }
+      const leaves = plan.leaves[contender.id];
+      if (now > leaves) {
+        const enters = seated ? contender.entersAt! + REACH : Infinity;
+        if (now >= enters) {
+          // On the way to their seat, at the line's own pace, one behind the other.
+          at = layout.walk(contender.seat!, ((now - enters) / plan.step) * layout.unit, point);
+        } else {
+          // In the line, or on the way to it. Until the draw the line stands in order of arrival.
+          const standing = layout.slot(Math.max(contender.place - moved, 0), after);
+          if (contender.drawn) mix(layout.slot(contender.arrival, before), standing, shuffled, standing);
+          at = fly(home, standing, ease(clamp((now - leaves) / REACH)), point);
+          // Left without a seat: back to where they stood, once the door has shut.
+          const back = seated ? 0 : ease(clamp((now - plan.returns[contender.id]) / RETURN));
+          if (back > 0) at = fly(at, home, back, point);
         }
-
-        context.fillStyle = bot ? this.colours.bots : this.colours.people;
-        context.globalAlpha = seated ? 1 : 1 - (1 - (bot ? DIM_BOT : DIM)) * dimmed;
-        disc(at, radius);
       }
+      xs[index] = at.x;
+      ys[index] = at.y;
+      groupOf[index] = seated ? (bot ? SEATED_BOTS : SEATED_PEOPLE) : bot ? BOTS : PEOPLE;
     }
-    context.globalAlpha = 1;
+
+    // One path for each group. Those left without a seat dim once the last one is taken.
+    const dimmed = ease(clamp((now - plan.soldAt) / DIM_TAKES));
+    for (const group of GROUPS) {
+      context.beginPath();
+      for (let index = 0; index < contenders.length; index++) {
+        if (groupOf[index] !== group) continue;
+        context.moveTo(xs[index] + radius, ys[index]);
+        context.arc(xs[index], ys[index], radius, 0, TAU);
+      }
+      const bots = group === BOTS || group === SEATED_BOTS;
+      const dim = group === PEOPLE ? 1 - (1 - DIM) * dimmed : group === BOTS ? 1 - (1 - DIM_BOT) * dimmed : 1;
+      context.fillStyle = bots ? this.colours.bots : this.colours.people;
+      context.globalAlpha = dim * strength;
+      context.fill();
+    }
   }
+}
+
+/** A moment of a run as it is drawn: its plan, and the time, no later than its end. */
+type Moment = { outcome: Outcome; plan: Plan; now: number };
+
+/** Adds a disc to a path. Each starts on its own edge, so no line joins it to the last. */
+function disc(path: Path2D, at: Point, size: number) {
+  path.moveTo(at.x + size, at.y);
+  path.arc(at.x, at.y, size, 0, TAU);
+}
+
+/** The same, on the canvas's own path. */
+function trace(context: CanvasRenderingContext2D, at: Point, size: number) {
+  context.moveTo(at.x + size, at.y);
+  context.arc(at.x, at.y, size, 0, TAU);
 }

@@ -1,17 +1,17 @@
 /**
- * The seat demo playing by itself: first come on a crowd, a pause on its result, the draw on the
- * same crowd, a pause on both results, then the same on the next crowd.
+ * The order the seat demo loops through: first come on a crowd, its result held, the draw on the
+ * same crowd, both results held, then the same on the next crowd, for ever.
  *
- * This file only says what comes next. components/seats-demo.tsx runs it, pauses it and hands it
- * over to the visitor. Like simulate.ts it has no imports and only type syntax that can be
- * stripped, so Node can run its tests as is.
+ * This file only says what comes next and for how long a result is held. lib/seats/loop.ts plays
+ * it. Like simulate.ts it has no imports and only type syntax that can be stripped, so Node can
+ * run its tests as is.
  */
 
 /** The rules in the order a crowd is shown them. The same names as Mode in simulate.ts. */
 export type Rule = "first-come" | "draw";
 
-/** How long a finished run's result is held before the next run, in ms. */
-export const HOLD = 3000;
+/** How long a finished run's result is held before the next run, in ms: first come's alone, then both side by side. */
+export const HOLD: Record<Rule, number> = { "first-come": 2500, draw: 3000 };
 
 /**
  * The crowds the demo plays, in turn, from the page's own seed (33) on. Each one is typical: for
