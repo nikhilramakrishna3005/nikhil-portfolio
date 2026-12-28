@@ -5,6 +5,7 @@ import { FieldStage } from "@/components/field-stage";
 import { Hero } from "@/components/hero";
 import { MoreWork } from "@/components/more-work";
 import { SiteFooter } from "@/components/site-footer";
+import { SideLinks } from "@/components/side-links";
 import { SiteNav } from "@/components/site-nav";
 import { Skills } from "@/components/skills";
 import { WhatIDo } from "@/components/what-i-do";
@@ -30,6 +31,7 @@ export default function Page() {
         {/* The hero's pixel portrait once more here, smaller. */}
         <Contact />
       </main>
+      <SideLinks />
       <SiteFooter />
     </>
   );

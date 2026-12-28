@@ -107,6 +107,26 @@
     --site-bar: 3rem;
     /* Height of the page's last line. The section above it fills the rest of the last screen. */
     --site-foot: 7.5rem;
+    /*
+     * The space between columns of a wide section: 48 pixels, down to 32 at 1440 wide, where --rail
+     * leaves the columns less room.
+     */
+    --columns-gap: clamp(2rem, 2rem + (100vw - 90rem) * 0.1, 3rem);
+    /*
+     * Space kept free on either side of the sections below the hero, so the profile icons fixed at
+     * the foot of the screen on the left never lie over them. Only where the icons are shown.
+     */
+    --rail: 0px;
+  }
+
+  /*
+   * 40 pixels on a screen 1440 wide, growing to 72 on one 1905 wide. No wider at 1440: the three
+   * project tiles and the research result would wrap a line more.
+   */
+  @media (min-width: 1024px) {
+    :root:has(.side-links) {
+      --rail: clamp(2.5rem, 2.5rem + (100vw - 90rem) * 0.0688, 4.5rem);
+    }
   }
 
   @media (min-width: 640px) {
@@ -185,6 +205,13 @@
   margin-inline-start: -0.075em;
 }
 
+/* The colour of the corners of a box in "What I do", registered so it can change gently. */
+@property --corner {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 /*
  * The hero's grid, worked out once on .hero as lengths: the side of a cell of the portrait, the
  * cell it had before the role was drawn under it, where the top of the grid is, and the side of a
@@ -242,8 +269,11 @@
     --name-top: 0.75rem;
     /* A line's baseline is 0.335em below its middle in this font. No letter of the name goes below it. */
     --name-base: calc(var(--name-top) + var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.335));
-    /* The clear space between the name and the top of his hair, as a share of the name's size. */
-    --clear: 0.24;
+    /*
+     * The clear space between the name and the top of his hair, as a share of the name's size. On
+     * phones it is close to the space between his collar and his role.
+     */
+    --clear: 0.19;
     --hair-top: calc(var(--name-base) + var(--name-size) * var(--clear));
     /* Height kept free under the portrait for the text in front. */
     --foot: 17rem;
@@ -263,7 +293,7 @@
 
     /* The screen the hero fills, and the room kept under the links at its foot. */
     --screen: 100svh;
-    --bottom: 0.75rem;
+    --bottom: 0.5rem;
     /* The tagline: its size and leading, and the space between it and the role over it. */
     --tag-size: clamp(1.275rem, 0.6rem + 3.12cqw, 1.5rem);
     --tag-leading: 1.25;
@@ -276,7 +306,11 @@
     --across: calc(100cqw - 2 * var(--gutter));
     /* Rows of the portrait's grid from its top to the foot of the role, the role's cell taken as --role-scale of the portrait's. */
     --role-end: calc(var(--collar-end) + var(--role-gap) + var(--role-rows) * var(--role-scale));
-    /* Everything under the role on a phone: the tagline on two lines, the two actions, then the links. */
+    /*
+     * Everything under the role on a phone: the tagline on two lines, the two actions, then the links.
+     * The tagline takes three lines on a phone, and the gaps under it are that much tighter than
+     * these, so this still holds there.
+     */
     --under: calc(var(--tag-gap) + 2 * var(--tag-leading) * var(--tag-size) + 1rem + 3.25rem + 0.5rem + 2.75rem + var(--bottom));
     /* The largest cell at which the role and all of that fit on the screen. */
     --fit: calc((var(--screen) - var(--hero-grid-top) - var(--under)) / var(--role-end));
@@ -514,7 +548,7 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem 1.5rem;
-    margin-top: 1rem;
+    margin-top: 0.5rem;
   }
 
   .hero-aside {
@@ -524,7 +558,6 @@
     align-items: center;
     justify-content: space-between;
     column-gap: 1.5rem;
-    margin-top: 0.5rem;
   }
 
   /* Where they lie in the portrait's way down they go first. Whatever has the keyboard's focus can be seen. */
@@ -626,6 +659,7 @@
       --name-top: 1.25rem;
       --name-lines: 2;
       --name-fit: 6.8;
+      --clear: 0.24;
       --foot: 12.5rem;
       --hero-height: max(100svh, 30rem);
       /* The square fits the height under the name, less the room kept for the text. */
@@ -981,11 +1015,55 @@
     padding: 0.5rem var(--gutter) 1.25rem;
   }
 
+  /*
+   * Each kind of work in a box: a thin dashed edge, with a short solid bracket at each corner that
+   * turns red under the pointer. --box-x and --box-y are the space inside it.
+   */
   .what-practice {
     /* 0 hidden, 1 shown. FieldStage brings each one in as the page scrolls. */
     --shown: 1;
+    --box-x: 1.25rem;
+    --box-y: 1.125rem;
+    --corner: color-mix(in oklab, var(--ink) 50%, transparent);
+    /* How long the arms of a bracket are, and how thick. */
+    --arm: 0.875rem;
+    --bar: 2px;
+    position: relative;
+    padding: var(--box-y) var(--box-x);
+    border: 1px dashed color-mix(in oklab, var(--ink) 22%, transparent);
     opacity: var(--shown);
     translate: 0 calc((1 - var(--shown)) * 1.25rem);
+  }
+
+  /* The four brackets, laid over the corners of the edge. */
+  .what-practice::before {
+    --l: linear-gradient(var(--corner), var(--corner));
+    content: "";
+    position: absolute;
+    inset: -1px;
+    background:
+      var(--l) left top / var(--arm) var(--bar),
+      var(--l) left top / var(--bar) var(--arm),
+      var(--l) right top / var(--arm) var(--bar),
+      var(--l) right top / var(--bar) var(--arm),
+      var(--l) left bottom / var(--arm) var(--bar),
+      var(--l) left bottom / var(--bar) var(--arm),
+      var(--l) right bottom / var(--arm) var(--bar),
+      var(--l) right bottom / var(--bar) var(--arm);
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+
+  @media (hover: hover) {
+    .what-practice:hover {
+      --corner: var(--action);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .what-practice {
+      transition: --corner 0.2s ease-out;
+    }
   }
 
   [data-field="live"] .what-practice {
@@ -1036,6 +1114,11 @@
       padding-bottom: 1.75rem;
     }
 
+    .what-practice {
+      --box-x: 1.75rem;
+      --box-y: 1.5rem;
+    }
+
     .what-practice p {
       font-size: 1.1875rem;
     }
@@ -1065,7 +1148,8 @@
        * letter passes behind it. The word stays whole.
        */
       --tuck: 0.119;
-      --text-w: clamp(15.5rem, 23.6cqw, 24rem);
+      /* The width of the boxes, edge to edge: 403 pixels on a screen 1440 wide, and no more than 480. */
+      --text-w: clamp(18rem, 28cqw, 30rem);
       /* Room kept clear between the texts and the edge of the screen, and between them and the desk. */
       --edge: clamp(2rem, 3.9cqw, 6rem);
       --text-gap: clamp(1.25rem, 2cqw, 2.25rem);
@@ -1159,8 +1243,17 @@
       padding: 0;
     }
 
+    .what-practice {
+      --box-x: clamp(1.25rem, 2.2cqw, 2.5rem);
+      --box-y: clamp(1.25rem, 2.6cqh, 2.25rem);
+    }
+
+    /*
+     * The title is as large as fits on one line inside the box, up to 32 pixels: "Full-stack
+     * engineering" is 12.5em wide in Archivo at this width and weight. Below 22 pixels it wraps.
+     */
     .what-practice h3 {
-      font-size: clamp(1.5rem, 0.9rem + 1.5cqw, 2rem);
+      font-size: clamp(1.375rem, (var(--text-w) - 2 * var(--box-x) - 2px) / 12.6, 2rem);
     }
 
     .what-practice p {
@@ -1763,7 +1856,7 @@
         "main side"
         "research research";
       grid-template-rows: auto 1fr auto;
-      gap: clamp(0.875rem, 2.4svh, 1.5rem) 3rem;
+      gap: clamp(0.875rem, 2.4svh, 1.5rem) var(--columns-gap);
       min-height: 100svh;
     }
 
@@ -2131,7 +2224,7 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-template-rows: repeat(4, auto);
       align-self: center;
-      gap: 0 3rem;
+      gap: 0 var(--columns-gap);
     }
 
     .tile,
@@ -3914,7 +4007,7 @@
     justify-content: space-between;
     gap: 0.125rem 2rem;
     min-height: var(--site-foot);
-    margin-inline: var(--gutter);
+    margin-inline: calc(var(--gutter) + var(--rail));
     padding-block: 1rem;
     border-top: 1px solid var(--line);
     color: var(--muted);
@@ -4024,6 +4117,93 @@
  * The bar has no edge. It is the page's own colour behind its links and fades out just below
  * them, so whatever scrolls under it dims and goes, and the glow is never cut by a line.
  */
+/*
+ * The sections below the hero keep --rail free on either side, so they stay centred. So does the
+ * page's last line, under .site-footer. "What I do"
+ * does not: it is held still while it is on the screen, and its heading is well clear of the icons.
+ */
+@layer components {
+  .featured,
+  .more,
+  .experience,
+  .skills,
+  .contact {
+    margin-inline: var(--rail);
+  }
+}
+
+/*
+ * The profile icons: GitHub over LinkedIn, fixed at the foot of the screen on the left, in line with
+ * the bar's left edge. They come in once the hero has gone, and turn red under the pointer. Only on
+ * screens where the sections leave --rail for them.
+ */
+@layer components {
+  .side-links {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .side-links {
+      /* The bar's own edge on wide screens. Each link's target reaches --pad past its icon. */
+      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+      --icon: 1.375rem;
+      --pad: 0.6875rem;
+      display: block;
+      position: fixed;
+      bottom: calc(2rem - var(--pad));
+      left: calc(var(--gutter) - var(--pad));
+      z-index: 30;
+      visibility: hidden;
+      opacity: 0;
+    }
+
+    .side-links[data-shown="true"] {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    .side-links ul {
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .side-link {
+      display: grid;
+      place-items: center;
+      width: calc(var(--icon) + 2 * var(--pad));
+      height: calc(var(--icon) + 2 * var(--pad));
+      color: var(--ink);
+    }
+
+    .side-link svg {
+      width: var(--icon);
+      height: var(--icon);
+    }
+
+    .side-link:hover {
+      color: var(--action);
+    }
+  }
+
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .side-links {
+      transition:
+        opacity 0.25s ease-out,
+        visibility 0s linear 0.25s;
+    }
+
+    .side-links[data-shown="true"] {
+      transition:
+        opacity 0.25s ease-out,
+        visibility 0s;
+    }
+
+    .side-link {
+      transition: color 0.2s ease-out;
+    }
+  }
+}
+
 @layer components {
   .site-bar {
     --gutter: 1.25rem;

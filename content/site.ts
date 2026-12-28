@@ -302,6 +302,8 @@ export type Site = {
   availability: string;
   email: Link;
   profiles: Link[];
+  /** Names the column of profile icons fixed at the foot of the screen once the hero has gone. */
+  sideLinks: string;
   resume: Link & { format: string };
   /** The hero's button, which leads to the featured project. */
   work: Link;
@@ -392,12 +394,13 @@ export const site: Site = {
   url: "https://nikhil-ramakrishna-portfolio-phi.vercel.app",
   name: "Nikhil Rama Krishna",
   role: "Software Engineer",
-  statement: ["Full-stack apps that stay correct when everyone clicks at once.", "Built faster with AI."],
+  statement: ["Full-stack apps that stay correct when everyone clicks at once.", "Faster with AI."],
   description: "Full-stack software engineer in Arlington, Virginia, strongest on the backend. Open to relocating.",
   location: "Arlington, Virginia",
   availability: "Open to relocating",
   email: { label: email, href: `mailto:${email}` },
   profiles: [profiles.github, profiles.linkedin],
+  sideLinks: "Profiles",
   resume: { label: "Resume", href: "/resume.pdf", format: "PDF" },
   work: { label: "View work", href: onHome(ids.featured) },
   pixelPortrait: "Portrait of Nikhil Rama Krishna, drawn in square pixels.",
