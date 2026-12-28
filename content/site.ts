@@ -231,7 +231,12 @@ export type SeatsCopy = {
   bots: { label: string; value: Template; spoken: Template };
   start: string;
   replay: string;
+  /** While the demo plays by itself, Start pauses it. Once paused mid-run, it plays the run on. */
+  pause: string;
+  play: string;
   reset: string;
+  /** Over the picture: whether the rule on show is running, paused or standing still, then its name. */
+  now: { running: string; paused: string; showing: string };
   kinds: { people: string; bots: string };
   /** Shown in place of the results until a rule has run. */
   compare: string;
@@ -459,7 +464,10 @@ export const site: Site = {
       },
       start: "Start",
       replay: "Replay",
+      pause: "Pause",
+      play: "Play",
       reset: "Reset",
+      now: { running: "Now running", paused: "Paused", showing: "Showing" },
       kinds: { people: "People", bots: "Bots" },
       compare: "Run both rules to compare.",
       status: {

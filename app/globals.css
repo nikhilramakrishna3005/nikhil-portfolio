@@ -1444,6 +1444,27 @@
   }
 
   /*
+   * Over the picture: which rule is on show, and whether it is running, paused or standing still.
+   * One line of a set height in every state, so the picture never moves when the state changes.
+   * On wide screens it stands level with the Rule label beside it.
+   */
+  .seats-now {
+    height: 1.25rem;
+    margin-top: 0.375rem;
+    overflow: hidden;
+    color: var(--secondary);
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .seats-now strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  /*
    * Taller than wide here, so the picture runs from the top down and its dots stay a fair size on
    * a phone. From 640px it is wider than tall and runs from left to right.
    */
@@ -1913,12 +1934,13 @@
     }
 
     /*
-     * As tall as the screen leaves it: 25.75rem is what the section holds above and below the
+     * As tall as the screen leaves it: 27.375rem is what the section holds above and below the
      * picture, with the heading's gap as wide as the other rows'. The rest of that gap comes off
-     * the picture. 25rem left a screen 1905 by 955 six pixels short.
+     * the picture. 1.625rem of it is .seats-now. Without it, 25rem left a screen 1905 by 955 six
+     * pixels short.
      */
     .seats-stage {
-      max-height: max(16rem, 100svh - 25.75rem - (var(--heading-gap) - var(--rows-gap)));
+      max-height: max(16rem, 100svh - 27.375rem - (var(--heading-gap) - var(--rows-gap)));
       margin-top: 0.625rem;
     }
 
