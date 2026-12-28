@@ -1,6 +1,6 @@
 # Nikhil Rama Krishna: portfolio
 
-Premium portfolio for Nikhil Rama Krishna, Software Engineer. These rules apply to every change.
+Premium portfolio for Nikhil Rama Krishna, Software Engineer: full-stack, strongest on the backend. These rules apply to every change.
 
 ## Concept
 
@@ -40,7 +40,7 @@ Do not carry either into another section. Skill icons stay one colour and turn r
 Never invent or add metrics. If a detail is not here, leave it out or ask.
 
 - Arlington, Virginia, open to relocating. nikhilrk3005@gmail.com, github.com/nikhilramakrishna3005, linkedin.com/in/nikhil-rama-krishna3005. Do not show a phone number on the site. The one inside `public/resume.pdf` is approved.
-- Title everywhere: "Software Engineer". The intro can say he focuses on the backend.
+- Title everywhere: "Software Engineer". Describe him as a full-stack software engineer, strongest on the backend.
 - Now building: Rhaener AI, founder, since Oct 2026. A personal AI platform that learns how people work, learn and grow. Show it as "Now building", never as a job under experience.
 - Software Engineer, Mercedes-Benz R&D, Bengaluru, Aug 2021 to Jul 2024. Gepard: 15 to 20 microservices, 4 production plants. 32+ REST APIs in Java and Spring Boot. One SQL query cut from about 15 minutes to 7 to 8. Team of 12, code reviews, onboarding, Scrum Master.
 - Intern, Mercedes-Benz R&D, Apr to Jul 2021: 6 ProdFlix widgets for factory workers.

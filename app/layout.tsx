@@ -18,7 +18,7 @@ const hanken = Hanken_Grotesk({
 });
 
 const title = `${site.name}, ${site.role}`;
-const description = `${site.role} in ${site.location}. ${site.intro} ${site.availability}.`;
+const description = site.description;
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),

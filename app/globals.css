@@ -498,6 +498,15 @@
     opacity: calc(1 - var(--leaving));
   }
 
+  /*
+   * A sentence stays whole, so a line too narrow for both breaks between them. One wider than the
+   * line itself wraps inside.
+   */
+  .hero-sentence {
+    display: inline-block;
+    max-width: 100%;
+  }
+
   .hero-actions {
     grid-row: 3;
     display: flex;

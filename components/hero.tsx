@@ -68,7 +68,14 @@ export function Hero() {
       </div>
 
       <div className="hero-front">
-        <p className="hero-tagline">{site.statement}</p>
+        <p className="hero-tagline">
+          {site.statement.map((sentence, i) => (
+            <span key={sentence}>
+              {i > 0 && " "}
+              <span className="hero-sentence">{sentence}</span>
+            </span>
+          ))}
+        </p>
 
         <div className="hero-actions">
           <a href={hrefOn(pages.home, site.work.href)} className="action">

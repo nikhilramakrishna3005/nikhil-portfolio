@@ -294,9 +294,10 @@ export type Site = {
   url: string;
   name: string;
   role: string;
-  /** One line under the name in the hero. */
-  statement: string;
-  intro: string;
+  /** Under the role in the hero: its sentences, which a narrow line breaks between, not inside. */
+  statement: string[];
+  /** The page's meta description. */
+  description: string;
   location: string;
   availability: string;
   email: Link;
@@ -391,8 +392,8 @@ export const site: Site = {
   url: "https://nikhil-ramakrishna-portfolio-phi.vercel.app",
   name: "Nikhil Rama Krishna",
   role: "Software Engineer",
-  statement: "I build backends that stay correct when everyone clicks at once.",
-  intro: "I focus on the backend.",
+  statement: ["Full-stack apps that stay correct when everyone clicks at once.", "Built faster with AI."],
+  description: "Full-stack software engineer in Arlington, Virginia, strongest on the backend. Open to relocating.",
   location: "Arlington, Virginia",
   availability: "Open to relocating",
   email: { label: email, href: `mailto:${email}` },
@@ -405,8 +406,8 @@ export const site: Site = {
     scene: "Nikhil Rama Krishna typing at a desk, drawn in dots.",
     practices: [
       {
-        title: "Backend engineering",
-        text: "I design APIs, data models and services in Java, Spring Boot and Python, and test what happens when many requests arrive at once.",
+        title: "Full-stack engineering",
+        text: "I build APIs, data models and services in Java, Spring Boot and Python, and the interfaces on top in React and Next.js, and test what happens when many requests arrive at once.",
       },
       {
         title: "AI products",
@@ -757,7 +758,7 @@ export const site: Site = {
     ],
   },
   contact: {
-    heading: ["Need someone", "on the backend?"],
+    heading: ["Need someone", "to build it?"],
     copy: "Copy email",
     copied: "Copied",
     failed: "Copying did not work here. Select the address instead.",
