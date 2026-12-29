@@ -3,12 +3,14 @@
 import { useSyncExternalStore } from "react";
 import type { CallsDemo, CartDemo, DemoCopy, DuelDemo } from "@/content/site";
 import { usePicture } from "@/lib/canvas/use-picture";
-import { cart, duel, guard, pauseAll } from "@/lib/more/boards";
+import { cart, duel, guard } from "@/lib/more/boards";
 
 /**
  * The small demo under a project in "More work": its picture, the few words set in it, and one
- * button that changes it. The picture is a canvas, drawn by lib/more/boards.ts. The words are the
- * page's own text, laid over the picture where the design has them.
+ * button that changes it. It runs round by itself, and where motion is not welcome it stands on
+ * its finished frame: the button still changes it. The picture is a canvas, drawn by
+ * lib/more/boards.ts. The words are the page's own text, laid over the picture where the design
+ * has them.
  * Sizes and positions are set in app/globals.css under "More work".
  */
 export function WorkDemo({ demo }: { demo: DemoCopy }) {
@@ -85,15 +87,5 @@ function Basket({ copy }: { copy: CartDemo }) {
         {copy.action}
       </button>
     </div>
-  );
-}
-
-/** The one button that stops and starts all three demos. */
-export function DemoPause({ pause, play }: { pause: string; play: string }) {
-  const paused = useSyncExternalStore(guard.subscribe, guard.snapshot, guard.snapshot).paused;
-  return (
-    <button type="button" className="demo-pause" data-paused={paused} onClick={() => pauseAll(!paused)}>
-      {paused ? play : pause}
-    </button>
   );
 }

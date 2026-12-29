@@ -7,6 +7,7 @@ import {
   lineEnd,
   linePacket,
   LINES,
+  lineSlant,
   lineStart,
   MONITOR,
   node,
@@ -146,23 +147,92 @@ describe("the lines to the panel", () => {
 
   test("start and end exactly where they are told to", () => {
     for (let j = 0; j < LINES; j++) {
-      const start = onLine(j, 0, from, to, 11);
-      const end = onLine(j, 1, from, to, 11);
+      const start = onLine(j, 0, from, to, 11, lineSlant(from, to));
+      const end = onLine(j, 1, from, to, 11, lineSlant(from, to));
       assert.ok(Math.abs(start[0] - 100) < 1e-9 && Math.abs(start[1] - 200) < 1e-9);
       assert.ok(Math.abs(end[0] - 300) < 1e-9 && Math.abs(end[1] - 500) < 1e-9);
     }
   });
 
-  test("bow apart in the middle, the first as far up as the last is down", () => {
-    const first = onLine(0, 0.5, from, to, 11);
-    const third = onLine(2, 0.5, from, to, 11);
-    const fourth = onLine(3, 0.5, from, to, 11);
-    const last = onLine(5, 0.5, from, to, 11);
-    assert.ok(Math.abs(first[1] - (350 - 27.5)) < 1e-9);
-    assert.ok(Math.abs(last[1] - (350 + 27.5)) < 1e-9);
-    assert.ok(Math.abs(third[1] - (350 - 5.5)) < 1e-9);
-    assert.ok(Math.abs(fourth[1] - (350 + 5.5)) < 1e-9);
-    assert.equal(first[0], 200);
+  /** The six lines for a panel whose words start `across` to the right of the screen's edge, with their middle `down` below the middle of it. */
+  const bundle = (across: number, down: number) => {
+    const [x, y] = screenEdge(MONITOR.height / 2);
+    const slant = lineSlant([x, y], [x + across, y + down]);
+    return Array.from({ length: LINES }, (_, j) => {
+      const start = lineStart(j);
+      const stop = lineEnd(j, x + across + 22 * 0.7, y + down, 0.7);
+      return Array.from({ length: 201 }, (_, n) => onLine(j, n / 200, start, stop, 11, slant));
+    });
+  };
+  /** The second panel, far below the screen. The first, a little above it. And one level with it. */
+  const ways: [string, number, number][] = [
+    ["a steep drop", 170, 330],
+    ["a drop", 200, 240],
+    ["a level run", 180, 0],
+    ["a rise", 170, -60],
+    ["a steep rise", 150, -280],
+  ];
+  /** How far `point` is from the nearest point of `line`. */
+  const apart = (point: [number, number], line: [number, number][]) => Math.min(...line.map(([x, y]) => Math.hypot(x - point[0], y - point[1])));
+
+  test("leave the screen going straight across, and reach the panel going straight across", () => {
+    for (const [name, across, down] of ways) {
+      for (const line of bundle(across, down)) {
+        const out = [line[1][0] - line[0][0], line[1][1] - line[0][1]];
+        const into = [line[200][0] - line[199][0], line[200][1] - line[199][1]];
+        assert.ok(out[0] > 0 && Math.abs(out[1]) < 0.06 * out[0], name);
+        assert.ok(into[0] > 0 && Math.abs(into[1]) < 0.06 * into[0], name);
+      }
+    }
+  });
+
+  test("never turn back on themselves", () => {
+    for (const [name, across, down] of ways) {
+      for (const line of bundle(across, down)) {
+        for (let n = 1; n < line.length; n++) assert.ok(line[n][0] > line[n - 1][0], name);
+      }
+    }
+  });
+
+  test("are widest half way, and narrow at both ends", () => {
+    for (const [name, across, down] of ways) {
+      const lines = bundle(across, down);
+      const width = (n: number) => apart(lines[0][n], lines[LINES - 1]);
+      const middle = width(100);
+      assert.ok(middle > 1.15 * width(0), `${name}: ${middle.toFixed(1)} half way, ${width(0).toFixed(1)} at the screen`);
+      assert.ok(middle > 2 * width(200), `${name}: ${middle.toFixed(1)} half way, ${width(200).toFixed(1)} at the panel`);
+    }
+  });
+
+  test("never cross or touch one another", () => {
+    for (const [name, across, down] of ways) {
+      const lines = bundle(across, down);
+      for (let j = 1; j < LINES; j++) {
+        for (let n = 0; n <= 200; n += 4) assert.ok(apart(lines[j][n], lines[j - 1]) > 2, `${name}, line ${j} at ${n / 200}`);
+      }
+    }
+  });
+
+  test("are as far to one side of the bundle's middle as the line opposite is to the other", () => {
+    for (const [name, across, down] of ways) {
+      const lines = bundle(across, down);
+      for (const n of [0, 37, 100, 163, 200]) {
+        const middle = lines.slice(0, 2).map((_, axis) => (lines[2][n][axis] + lines[3][n][axis]) / 2);
+        for (let j = 0; j < LINES / 2; j++) {
+          for (const axis of [0, 1]) assert.ok(Math.abs((lines[j][n][axis] + lines[LINES - 1 - j][n][axis]) / 2 - middle[axis]) < 0.75, name);
+        }
+      }
+    }
+  });
+
+  test("bow apart up and down on a level run, the first as far up as the last is down", () => {
+    const flat = lineSlant([100, 200], [300, 200]);
+    assert.deepEqual(flat, { steep: 0, level: 1 });
+    const first = onLine(0, 0.5, [100, 200], [300, 200], 11, flat);
+    const last = onLine(5, 0.5, [100, 200], [300, 200], 11, flat);
+    assert.ok(Math.abs(first[1] - (200 - 27.5)) < 1e-9);
+    assert.ok(Math.abs(last[1] - (200 + 27.5)) < 1e-9);
+    assert.ok(Math.abs(first[0] - 200) < 1e-9);
   });
 
   test("send a packet down each five times a loop, each a little after the one before", () => {

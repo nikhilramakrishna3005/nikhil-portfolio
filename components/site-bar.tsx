@@ -47,12 +47,20 @@ const END = 2;
 const WIDE = "(min-width: 1000px)";
 /** A link has been followed: the bar keeps its shape for at least this long, in ms, and then for as long as the page goes on moving. */
 const JUMP = 900;
+/**
+ * The change of shape takes 550ms, as the reference's video has it, where the reference's page took
+ * 480: --morph-time in app/globals.css. The wait below is that page's, stretched as much.
+ */
+const STRETCH = 550 / 480;
 /** The same after the Menu button has opened the bar out. */
-const OPENED = 650;
+const OPENED = Math.round(650 * STRETCH);
 /** The page counts as still moving to where a link sent it while scroll events are no further apart than this, in ms. */
 const GLIDE_GAP = 160;
-/** Once the bar has opened out far enough for its links to be seen, in ms, the keyboard's place moves on to them. */
-const FOCUS_AFTER = 310;
+/**
+ * Once the bar has opened out far enough for its links to begin to show, in ms, the keyboard's place
+ * moves on to them. The stylesheet lets them be reached from 300ms and starts their fade at 360ms.
+ */
+const FOCUS_AFTER = 380;
 
 type Stand = { shown: boolean; current: number };
 

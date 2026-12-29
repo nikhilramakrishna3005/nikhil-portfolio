@@ -361,9 +361,6 @@ export type MoreWorkCopy = {
   tiles: Tile[];
   /** How "now building" is signed here. Takes {role} and {since}. */
   byline: Template;
-  /** On the button that stops and starts the three demos. */
-  pause: string;
-  play: string;
 };
 
 export type Site = {
@@ -614,8 +611,6 @@ export const site: Site = {
       },
     ],
     byline: "{role} since {since}",
-    pause: "Pause",
-    play: "Play",
   },
   nowBuilding: {
     label: "Now building",

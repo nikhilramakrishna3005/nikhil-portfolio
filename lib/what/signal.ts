@@ -7,9 +7,11 @@ import {
   follow,
   LAYERS,
   LIGHTS,
+  LINE_END,
   lineEnd,
   linePacket,
   LINES,
+  lineSlant,
   lineStart,
   LOOP,
   MONITOR,
@@ -19,6 +21,7 @@ import {
   pulseAt,
   SCENE,
   SCREEN_LOOP,
+  screenEdge,
   shownAt,
   spark,
   sweep,
@@ -30,8 +33,9 @@ import {
  * panel being shown. The two panels are the page's own text. This says which of them is on.
  *
  * The lines leave the middle of the screen's right edge and end just before the panel's words,
- * spread about the middle of them: its number, its name and its sentence, taken together. They
- * stop short of the words and never cross any.
+ * spread about the middle of them: its number, its name and its sentence, taken together. Each is
+ * an S: it sets out straight across, turns, and comes in straight across, and the bundle is widest
+ * half way. They stop short of the words and never cross any.
  *
  * The picture shows the first panel, then the second, and round again. Pointing at a panel holds
  * it for as long as the pointer is there. Pressing one keeps it, and pressing it again lets the
@@ -53,6 +57,9 @@ const EDGE: RGB = hex("#5a4636");
 const PAPER: RGB = hex("#f2ebdc");
 /** The lines to the panel are a held-back gold or red on the dark theme, and forest ink on paper. */
 const LINE_GOLD: RGB = hex("#be9951");
+
+/** How many straight pieces a line's curve is drawn in: enough that its turns are round. */
+const WAY = 48;
 
 const number = (text: string | undefined, otherwise: number) => {
   const value = parseFloat(text ?? "");
@@ -299,14 +306,17 @@ export class Signal extends Board<SignalUI> {
     c.globalAlpha = shown;
     c.lineWidth = 1.25 * k;
     c.strokeStyle = stroke;
+    // How the bundle lies, from the middle of the screen's edge to the middle of where it lands.
+    const [mx, my] = screenEdge(MONITOR.height / 2);
+    const slant = lineSlant([this.ox + mx * k, this.oy + my * k], [left - LINE_END.before * this.pk, middle]);
     for (let j = 0; j < LINES; j++) {
       const [sx, sy] = lineStart(j);
       const from: [number, number] = [this.ox + sx * k, this.oy + sy * k];
       const to = lineEnd(j, left, middle, this.pk);
       c.beginPath();
-      for (let n = 0; n <= 36; n++) c.lineTo(...onLine(j, n / 36, from, to, 11 * k));
+      for (let n = 0; n <= WAY; n++) c.lineTo(...onLine(j, n / WAY, from, to, 11 * k, slant));
       c.stroke();
-      const [x, y] = onLine(j, linePacket(t, j), from, to, 11 * k);
+      const [x, y] = onLine(j, linePacket(t, j), from, to, 11 * k, slant);
       this.glows.draw(c, x, y, 15 * k, glow, 0.85, 1, 0.3, 0.376);
       box(c, x - 2 * k, y - 2 * k, 4.6 * k, 4.6 * k, tones.ink);
     }

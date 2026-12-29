@@ -25,6 +25,7 @@ Light, oat, forest and tomato:
 
 - Oat paper `#F2EBDC`, forest ink `#144333`, tomato `#F2462E` for actions.
 - No gold on paper: `--gold` is forest there, so what is gold on dark is forest on light. No violet either, apart from the hero's focus ring: his lenses are ink.
+- A deeper tomato, `#C0321C`, is the token `--action-deep`, on paper only. It is for small tomato text and for the fill of a tomato button with white words. Large type, his role, the particles and the glows keep `#F2462E`.
 - Glows are tomato laid over the paper, never added light.
 
 Both themes:
@@ -67,9 +68,7 @@ The pictures run by themselves and have no visible controls. A demo or an animat
 The exceptions, and the only ones:
 
 - FairShot's demo keeps its rule toggle, Replay and Pause.
-- Each More Work demo keeps its one action button.
-
-More Work also still has one Pause for its three demos, under the tiles. The brief that set this rule did not name it either way, so it is left as it is until Nikhil decides.
+- Each More Work demo keeps its one action button. The three loop by themselves, and More Work has no Pause.
 
 Where motion is not welcome, each picture stands still on its finished frame, and nothing takes turns.
 
@@ -121,7 +120,7 @@ Never invent or add metrics. If a detail is not here, leave it out or ask.
 - Copy and links come from `content/site.ts`, not from components.
 - Live domain: https://nikhil-ramakrishna-portfolio-phi.vercel.app, set as `url` in `content/site.ts`. An older site is live there. This project replaces it at launch, not before, so do not deploy to it until Nikhil says so.
 - Colors come from the tokens in `app/globals.css`, which are set once for each theme. Tailwind's default palette is switched off.
-- Red `#E5202E` on the dark ground and tomato `#F2462E` on the paper are both below 4.5:1, so use them for fills, underlines and large type, not small text. Small red text on dark takes `--number`, a step lighter. White on the red passes. White on tomato and small tomato text do not: flag such a case, and do not change the brand colours to fix it.
+- Red `#E5202E` on the dark ground and tomato `#F2462E` on the paper are both below 4.5:1, so use them for fills, underlines and large type, not small text. Small red text takes `--number`: the red a step lighter on dark, the deeper tomato on paper. A button with white words is filled with `--action-fill`: the red on dark, the deeper tomato on paper, where white on `#F2462E` does not pass. Flag any other contrast failure, and do not change the brand colours to fix it.
 - Use the shared `:focus-visible` styles. The hero's ring is violet, with a forest outer line on paper, where violet alone is too faint. The sections under the hero and the bar use `--ring`, which is gold on dark and forest on light.
 - A canvas picture is a `Board` from `lib/canvas/`, put on the page with `usePicture`. It reads its colours from the theme's tokens and stops when it is off screen.
 - Import GSAP and ScrollTrigger from `lib/motion.ts`, and put animation inside `gsap.matchMedia()` with `motionOK`.

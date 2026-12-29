@@ -28,6 +28,9 @@
   --action: #e5202e;
   --action-hover: #c91824;
   --on-action: #ffffff;
+  /* The ground of a button with --on-action on it, and under the pointer: here the red itself. */
+  --action-fill: var(--action);
+  --action-fill-hover: var(--action-hover);
   /*
    * A key number, in the red of --action. #e5202e itself is 4.4:1 on this ground, under the 4.5:1
    * text needs, so numbers take the same red a step lighter: 4.9:1. Dots and fills keep --action.
@@ -58,10 +61,10 @@
 }
 
 /*
- * Oat paper with forest ink and tomato for actions. The greys and the hover are those mixed: no
- * new colour. What is left from before is the white on a button, the monitor's light and the
- * violet. Tomato is 3.1:1 on the paper, so like the red it is for fills, underlines and large
- * type. The glow is a faint warmth in the paper.
+ * Oat paper with forest ink and tomato for actions. The greys are those mixed: no new colour.
+ * What is left from before is the white on a button, the monitor's light and the violet. Tomato
+ * is 3.1:1 on the paper, so like the red it is for fills, underlines and large type, and small
+ * text and the buttons take a deeper tomato, --action-deep. The glow is a faint warmth in the paper.
  */
 [data-theme="light"] {
   color-scheme: light;
@@ -81,11 +84,20 @@
   /* The paper with a fifth of the ink in it. */
   --line: #c6c9ba;
   --action: #f2462e;
+  /*
+   * The tomato a step deeper, on paper only: 4.8:1 on the paper, and white on it is 5.6:1. It is
+   * for what the tomato itself cannot carry: small text, and the ground of a button with white
+   * words on it. Large type, the role, lines, dots and glows keep --action.
+   */
+  --action-deep: #c0321c;
+  --action-fill: var(--action-deep);
+  /* What a button turns under the pointer: the deeper tomato with a seventh of the ink in it. */
+  --action-fill-hover: #a7341f;
   /* The tomato with a seventh of the ink in it. */
   --action-hover: #d3462f;
   --on-action: #ffffff;
-  /* Numbers take the tomato as it is. It is 3.1:1 on the paper: enough for large type only. */
-  --number: #f2462e;
+  /* Small red text: key numbers in a sentence, labels, a count. */
+  --number: var(--action-deep);
   --violet: #b79cff;
   --focus-edge: #144333;
   --glow-core: 242 70 46;
@@ -122,6 +134,7 @@
   --color-number: var(--number);
   --color-line: var(--line);
   --color-action: var(--action);
+  --color-action-fill: var(--action-fill);
   --color-action-hover: var(--action-hover);
   --color-on-action: var(--on-action);
   --color-violet: var(--violet);
@@ -170,6 +183,8 @@
     --glow-y: calc(var(--figure-top) + var(--figure) * var(--glow-drop));
     /* The room "What I do" and the projects page keep for the bar that is fixed to the top of the screen once the hero has gone. */
     --site-bar: 3rem;
+    /* How tall the bar is when it is opened out. What must never lie under it starts below this. */
+    --bar-tall: 62px;
     /*
      * The sections under the hero were designed on a screen 1600 by 900, and are laid out in that
      * screen's units: --u is one of them. It grows with the screen until either side of the design
@@ -192,6 +207,13 @@
      * the foot of the screen on the left never lie over them. Only where the icons are shown.
      */
     --rail: 0px;
+  }
+
+  /* From here the links stand in the bar, and it is its full height. */
+  @media (min-width: 1000px) {
+    :root {
+      --bar-tall: 72px;
+    }
   }
 
   /*
@@ -295,7 +317,7 @@
   }
 
   ::selection {
-    background: var(--action);
+    background: var(--action-fill);
     color: var(--on-action);
   }
 }
@@ -771,7 +793,7 @@
     display: inline-flex;
     align-items: stretch;
     min-height: 3.25rem;
-    background: var(--action);
+    background: var(--action-fill);
     color: var(--on-action);
     font-weight: 600;
   }
@@ -790,7 +812,7 @@
   }
 
   .action:hover {
-    background: var(--action-hover);
+    background: var(--action-fill-hover);
   }
 
   .action:hover .action-arrow {
@@ -1205,9 +1227,12 @@
     top: 0;
   }
 
-  /* The heading starts under the bar, which is on the screen by the time this section is. */
+  /*
+   * The label and the heading start under the bar, which comes on to the screen as this section
+   * reaches the top of it: the label's top is 6 pixels below the bar's foot.
+   */
   .what-back {
-    padding: calc(var(--site-bar) + 0.25rem) var(--gutter) 0.5rem;
+    padding: calc(var(--bar-tall) + env(safe-area-inset-top, 0px) + 0.375rem) var(--gutter) 0.5rem;
   }
 
   .what-heading {
@@ -1524,8 +1549,42 @@
       --cut-to: 3;
     }
 
+    /*
+     * The heading's block is as tall as it was when the heading was the full width of the screen:
+     * --was is that heading's size and --tall that block's height, so the scene under it stands
+     * where it stood. In it the heading sits on its old line, or higher, and is made as much smaller
+     * as it takes for the label over it to start below the bar.
+     *
+     * --under is from the foot of the heading's letters to the foot of the block: what it was, or
+     * what keeps the letters 32 pixels clear of the scene's first dots. Those are the top of his
+     * hair, 0.0182 of the scene's height down it, and the scene is at least as tall as the screen
+     * less this block and 17rem for the two texts. --over is from the top of the screen to the top
+     * of the heading's letters: the bar, 6 pixels, the label, 10 pixels. The letters are 0.74 of
+     * the heading's size tall, and start 0.053 of it below the top of its line, which is 0.9 of it.
+     */
     .what-back {
-      padding-top: calc(var(--site-bar) + 0.5rem);
+      --was: min((100cqw - 2 * var(--gutter)) / 5.31, 15cqh, 10rem);
+      --label: clamp(0.75rem, 15 * var(--u), 1rem);
+      --tall: calc(var(--site-bar) + 1.5rem + var(--label) + 0.9 * var(--was));
+      --under: max(
+        0.5rem + 0.108 * var(--was),
+        33px - 0.0182 * min(100cqw / var(--desk-aspect) / 0.6, 100cqh - var(--tall) - 17rem)
+      );
+      --over: calc(var(--bar-tall) + env(safe-area-inset-top, 0px) + 1rem + var(--label));
+      --size: min(var(--was), (var(--tall) - var(--under) - var(--over)) / 0.74);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      height: var(--tall);
+      padding-block: 0 calc(var(--under) - 0.108 * var(--size));
+    }
+
+    .what-heading {
+      font-size: var(--size);
+    }
+
+    .what-title .eyebrow {
+      margin-bottom: calc(0.625rem - 0.053 * var(--size));
     }
 
     .what-pin {
@@ -1540,10 +1599,9 @@
   }
 
   /*
-   * Wide screens: three parts side by side, as one group. The heading on the left, as tall as the
-   * back of the chair and with the end of its first word tucked behind it. Him at his desk in the
-   * middle of the screen, his feet near the bottom of it. The two texts on the right, clear of the
-   * desk, centred as a pair.
+   * Wide screens: three parts side by side, as one group. The heading on the left, level with the
+   * back of the chair and clear of it. Him at his desk in the middle of the screen, his feet near
+   * the bottom of it. The two texts on the right, clear of the desk, centred as a pair.
    */
   @media (min-aspect-ratio: 5/4) and (min-width: 1024px) {
     .what {
@@ -1552,16 +1610,15 @@
     }
 
     .what-pin {
-      /* The size of the heading: about 100px on a screen 1440 wide. Then the width of its longer line. */
+      /*
+       * The room the scene keeps for the heading: one this size, about 100px on a screen 1440 wide,
+       * whose longer line runs --tuck em past the chair's edge. The scene is sized and placed from
+       * these, as it always was, and they are not where the heading now is: see --heading-end.
+       */
       --heading: clamp(4rem, 6.95cqw, 7rem);
       --heading-w: calc(var(--heading) * (var(--fit) - var(--tuck)));
       /* Width of the heading's longer line in em, measured from Archivo at this width and weight. */
       --fit: 2.97;
-      /*
-       * How far that line runs past the chair's edge, in em. The stem of its last letter ends 0.159em
-       * short of the line's end, so the stem stops just clear of the chair and only the foot of the
-       * letter passes behind it. The word stays whole.
-       */
       --tuck: 0.119;
       /* The width of the texts: 416 pixels on a screen 1600 wide, and no more than 480. */
       --text-w: clamp(18rem, 26cqw, 30rem);
@@ -1592,8 +1649,16 @@
       );
       /* The texts start past the far end of the desk. */
       --text-x: calc(var(--scene-x) + var(--scene-w) * 0.8631 + var(--text-gap));
-      /* The left edge of the chair's back, where the heading meets it. */
-      --chair: calc(var(--scene-x) + var(--scene-w) * 0.3177);
+      /*
+       * The heading and its label keep clear of every dot of the scene. The nearest are the left
+       * edge of the chair's back, 0.3163 across the picture, and the heading's longer line ends
+       * --clear short of it: 32 pixels, and 2 to spare. The heading is the size above where that
+       * leaves it room, and where it does not it is as large as fits between the page's margin and
+       * there. Its first letter starts 0.06em before its line does.
+       */
+      --clear: 2.125rem;
+      --heading-end: calc(var(--scene-x) + var(--scene-w) * 0.3163 - var(--clear));
+      --heading-fits: min(var(--heading), (var(--heading-end) - var(--gutter)) / (var(--fit) + 0.06));
       display: block;
     }
 
@@ -1602,6 +1667,8 @@
       --through: calc(1 - var(--scene));
       position: absolute;
       inset: 0;
+      display: block;
+      height: auto;
       padding: 0;
       mask-image:
         linear-gradient(rgb(0 0 0 / var(--through)), rgb(0 0 0 / var(--through))),
@@ -1623,8 +1690,8 @@
       position: absolute;
       /* Level with the back of the chair, which is close to the middle of the screen. */
       top: calc(var(--scene-y) + var(--scene-h) * 0.48);
-      right: calc(100cqw - var(--chair) - var(--tuck) * 1em);
-      font-size: var(--heading);
+      right: calc(100cqw - var(--heading-end));
+      font-size: var(--heading-fits);
       translate: 0 -50%;
     }
 
@@ -2082,11 +2149,11 @@
   }
 
   .fs-actions .fs-replay:hover {
-    background: var(--action-hover);
+    background: var(--action-fill-hover);
   }
 
   .fs-actions .fs-replay {
-    background: var(--action);
+    background: var(--action-fill);
     color: var(--on-action);
   }
 
@@ -2694,14 +2761,13 @@
  * More work. Three projects side by side under the heading and the button to the projects page.
  * Each has its name as a link, its place among the three, a line on what it does, a small live
  * demo of its idea with one button under it, and what it is built with. Along the foot, what he is
- * building now, and the one button that stops the demos.
+ * building now. The demos run round by themselves, and nothing stops them.
  *
  * A demo's picture is a canvas, drawn by lib/more/boards.ts in the design's numbers: 444 wide and
  * 290 tall. The words in it are the page's text, placed over it in shares of that box and sized in
  * shares of its width, --p, so they stay where the drawing expects them at any size.
  *
- * Below 900px the projects stand one under another, and the button that stops the demos is at the
- * top, beside the heading.
+ * Below 900px the projects stand one under another.
  */
 @layer components {
   .more-sheet {
@@ -3015,23 +3081,6 @@
     box-shadow: 0 0 0.7em 0.18em color-mix(in srgb, var(--action) 42%, transparent);
   }
 
-  /* The one button that stops the demos. On a phone it is at the top, beside the heading. */
-  .demo-pause {
-    position: absolute;
-    top: 0;
-    right: 0;
-    min-width: 4.5rem;
-    min-height: 2.75rem;
-    margin-top: -0.9rem;
-    color: var(--soft);
-    font-size: max(0.875rem, 16 * var(--t));
-    cursor: pointer;
-  }
-
-  .demo-pause:hover {
-    color: var(--ink);
-  }
-
   /* The note the projects page closes with. It is the same words, set as that page sets them. */
   .more-now {
     display: grid;
@@ -3060,10 +3109,6 @@
 
     .more-building-label::before {
       animation: more-breathe 1s ease-in-out infinite alternate;
-    }
-
-    .more-building:has(.demo-pause[data-paused="true"]) .more-building-label::before {
-      animation-play-state: paused;
     }
   }
 
@@ -3164,11 +3209,6 @@
     .more-building-text,
     .more-building-by {
       grid-column: 2;
-    }
-
-    .demo-pause {
-      position: static;
-      margin: 0;
     }
   }
 
@@ -3279,14 +3319,6 @@
     .more-building strong {
       font-size: calc(19 * var(--u));
     }
-
-    .demo-pause {
-      width: calc(104 * var(--u));
-      min-width: 0;
-      min-height: 0;
-      height: calc(54 * var(--u));
-      margin-inline-end: calc(-4 * var(--u));
-    }
   }
 }
 
@@ -3351,7 +3383,7 @@
 
   /*
    * A key number in a sentence: the number alone in red, a few to a section. Red is otherwise for
-   * actions and the role. --number is --action as text needs it, for 4.5:1 on either ground.
+   * actions and the role. --number is --action as small text needs it, for 4.5:1 on either ground.
    */
   .key-number {
     color: var(--number);
@@ -3673,12 +3705,12 @@
     place-items: center;
     width: 2.75rem;
     height: 2.75rem;
-    background: var(--action);
+    background: var(--action-fill);
     color: var(--on-action);
   }
 
   .how summary:hover .how-mark {
-    background: var(--action-hover);
+    background: var(--action-fill-hover);
   }
 
   /* The arrow leans the way a press would take it: down to open, up to close. */
@@ -4268,6 +4300,12 @@
   .query {
     position: relative;
     display: grid;
+    /*
+     * One column, as wide as the job and no wider. Left to size itself by what is in it, WebKit
+     * makes it too wide: it works the picture's least width out from its height by its aspect
+     * ratio, and counts the picture's top margin in that height.
+     */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     padding-top: 1.5rem;
     border-top: 1px solid var(--rule);
@@ -4702,7 +4740,7 @@
   .sk-tab-fill {
     position: absolute;
     inset: 0;
-    background: var(--action);
+    background: var(--action-fill);
     opacity: 0;
   }
 
@@ -5380,7 +5418,7 @@
     gap: 0.75em;
     min-height: 3rem;
     padding: 0 1.375rem;
-    background: var(--action);
+    background: var(--action-fill);
     color: var(--on-action);
     font-size: 1rem;
     font-weight: 600;
@@ -5389,7 +5427,7 @@
   }
 
   .copy-email:hover {
-    background: var(--action-hover);
+    background: var(--action-fill-hover);
   }
 
   .copy-email svg {
@@ -5806,6 +5844,54 @@
   initial-value: transparent;
 }
 
+@property --cap-deep {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cap-spark {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cap-shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --neck-deep {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --neck-spark {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --neck-shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --line-shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --line-light {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 @layer components {
   .site-bar {
     /*
@@ -5815,7 +5901,7 @@
     --lead: max(1.25rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     --safe-top: env(safe-area-inset-top, 0px);
     /* Opened out: the bar's height. Drawn in: the capsule's size, and how far under the top of the screen it floats. */
-    --open-h: 62px;
+    --open-h: var(--bar-tall);
     --shut-w: 242px;
     --shut-h: 56px;
     --shut-top: 10px;
@@ -5840,8 +5926,14 @@
     --cord-edge: 3px;
     --cord-right: max(var(--cord-edge), var(--lead) - var(--ball) / 2 - 24px - var(--cord-gap));
     --row-end: max(var(--lead), var(--cord-right) + 24px + var(--ball) / 2 + var(--cord-gap));
-    /* The curve the two edges move on. */
-    --morph: cubic-bezier(0.22, 0.75, 0.19, 1);
+    /*
+     * The change of shape, as the reference's video has it: 550ms, on a curve that starts gently,
+     * is quickest half way and ends gently. Every other time in the change is a share of that one:
+     * --ms is one of its 550 milliseconds, so the numbers beside it are the video's own times.
+     */
+    --morph: cubic-bezier(0.33, 0, 0.67, 1);
+    --morph-time: 0.55s;
+    --ms: calc(var(--morph-time) / 550);
     /* The glass: the ground, let through. A hairline, and a lighter one for the capsule's top edge. */
     --glass: color-mix(in srgb, var(--ground) 79%, transparent);
     --hair: rgb(255 255 255 / 0.13);
@@ -5869,10 +5961,10 @@
     --hair: color-mix(in srgb, var(--ink) 16%, transparent);
     --open-shadow: 0 6px 20px color-mix(in srgb, var(--ink) 7%, transparent);
     --shut-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 18%, transparent);
-    /* On paper the resume is the tomato. It is 3.1:1 there, which small text needs more than. */
-    --resume: var(--action);
+    /* On paper the resume is the tomato, the deeper one that small text can be read in. */
+    --resume: var(--number);
     --resume-hover: var(--ink);
-    --pages-hover: var(--action);
+    --pages-hover: var(--number);
     --open-mark: var(--ground);
   }
 
@@ -6221,22 +6313,33 @@
   }
 
   .site-bar-cord {
-    /* Gold, lit from the upper left: its brightest point, its light side, itself, its shaded side and its darkest. */
-    --cord-spark: color-mix(in srgb, var(--gold) 30%, white);
-    --cord-light: color-mix(in srgb, var(--gold) 62%, white);
-    --cord-body: var(--gold);
-    --cord-shade: color-mix(in srgb, var(--gold) 66%, black);
-    --cord-deep: color-mix(in srgb, var(--gold) 48%, black);
-    --cord-rim: color-mix(in srgb, var(--gold) 55%, white);
-    --cord-icon: color-mix(in srgb, var(--gold) 22%, black);
-    --cord-glow: color-mix(in srgb, var(--gold) 34%, transparent);
-    /* The ball's edge, the shade under it, the shadow it throws and its glow: at rest, and under the pointer. */
+    /*
+     * A brass ball, lit from the upper left, in the reference's own colours: a deeper and more
+     * orange gold than --gold, which reads pale on something round. The ball's brightest point,
+     * its light side, itself, its shaded side, its darkest and the light on its rim. Then the cap
+     * in the bar, the ball's own cap and the cord, each from its dark side to its light.
+     */
+    --cord-spark: #fff7cb;
+    --cord-light: #f9dc8d;
+    --cord-body: #e9b551;
+    --cord-shade: #a97421;
+    --cord-deep: #8c5406;
+    --cord-rim: #fff1ad;
+    --cord-icon: #362001;
+    --cord-glow: #efb64950;
+    --cap-deep: #79623e;
+    --cap-spark: #fff1c6;
+    --cap-shade: #a78b5c;
+    --neck-deep: #88724a;
+    --neck-spark: #fce9be;
+    --neck-shade: #937143;
+    --line-shade: #977949;
+    --line-light: #f9dc99;
+    /* The ball's edge, the shade under it, the shadow it throws and its warm glow: at rest, and under the pointer. */
     --ball-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--cord-spark) 40%, transparent), inset 0 -3px 5px color-mix(in srgb, var(--cord-deep) 30%, transparent),
-      0 4px 9px rgb(0 0 0 / 0.45), 0 0 22px var(--cord-glow);
-    --ball-lit:
-      inset 0 0 0 1px rgb(255 255 255 / 0.4), inset 0 -3px 5px transparent, 0 3px 9px rgb(0 0 0 / 0.33),
-      0 0 26px color-mix(in srgb, var(--gold) 60%, transparent);
+      inset 0 0 0 1px #fff4b866, inset 0 -3px 5px color-mix(in srgb, var(--cord-deep) 27%, transparent), 0 4px 9px #0007,
+      0 0 22px var(--cord-glow);
+    --ball-lit: inset 0 0 0 1px #fff6, inset 0 -3px 5px transparent, 0 3px 9px #0005, 0 0 26px #f6bc5b8c;
     position: absolute;
     top: 0;
     left: -48px;
@@ -6255,15 +6358,24 @@
     view-transition-name: theme-cord;
   }
 
-  /* Forest on paper: no gold, and no glow. */
+  /* Forest on paper: no gold, and no glow. The caps and the cord are the ball's own shades. */
   [data-theme="light"] .site-bar-cord {
     --cord-spark: color-mix(in srgb, var(--gold) 76%, white);
     --cord-light: color-mix(in srgb, var(--gold) 88%, white);
+    --cord-body: var(--gold);
     --cord-shade: color-mix(in srgb, var(--gold) 62%, black);
     --cord-deep: color-mix(in srgb, var(--gold) 55%, black);
     --cord-rim: color-mix(in srgb, var(--gold) 62%, black);
     --cord-icon: var(--ground);
     --cord-glow: transparent;
+    --cap-deep: var(--cord-deep);
+    --cap-spark: var(--cord-spark);
+    --cap-shade: var(--cord-shade);
+    --neck-deep: var(--cord-deep);
+    --neck-spark: var(--cord-spark);
+    --neck-shade: var(--cord-shade);
+    --line-shade: var(--cord-shade);
+    --line-light: var(--cord-light);
     --ball-shadow:
       inset 0 1px 2px rgb(255 255 255 / 0.55), inset 0 -3px 5px transparent, 0 4px 11px color-mix(in srgb, var(--cord-deep) 30%, transparent),
       0 0 22px transparent;
@@ -6296,7 +6408,7 @@
     width: 14px;
     height: 6px;
     border-radius: 2px 2px 7px 7px;
-    background: linear-gradient(90deg, var(--cord-deep), var(--cord-spark), var(--cord-shade));
+    background: linear-gradient(90deg, var(--cap-deep), var(--cap-spark), var(--cap-shade));
     box-shadow: 0 -1px 3px rgb(0 0 0 / 0.55);
   }
 
@@ -6329,7 +6441,7 @@
     left: 23px;
     width: 2px;
     height: 260px;
-    background: linear-gradient(90deg, var(--cord-shade), var(--cord-light));
+    background: linear-gradient(90deg, var(--line-shade), var(--line-light));
     box-shadow: 1px 0 3px rgb(0 0 0 / 0.33);
   }
 
@@ -6372,7 +6484,7 @@
     width: 10px;
     height: 5px;
     border-radius: 4px 4px 0 0;
-    background: linear-gradient(90deg, var(--cord-deep), var(--cord-spark), var(--cord-shade));
+    background: linear-gradient(90deg, var(--neck-deep), var(--neck-spark), var(--neck-shade));
   }
 
   /* The theme the cord changes to: a sun on the dark theme, a moon on the light. */
@@ -6444,11 +6556,12 @@
   }
 
   /*
-   * The change of shape. The two edges come in on their own curve, and the corners, the height and
-   * the drop each take a little less time. What is opened out fades first, and what is drawn in
-   * fades in once the glass is nearly there: the other way round, the same. Each is a transition,
-   * so turning back half way goes on from wherever it has got to. Where motion is not welcome
-   * there are none, and each shape is simply there.
+   * The change of shape. The two edges, the corners, the height and the drop move on one curve,
+   * and the last three each take a little less time. What the bar held fades out from 60ms to
+   * 185ms, with the glass already on its way, and what it will hold fades in from 360ms to 500ms,
+   * as the glass comes to rest: the same both ways, and at an even rate, as in the video. Each is
+   * a transition, so turning back half way goes on from wherever it has got to. Where motion is
+   * not welcome there are none, and each shape is simply there.
    */
   @media (prefers-reduced-motion: no-preference) {
     .site-bar {
@@ -6462,43 +6575,35 @@
 
     .site-bar-glass {
       transition:
-        width 0.48s var(--morph),
-        border-radius 0.42s,
-        margin-top 0.45s,
-        height 0.44s,
-        box-shadow 0.42s,
+        width var(--morph-time) var(--morph),
+        border-radius calc(480 * var(--ms)) var(--morph),
+        margin-top calc(515 * var(--ms)) var(--morph),
+        height calc(505 * var(--ms)) var(--morph),
+        box-shadow calc(480 * var(--ms)) var(--morph),
         opacity 0.25s ease-out,
         translate 0.25s ease-out;
     }
 
     .site-bar-glass::before,
     .site-bar-glass::after {
-      transition: opacity 0.2s;
+      transition: opacity calc(230 * var(--ms));
     }
 
+    /* Coming in. */
     .site-bar-row,
-    .site-bar-progress {
-      transition:
-        opacity 0.16s 0.26s,
-        visibility 0s 0.24s;
-    }
-
-    .site-bar[data-state="compact"] :is(.site-bar-row, .site-bar-progress) {
-      transition:
-        opacity 0.09s,
-        visibility 0s 0.09s;
-    }
-
-    .site-bar-mini {
-      transition:
-        opacity 0.1s,
-        visibility 0s 0.1s;
-    }
-
+    .site-bar-progress,
     .site-bar[data-state="compact"] .site-bar-mini {
       transition:
-        opacity 0.15s 0.24s,
-        visibility 0s 0.22s;
+        opacity calc(140 * var(--ms)) linear calc(360 * var(--ms)),
+        visibility 0s calc(300 * var(--ms));
+    }
+
+    /* Going out. */
+    .site-bar-mini,
+    .site-bar[data-state="compact"] :is(.site-bar-row, .site-bar-progress) {
+      transition:
+        opacity calc(125 * var(--ms)) linear calc(60 * var(--ms)),
+        visibility 0s calc(185 * var(--ms));
     }
 
     .site-bar-link,
@@ -6516,7 +6621,7 @@
     /* The cord follows the edge, and takes up or lets out its length, as the bar changes. A change of theme glides. */
     .site-bar-cord {
       transition:
-        translate 0.4s,
+        translate calc(460 * var(--ms)),
         --cord-spark 0.3s,
         --cord-light 0.3s,
         --cord-body 0.3s,
@@ -6524,11 +6629,19 @@
         --cord-deep 0.3s,
         --cord-rim 0.3s,
         --cord-icon 0.3s,
-        --cord-glow 0.3s;
+        --cord-glow 0.3s,
+        --cap-deep 0.3s,
+        --cap-spark 0.3s,
+        --cap-shade 0.3s,
+        --neck-deep 0.3s,
+        --neck-spark 0.3s,
+        --neck-shade 0.3s,
+        --line-shade 0.3s,
+        --line-light 0.3s;
     }
 
     .site-bar-cord-rest {
-      transition: translate 0.4s;
+      transition: translate calc(460 * var(--ms));
     }
 
     .site-bar-cord-ball {
@@ -6549,7 +6662,6 @@
   /* From here the links stand in the bar, and it and the capsule are their full size. */
   @media (min-width: 1000px) {
     .site-bar {
-      --open-h: 72px;
       --shut-w: 258px;
       --shut-h: 62px;
       --shut-top: 20px;

@@ -1,19 +1,19 @@
 import { Arrow } from "@/components/arrow";
 import { Eyebrow } from "@/components/eyebrow";
 import { SiteLink } from "@/components/site-link";
-import { DemoPause, WorkDemo } from "@/components/work-demo";
+import { WorkDemo } from "@/components/work-demo";
 import { ids, pages, site } from "@/content/site";
 import { fill } from "@/lib/text";
 
 /**
  * More work: three projects side by side, each with its name as a link, a line on what it does,
  * a small live demo of its idea with one button, and what it is built with. Over them the button
- * to the projects page, and under them a line on what he is building now, with the one button that
- * stops the demos. On a wide screen all of it is one screen.
+ * to the projects page, and under them a line on what he is building now. The demos run round by
+ * themselves. On a wide screen all of it is one screen.
  * Sizes and positions are set in app/globals.css under "More work".
  */
 export function MoreWork() {
-  const { eyebrow, heading, all, tiles, byline, pause, play } = site.moreWork;
+  const { eyebrow, heading, all, tiles, byline } = site.moreWork;
   const now = site.nowBuilding;
 
   return (
@@ -68,7 +68,6 @@ export function MoreWork() {
             <span className="more-building-text">{now.summary}</span>
             <span className="more-building-by">{fill(byline, { role: now.role, since: now.since })}</span>
           </p>
-          <DemoPause pause={pause} play={play} />
         </div>
       </div>
     </section>

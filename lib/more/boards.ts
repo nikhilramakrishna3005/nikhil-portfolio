@@ -44,10 +44,10 @@ const TRACK = stepOf("#32282a");
 const TICK = stepOf("#685852");
 const SPENT = stepOf("#403534");
 
-type Paused = { paused: boolean };
-
-abstract class Demo<UI extends Paused> extends Board<UI> {
+abstract class Demo<UI extends object> extends Board<UI> {
   protected time = 0;
+  /** Where motion is not welcome the picture stands on its finished frame, and only its button changes it. */
+  protected frozen = false;
   protected glows = new Glows();
   /** What never moves, painted once for the current size and theme. */
   private back: HTMLCanvasElement | null = null;
@@ -56,20 +56,14 @@ abstract class Demo<UI extends Paused> extends Board<UI> {
   protected warm = false;
 
   protected begin(reduced: boolean) {
+    this.frozen = reduced;
     this.time = reduced ? STILL : 0;
     this.build();
-    this.set({ paused: reduced } as Partial<UI>);
     this.sync();
   }
 
-  /** Pauses, or goes on from where it was. */
-  pause(paused: boolean) {
-    this.set({ paused } as Partial<UI>);
-    this.refresh();
-  }
-
   tick(dt: number): boolean {
-    if (this.ui.paused) return false;
+    if (this.frozen) return false;
     this.time = (this.time + dt) % LOOP;
     this.sync();
     return true;
@@ -123,7 +117,7 @@ abstract class Demo<UI extends Paused> extends Board<UI> {
 
 /* Two calls, one attempt. */
 
-export type GuardUI = Paused & { done: boolean; winner: Side };
+export type GuardUI = { done: boolean; winner: Side };
 
 const SIDES: Side[] = [-1, 1];
 /** How many straight pieces a call's curved way is drawn in. */
@@ -137,7 +131,7 @@ export class Guard extends Demo<GuardUI> {
   private shield: Path2D | null = null;
 
   constructor() {
-    super({ paused: false, done: false, winner: -1 });
+    super({ done: false, winner: -1 });
   }
 
   protected build() {
@@ -153,7 +147,7 @@ export class Guard extends Demo<GuardUI> {
   /** Runs both calls again, and this time the other one gets the attempt. */
   again() {
     this.flip = flipped(this.time, this.flip);
-    this.time = this.ui.paused ? 3 : 0;
+    this.time = this.frozen ? 3 : 0;
     this.sync();
     this.refresh();
   }
@@ -214,7 +208,7 @@ export class Guard extends Demo<GuardUI> {
 
 /* A one-on-one duel. */
 
-export type DuelUI = Paused & { clock: string };
+export type DuelUI = { clock: string };
 
 /** Where the rings are centred. */
 const DUEL_Y = 506;
@@ -224,7 +218,7 @@ export class Duel extends Demo<DuelUI> {
   protected warm = true;
 
   constructor() {
-    super({ paused: false, clock: clockAt(0) });
+    super({ clock: clockAt(0) });
   }
 
   /** Swaps who is ahead. */
@@ -265,7 +259,7 @@ export class Duel extends Demo<DuelUI> {
 
 /* A basket filled to a budget. */
 
-export type CartUI = Paused & { within: boolean };
+export type CartUI = { within: boolean };
 
 export class Cart extends Demo<CartUI> {
   /** The visitor's own budget, or 0 while the demo goes through its own. */
@@ -273,7 +267,7 @@ export class Cart extends Demo<CartUI> {
   private shapes: Record<"leaf" | "loaf" | "carrot" | "basket", Path2D> | null = null;
 
   constructor() {
-    super({ paused: false, within: false });
+    super({ within: false });
   }
 
   protected build() {
@@ -288,7 +282,7 @@ export class Cart extends Demo<CartUI> {
   /** Moves on to the next budget and fills the basket again. */
   change() {
     this.chosen = nextBudget(this.time, this.chosen);
-    this.time = this.ui.paused ? 2 : 0;
+    this.time = this.frozen ? 2 : 0;
     this.sync();
     this.refresh();
   }
@@ -368,13 +362,7 @@ export class Cart extends Demo<CartUI> {
   }
 }
 
-/** The three demos. There is one of each on the page, and one Pause for all of them. */
+/** The three demos. There is one of each on the page. */
 export const guard = new Guard();
 export const duel = new Duel();
 export const cart = new Cart();
-
-export function pauseAll(paused: boolean) {
-  guard.pause(paused);
-  duel.pause(paused);
-  cart.pause(paused);
-}

@@ -69,7 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body>
         <a
           href="#main"
-          className="fixed top-4 left-4 z-50 -translate-y-24 bg-action px-5 py-3 font-semibold text-on-action focus:translate-y-0"
+          className="fixed top-4 left-4 z-50 -translate-y-24 bg-action-fill px-5 py-3 font-semibold text-on-action focus:translate-y-0"
         >
           Skip to content
         </a>

@@ -8,7 +8,6 @@
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Seconds for the whole loop: the first panel, then the second. */
 export const LOOP = 8;
@@ -105,12 +104,44 @@ export function lineEnd(j: number, left: number, middle: number, unit: number): 
 }
 
 /**
- * The point `q` of the way along line `j`, which runs from `from` to `to`: straight across, eased
- * down, and bowed apart from the other lines in the middle, as far above the bundle's middle as
- * below it. `bow` is 11 design units at the picture's own scale.
+ * How a line bends. It leaves the monitor going straight across and reaches the panel going
+ * straight across, and turns between the two: an S. LEAD is how far each of those two level runs
+ * reaches, as a share of the way across. Where the bundle climbs or drops steeply the runs of each
+ * line differ by FAN of the way across for each place it is from the bundle's middle: the line on
+ * the outside of a turn goes further before it turns, which opens the bundle out through the turn.
  */
-export function onLine(j: number, q: number, from: [number, number], to: [number, number], bow: number): [number, number] {
-  return [mix(from[0], to[0], q), mix(from[1], to[1], smooth(q)) + Math.sin(q * Math.PI) * fan(j) * bow];
+export const LINE_LEAD = 0.62;
+export const LINE_FAN = 0.12;
+
+/** How the bundle lies: how steep, from -1 straight up to 1 straight down, and how level, 1 when it is flat. */
+export type Slant = { steep: number; level: number };
+
+/** How a bundle lies that runs from the middle of the screen's edge, `from`, to the middle of where it lands, `to`. */
+export function lineSlant(from: [number, number], to: [number, number]): Slant {
+  const across = to[0] - from[0];
+  const down = to[1] - from[1];
+  const reach = Math.hypot(across, down) || 1;
+  return { steep: down / reach, level: (across / reach) ** 2 };
+}
+
+/**
+ * The point `q` of the way along line `j`, which runs from `from` to `to` in a bundle that lies as
+ * `slant` says. Each line is one smooth curve, level at both ends. The bundle is narrow where it
+ * leaves the screen and where it lands, and widest half way: on a level stretch the lines bow
+ * apart up and down, `bow` for each place from the middle, and on a steep one they spread sideways
+ * as the turns open them out. `bow` is 11 design units at the picture's own scale.
+ */
+export function onLine(j: number, q: number, from: [number, number], to: [number, number], bow: number, slant: Slant): [number, number] {
+  const across = to[0] - from[0];
+  const out = across * (LINE_LEAD - fan(j) * LINE_FAN * slant.steep);
+  const into = across * (LINE_LEAD + fan(j) * LINE_FAN * slant.steep);
+  // A cubic curve whose two handles lie level: one `out` long from the start, one `into` long before the end.
+  const a = 3 * q * (1 - q) ** 2;
+  const b = 3 * q * q * (1 - q);
+  const c = q ** 3;
+  // The bow grows from nothing and dies away to nothing, so it leaves both ends level.
+  const apart = Math.sin(q * Math.PI) ** 2 * fan(j) * bow * slant.level;
+  return [from[0] + a * out + b * (across - into) + c * across, from[1] + (b + c) * (to[1] - from[1]) + apart];
 }
 
 /** How far along line `j` its packet is, at `t` of the loop. */
