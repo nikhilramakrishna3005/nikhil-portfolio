@@ -33,6 +33,7 @@ Both themes:
 - Fonts: Archivo at its wide width for headings (`font-wide`), Hanken Grotesk for text, JetBrains Mono for small labels and counts (`font-mono`), and Playfair Display italic for one word on the whole site, "talk." in Contact (`font-serif`). Do not add another.
 - Large type, generous space, precise alignment.
 - The page's glow is one background behind the whole page. Do not restart it per section or leave a hard edge between sections.
+- The keychain charm on the pull cord is approved artwork. It keeps its own colours in both themes, and only the shadow under it changes.
 
 ## Page
 
@@ -53,7 +54,7 @@ Navigation is one glass bar fixed to the top of the screen. It comes in once the
 - Opened out, after scrolling down about 36px: as wide as the screen, with his name, the sections, Projects and Resume. A red line slides under the section being read, and a thin line along its foot shows how far down the page is.
 - Drawn in, after scrolling up about 44px: a small capsule in the middle with "NRK" and a Menu button, which opens it out again.
 
-A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes: a pull, a click, Enter or Space changes the theme, and the hero keeps its own switch. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
+A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes, with a sun or a moon on it for the theme it changes to and a keychain charm on its end: a pull on the charm or the cord, a click, Enter or Space changes the theme, and the hero keeps its own switch. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
 
 On a wide screen each section from Featured on is one screen tall. Keep it so.
 
@@ -117,6 +118,7 @@ Never invent or add metrics. If a detail is not here, leave it out or ask.
 - `app/` pages, `components/` sections and UI, `lib/` helpers, `lib/particles/` the particle engine, `lib/canvas/` what the canvas pictures share, `content/site.ts` all copy and links, `scripts/` image processing, `public/` files the site serves.
 - `assets-src/` holds private originals: `nikhil-portrait.png` and `portrait-pixels.json` (the hero portrait), `portrait.png` (the earlier portrait, no longer used), `desk.png`, `resume.pdf` and `reference/` (the section designs). Never edit, move, delete or commit them. `portrait.png` stays at 400px; do not upscale it with AI.
 - The desk scene's points, stills and cover in `public/particles/` are built by `scripts/build_particles.py` from `assets-src/desk.png`. Fix the script and rebuild; do not edit its output or patch the scene at runtime.
+- The charm's files in `public/keychain/` are built by `npm run keychain` (`scripts/build_keychain.py`) from `public/keychain/source.*`, at the sizes set under `nav.charm` in `content/site.ts`. To change the artwork, replace the source, run it, and move the pivot there if its ring is elsewhere. Do not edit its output, and never redraw, regenerate or upscale the artwork.
 - Copy and links come from `content/site.ts`, not from components.
 - Live domain: https://nikhil-ramakrishna-portfolio-phi.vercel.app, set as `url` in `content/site.ts`. An older site is live there. This project replaces it at launch, not before, so do not deploy to it until Nikhil says so.
 - Colors come from the tokens in `app/globals.css`, which are set once for each theme. Tailwind's default palette is switched off.

@@ -1,19 +1,23 @@
 import { SiteBar, type BarItem } from "@/components/site-bar";
 import { pages, site } from "@/content/site";
+import { charmPicture } from "@/lib/nav/charm";
 import type { MenuGroup } from "@/lib/nav/menu";
+import charmFiles from "@/public/keychain/charm.json";
 
 /**
  * A page's navigation: the glass bar, with the theme's pull cord, and the Cmd+K menu. On the home
  * page the bar comes in once the hero has gone. On any other page it is there from the start, and
  * begins with the way back home.
  * This gathers what both list from content/site.ts and hands it to SiteBar, which runs in the
- * browser. Sizes and looks are set in app/globals.css under "Navigation".
+ * browser. Sizes and looks are set in app/globals.css under "Navigation". The charm on the cord is
+ * the exception: its sizes are in content/site.ts with the rest of it, and its files are listed
+ * in public/keychain/charm.json by the script that makes them.
  *
  * Every link is given in full, page and place. SiteBar and the menu shorten the ones that lead to
  * a place on the page they are shown on.
  */
 export function SiteNav({ page }: { page: string }) {
-  const { menu, sections, home, projects, label, top, monogram, theme } = site.nav;
+  const { menu, sections, home, projects, label, top, monogram, theme, charm } = site.nav;
   const { chapters, more } = site.projects;
   const atHome = page === pages.home;
 
@@ -63,6 +67,7 @@ export function SiteNav({ page }: { page: string }) {
       links={links}
       menu={menu}
       theme={theme}
+      charm={charmPicture(charm, charmFiles)}
       email={site.email.label}
       groups={groups}
     />

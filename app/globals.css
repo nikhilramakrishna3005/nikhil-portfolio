@@ -5704,8 +5704,9 @@
  * wide as the screen: his name, the sections, the projects page and the resume, over a hairline,
  * with a red line under the section being read and a thin one that shows how far down the page
  * is. Drawn in it is a capsule in the middle of the screen: his name in three letters and a Menu
- * button. The theme's pull cord hangs from its right edge in both. Below 1000px the links are a
- * list that the menu button opens. The Cmd+K menu is a dialog of its own.
+ * button. The theme's pull cord hangs from its right edge in both, with a keychain charm on its
+ * end. Below 1000px the links are a list that the menu button opens. The Cmd+K menu is a dialog of
+ * its own.
  */
 /*
  * The projects page keeps --rail free on either side, so it stays centred, and so does the page's
@@ -5795,55 +5796,7 @@
   }
 }
 
-/* The colours the pull cord is shaded with, registered so a change of theme glides from one set to the other. */
-@property --cord-spark {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --cord-light {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --cord-body {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --cord-shade {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --cord-deep {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --cord-rim {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --cord-icon {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --cord-glow {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
+/* The colours of the cap the pull cord comes out of, registered so a change of theme glides from one set to the other. */
 @property --cap-deep {
   syntax: "<color>";
   inherits: true;
@@ -5857,36 +5810,6 @@
 }
 
 @property --cap-shade {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --neck-deep {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --neck-spark {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --neck-shade {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --line-shade {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --line-light {
   syntax: "<color>";
   inherits: true;
   initial-value: transparent;
@@ -5910,22 +5833,34 @@
     --pill-h: 39px;
     --monogram: 1rem;
     /*
-     * The cord. Its ball, the icon on it, and for each shape of the bar where the cord starts,
-     * how long it hangs at rest and how far in from the bar's right edge its 48 pixels are.
+     * The cord. The icon on it, and for each shape of the bar where the cord starts, how long it
+     * hangs at rest and how far in from the bar's right edge its 48 pixels are.
      */
-    --ball: 32px;
     --icon: 20px;
     --cord-top: calc(28px + var(--safe-top));
     --cord-rest: 40px;
     /*
-     * The ball hangs in the page's margin, --cord-gap clear of where the last link ends, so it is
-     * beside what is on the page and not over it. Where the margin is too narrow for that it
-     * stays --cord-edge from the side of the screen, and the last link ends short of it.
+     * The charm on the cord's end. Its art size is a number of pixels, and the charm is as wide as
+     * that times --charm-scale. SiteBar sets the art sizes, the scale, the charm's shape and its
+     * pivot on the bar from content/site.ts: one art size for each width of screen with the bar
+     * opened out, and one with it drawn in. --charm-w is its width opened out.
+     */
+    --art-open: var(--art-narrow);
+    --art-shut: var(--art-narrow-shut);
+    --charm-w: calc(var(--art-open) * var(--charm-scale) * 1px);
+    /*
+     * The charm hangs in the page's margin, --cord-gap clear of what is on the page, so it is
+     * beside that and not over it. Where the margin is too narrow for that it hangs in the middle
+     * of the margin, and where there is next to no margin the cord stays --cord-edge from the
+     * side of the screen. The last link ends on the page's margin, and never nearer than
+     * --cord-clear to the middle of the cord.
      */
     --cord-gap: 13px;
     --cord-edge: 3px;
-    --cord-right: max(var(--cord-edge), var(--lead) - var(--ball) / 2 - 24px - var(--cord-gap));
-    --row-end: max(var(--lead), var(--cord-right) + 24px + var(--ball) / 2 + var(--cord-gap));
+    --cord-clear: 29px;
+    --cord-reach: max(var(--lead) / 2 - 24px, var(--lead) - var(--charm-w) / 2 - 24px - var(--cord-gap));
+    --cord-right: max(var(--cord-edge), var(--cord-reach));
+    --row-end: max(var(--lead), var(--cord-right) + 24px + var(--cord-clear));
     /*
      * The change of shape, as the reference's video has it: 550ms, on a curve that starts gently,
      * is quickest half way and ends gently. Every other time in the change is a share of that one:
@@ -5993,7 +5928,7 @@
   .site-bar-glass {
     position: relative;
     left: 50%;
-    /* Over the list a narrow screen opens under it, so the ball hangs in front of the list. */
+    /* Over the list a narrow screen opens under it, so the charm hangs in front of the list. */
     z-index: 1;
     width: 100%;
     height: calc(var(--open-h) + var(--safe-top));
@@ -6293,10 +6228,10 @@
   }
 
   /*
-   * The theme's pull cord: a cap in the bar, a cord, and a ball on its end with the theme it
-   * changes to. Its 48 pixels of width are all that takes the pointer. It rides the bar's right
-   * edge, and what moves it is a transform: where it hangs from, how long it is at rest, and the
-   * pull, which ThemeCord sets on .site-bar-cord-hang.
+   * The theme's pull cord: a cap in the bar, a cord with the theme it changes to on it, and a
+   * keychain charm on its end. Its 48 pixels of width, and the charm, are all that takes the
+   * pointer. It rides the bar's right edge, and what moves it is a transform: where it hangs
+   * from, how long it is at rest, and the pull, which ThemeCord sets on .site-bar-cord-hang.
    *
    * Its seat is as wide as the glass and moved along by its own width, which puts the seat's
    * corner on the glass's right edge by a transform too, wherever that edge is.
@@ -6314,74 +6249,47 @@
 
   .site-bar-cord {
     /*
-     * A brass ball, lit from the upper left, in the reference's own colours: a deeper and more
-     * orange gold than --gold, which reads pale on something round. The ball's brightest point,
-     * its light side, itself, its shaded side, its darkest and the light on its rim. Then the cap
-     * in the bar, the ball's own cap and the cord, each from its dark side to its light.
+     * The cap in the bar is brass, in the reference's own colours, from its dark side to its
+     * light. The cord is the gold itself and the icon on it a warmer one. The charm's shadow
+     * falls under it.
      */
-    --cord-spark: #fff7cb;
-    --cord-light: #f9dc8d;
-    --cord-body: #e9b551;
-    --cord-shade: #a97421;
-    --cord-deep: #8c5406;
-    --cord-rim: #fff1ad;
-    --cord-icon: #362001;
-    --cord-glow: #efb64950;
     --cap-deep: #79623e;
     --cap-spark: #fff1c6;
     --cap-shade: #a78b5c;
-    --neck-deep: #88724a;
-    --neck-spark: #fce9be;
-    --neck-shade: #937143;
-    --line-shade: #977949;
-    --line-light: #f9dc99;
-    /* The ball's edge, the shade under it, the shadow it throws and its warm glow: at rest, and under the pointer. */
-    --ball-shadow:
-      inset 0 0 0 1px #fff4b866, inset 0 -3px 5px color-mix(in srgb, var(--cord-deep) 27%, transparent), 0 4px 9px #0007,
-      0 0 22px var(--cord-glow);
-    --ball-lit: inset 0 0 0 1px #fff6, inset 0 -3px 5px transparent, 0 3px 9px #0005, 0 0 26px #f6bc5b8c;
+    --cord-icon: #ffda80;
+    --icon-shadow: drop-shadow(0 1px 3px rgb(0 0 0 / 0.47));
+    --charm-shadow: drop-shadow(0 5px 5px rgb(0 0 0 / 0.27));
+    /* The charm's art size in this shape of the bar, and how tall that makes it. */
+    --art: var(--art-open);
+    --charm-h: calc(var(--art) * var(--charm-scale) * var(--charm-ratio) * 1px);
+    /* Half a pixel, where the bar is an odd number of pixels wide: see the small bar, below. */
+    --odd: 0px;
     position: absolute;
     top: 0;
     left: -48px;
     width: 48px;
-    height: calc(var(--cord-rest) + var(--ball) - 7px);
+    /* From the cap to the charm's foot. */
+    height: calc(var(--cord-rest) + var(--charm-h));
     border-radius: 24px;
     translate: calc(-1 * var(--cord-right)) var(--cord-top);
-    color: var(--cord-icon);
     pointer-events: auto;
     cursor: grab;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
-    /* The cord is drawn live through a change of theme, so the ball is never seen in two places. */
+    /* The cord is drawn live through a change of theme, so the charm is never seen in two places. */
     view-transition-name: theme-cord;
   }
 
-  /* Forest on paper: no gold, and no glow. The caps and the cord are the ball's own shades. */
+  /* Forest on paper: no gold. The cap is the forest's own shades, and the charm's shadow is lighter. */
   [data-theme="light"] .site-bar-cord {
-    --cord-spark: color-mix(in srgb, var(--gold) 76%, white);
-    --cord-light: color-mix(in srgb, var(--gold) 88%, white);
-    --cord-body: var(--gold);
-    --cord-shade: color-mix(in srgb, var(--gold) 62%, black);
-    --cord-deep: color-mix(in srgb, var(--gold) 55%, black);
-    --cord-rim: color-mix(in srgb, var(--gold) 62%, black);
-    --cord-icon: var(--ground);
-    --cord-glow: transparent;
-    --cap-deep: var(--cord-deep);
-    --cap-spark: var(--cord-spark);
-    --cap-shade: var(--cord-shade);
-    --neck-deep: var(--cord-deep);
-    --neck-spark: var(--cord-spark);
-    --neck-shade: var(--cord-shade);
-    --line-shade: var(--cord-shade);
-    --line-light: var(--cord-light);
-    --ball-shadow:
-      inset 0 1px 2px rgb(255 255 255 / 0.55), inset 0 -3px 5px transparent, 0 4px 11px color-mix(in srgb, var(--cord-deep) 30%, transparent),
-      0 0 22px transparent;
-    --ball-lit:
-      inset 0 1px 2px rgb(255 255 255 / 0.65), inset 0 -3px 5px transparent, 0 6px 14px color-mix(in srgb, var(--cord-deep) 42%, transparent),
-      0 0 26px transparent;
+    --cap-deep: color-mix(in srgb, var(--gold) 55%, black);
+    --cap-spark: color-mix(in srgb, var(--gold) 76%, white);
+    --cap-shade: color-mix(in srgb, var(--gold) 62%, black);
+    --cord-icon: var(--gold);
+    --icon-shadow: none;
+    --charm-shadow: drop-shadow(0 5px 5px color-mix(in srgb, var(--ink) 20%, transparent));
   }
 
   .site-bar-cord:active {
@@ -6392,10 +6300,16 @@
     pointer-events: none;
   }
 
+  /*
+   * Drawn in, the capsule stands in the middle of the screen, so on a screen an odd number of
+   * pixels wide its edge is on a half pixel. The cord makes that up, so the charm is drawn on
+   * whole pixels and stays sharp.
+   */
   .site-bar[data-state="compact"] .site-bar-cord {
     --cord-top: 24px;
     --cord-rest: 36px;
-    --cord-right: 5px;
+    --cord-right: calc(5px + var(--odd));
+    --art: var(--art-shut);
   }
 
   /* The cap the cord comes out of. */
@@ -6412,7 +6326,7 @@
     box-shadow: 0 -1px 3px rgb(0 0 0 / 0.55);
   }
 
-  /* The cord is longer than it shows. This cuts it off at the cap, and cuts nothing else. */
+  /* The cord is longer than it shows. This cuts it off at the cap, and cuts nothing else: not the charm, and not its shadow. */
   .site-bar-cord-run {
     position: absolute;
     top: 3px;
@@ -6435,63 +6349,41 @@
     translate: 0 var(--cord-rest);
   }
 
+  /*
+   * The cord, down to the charm's ring. It stops for the icon, which stands in the gap, and
+   * starts again under it for the last 8 pixels, behind the ring.
+   */
   .site-bar-cord-line {
     position: absolute;
-    bottom: 0;
+    bottom: -5px;
     left: 23px;
     width: 2px;
-    height: 260px;
-    background: linear-gradient(90deg, var(--line-shade), var(--line-light));
-    box-shadow: 1px 0 3px rgb(0 0 0 / 0.33);
-  }
-
-  .site-bar-cord-ball {
-    position: absolute;
-    top: -12px;
-    left: calc(50% - var(--ball) / 2);
-    display: grid;
-    place-items: center;
-    width: var(--ball);
-    height: var(--ball);
-    border-radius: 50%;
-    background: radial-gradient(
-      circle at 34% 20%,
-      var(--cord-spark) 0,
-      var(--cord-light) 22%,
-      var(--cord-body) 57%,
-      var(--cord-shade) 84%,
-      var(--cord-rim)
+    height: 265px;
+    background: linear-gradient(
+      to bottom,
+      currentColor 0 calc(100% - var(--icon) - 11px),
+      transparent calc(100% - var(--icon) - 11px) calc(100% - 8px),
+      currentColor calc(100% - 8px)
     );
-    box-shadow: var(--ball-shadow);
-  }
-
-  /* A hand on it, or the pointer: the gold glows more. On paper the shadow deepens. */
-  .site-bar-cord:active .site-bar-cord-ball {
-    box-shadow: var(--ball-lit);
-  }
-
-  @media (hover: hover) {
-    .site-bar-cord:hover .site-bar-cord-ball {
-      box-shadow: var(--ball-lit);
-    }
-  }
-
-  /* The ball's own little cap, where the cord goes in. */
-  .site-bar-cord-ball::before {
-    content: "";
-    position: absolute;
-    top: -4px;
-    width: 10px;
-    height: 5px;
-    border-radius: 4px 4px 0 0;
-    background: linear-gradient(90deg, var(--neck-deep), var(--neck-spark), var(--neck-shade));
+    color: var(--gold);
   }
 
   /* The theme the cord changes to: a sun on the dark theme, a moon on the light. */
-  .site-bar-cord-ball svg {
-    grid-area: 1 / 1;
+  .site-bar-cord-icon {
+    position: absolute;
+    bottom: 7px;
+    left: calc(50% - var(--icon) / 2);
+    display: grid;
     width: var(--icon);
     height: var(--icon);
+    color: var(--cord-icon);
+    filter: var(--icon-shadow);
+  }
+
+  .site-bar-cord-icon svg {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
   }
 
   .site-bar-cord-moon,
@@ -6501,6 +6393,48 @@
 
   [data-theme="light"] .site-bar-cord-moon {
     opacity: 1;
+  }
+
+  /*
+   * The charm. It is laid out at its size with the bar opened out, and its top is where the cord
+   * ends. Under the small bar it is drawn smaller by a transform, from the top of its ring, so
+   * nothing is laid out again when the bar changes shape.
+   */
+  .site-bar-cord-charm {
+    position: absolute;
+    top: -3px;
+    left: calc(50% - var(--charm-w) / 2);
+    width: var(--charm-w);
+    transform-origin: 50% 0;
+    scale: calc(var(--art) / var(--art-open));
+  }
+
+  /* It turns about its ring: the sway, which ThemeCord sets here, and the tip while it is held. */
+  .site-bar-cord-pin,
+  .site-bar-cord-art {
+    display: block;
+    transform-origin: var(--charm-pivot);
+  }
+
+  .site-bar-cord-pin picture {
+    display: block;
+  }
+
+  /* The artwork takes the pointer too, so a pull can begin on it wherever it has swung to. */
+  .site-bar-cord-art {
+    width: 100%;
+    height: auto;
+    filter: var(--charm-shadow);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-user-drag: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .site-bar-cord[data-held] .site-bar-cord-art {
+    rotate: -4deg;
   }
 
   /* Through a change of theme the cord is shown as it is, not as a picture of what it was. */
@@ -6622,34 +6556,32 @@
     .site-bar-cord {
       transition:
         translate calc(460 * var(--ms)),
-        --cord-spark 0.3s,
-        --cord-light 0.3s,
-        --cord-body 0.3s,
-        --cord-shade 0.3s,
-        --cord-deep 0.3s,
-        --cord-rim 0.3s,
-        --cord-icon 0.3s,
-        --cord-glow 0.3s,
         --cap-deep 0.3s,
         --cap-spark 0.3s,
-        --cap-shade 0.3s,
-        --neck-deep 0.3s,
-        --neck-spark 0.3s,
-        --neck-shade 0.3s,
-        --line-shade 0.3s,
-        --line-light 0.3s;
+        --cap-shade 0.3s;
     }
 
     .site-bar-cord-rest {
       transition: translate calc(460 * var(--ms));
     }
 
-    .site-bar-cord-ball {
-      transition: box-shadow 0.25s;
+    .site-bar-cord-line,
+    .site-bar-cord-icon {
+      transition: color 0.3s;
     }
 
-    .site-bar-cord-ball svg {
+    .site-bar-cord-icon svg {
       transition: opacity 0.3s;
+    }
+
+    /* The charm changes size with the bar: in the same time, on the same curve. */
+    .site-bar-cord-charm {
+      transition: scale var(--morph-time) var(--morph);
+    }
+
+    /* Held, it tips. Let go, it swings back past straight and settles, as the reference's does. */
+    .site-bar-cord-art {
+      transition: rotate 0.5s cubic-bezier(0.22, 1.8, 0.5, 1);
     }
   }
 
@@ -6668,18 +6600,21 @@
       --pill-w: 108px;
       --pill-h: 42px;
       --monogram: 1.125rem;
-      --ball: 37px;
       --icon: 22px;
       --cord-top: calc(32px + var(--safe-top));
       --cord-rest: 60px;
+      --art-open: var(--art-mid);
+      --art-shut: var(--art-mid-shut);
+      /* The charm is never nearer than 6 pixels to the side of the screen. */
       --cord-gap: 16px;
-      --cord-edge: 6px;
+      --cord-edge: calc(6px + var(--charm-w) / 2 - 24px);
+      --cord-clear: 27px;
     }
 
     .site-bar[data-state="compact"] .site-bar-cord {
       --cord-top: 26px;
       --cord-rest: 42px;
-      --cord-right: 11px;
+      --cord-right: calc(11px + var(--odd));
     }
 
     .site-bar-name {
@@ -6738,6 +6673,34 @@
     }
   }
 
+  /* A wide screen: the charm at its full size. */
+  @media (min-width: 1351px) {
+    .site-bar {
+      --art-open: var(--art-wide);
+      --art-shut: var(--art-wide-shut);
+    }
+  }
+
+  /*
+   * The charm is a picture, and a picture between two pixels is drawn soft. So it stands on whole
+   * pixels: the cord's place is rounded, under the small bar the half pixel of a screen an odd
+   * number of pixels wide is made up, and a charm an odd number of pixels wide hangs half a pixel
+   * to the left of the cord's middle.
+   */
+  @supports (width: round(down, 1.5px, 1px)) {
+    .site-bar {
+      --cord-right: round(max(var(--cord-edge), var(--cord-reach)), 1px);
+    }
+
+    .site-bar-cord {
+      --odd: calc(50cqw - round(down, 50cqw, 1px));
+    }
+
+    .site-bar-cord-charm {
+      left: round(down, calc(50% - var(--charm-w) / 2), 1px);
+    }
+  }
+
   /* The projects page has margins of its own, and the bar there keeps to them. */
   @media (min-width: 1100px) {
     :root:has(.work) .site-bar {
@@ -6746,8 +6709,8 @@
   }
 
   /*
-   * On a narrow screen the ball hangs over the page's right edge. A link to a section stops the
-   * page a little short of the section's top, so the first line of it is clear of the ball.
+   * On a narrow screen the charm hangs over the page's right edge. A link to a section stops the
+   * page a little short of the section's top, so the first line of it is clear of the charm.
    */
   @media (max-width: 999.98px) {
     .featured,

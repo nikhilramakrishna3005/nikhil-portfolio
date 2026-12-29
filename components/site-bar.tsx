@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
 import { CommandMenu } from "@/components/command-menu";
 import { SiteLink } from "@/components/site-link";
 import { ThemeCord } from "@/components/theme-cord";
 import type { BarLink, Link, NavCopy } from "@/content/site";
 import { motionOK } from "@/lib/motion";
+import type { CharmPicture } from "@/lib/nav/charm";
 import { currentSection } from "@/lib/nav/current";
 import { hrefOn } from "@/lib/nav/href";
 import type { MenuGroup } from "@/lib/nav/menu";
@@ -32,6 +33,8 @@ type Props = {
   menu: NavCopy["menu"];
   /** What the theme switch is called on each theme. */
   theme: NavCopy["theme"];
+  /** The charm on the theme's pull cord: its files, and its sizes for the stylesheet. */
+  charm: CharmPicture;
   /** The address the menu copies. */
   email: string;
   groups: MenuGroup[];
@@ -125,7 +128,7 @@ function staysOnPage(link: HTMLAnchorElement): boolean {
  * The bar and the two menus. One glass surface, fixed to the top of the screen, with two shapes.
  * Opened out it is as wide as the screen: his name, the sections, the projects page, the resume.
  * Drawn in it is a small capsule in the middle: his name in three letters and a Menu button. The
- * theme's pull cord hangs from its right in both.
+ * theme's pull cord hangs from its right in both, with a keychain charm on its end.
  *
  * The scroll decides the shape. Far enough down in one go and it opens out, far enough up and it
  * draws in, and anything less leaves it as it is: lib/nav/travel.ts. It keeps its shape while a
@@ -142,7 +145,7 @@ function staysOnPage(link: HTMLAnchorElement): boolean {
  * bar. The search menu opens with Cmd+K or Ctrl+K from anywhere on the page, and the same keys
  * close it.
  */
-export function SiteBar({ page, label, top, monogram, links, menu, theme, email, groups }: Props) {
+export function SiteBar({ page, label, top, monogram, links, menu, theme, charm, email, groups }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   // The places on this page that the bar lists, in page order.
@@ -420,6 +423,8 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, email,
         data-shown={always || stand.shown}
         data-state={state}
         data-listed={listed}
+        // The charm's sizes, which the row's end and the cord's place are worked out from.
+        style={charm.style as CSSProperties}
         onPointerEnter={() => (live.current.over = true)}
         onPointerLeave={() => (live.current.over = false)}
         onFocus={readFocus}
@@ -466,7 +471,7 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, email,
             <span ref={progress} className="site-bar-progress" aria-hidden="true" />
           </nav>
           <div className="site-bar-seat">
-            <ThemeCord labels={theme} onHold={(held) => (live.current.held = held)} />
+            <ThemeCord labels={theme} charm={charm} shape={state} onHold={(held) => (live.current.held = held)} />
           </div>
         </div>
         {/* The same links, one under another, for a screen too narrow for the row. */}

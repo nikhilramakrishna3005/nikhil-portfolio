@@ -116,6 +116,28 @@ export type ContactCopy = {
  */
 export type BarLink = Link & { room?: "some" | "most"; work?: boolean };
 
+/**
+ * The charm that hangs on the end of the pull cord: a keychain. Everything about the artwork that
+ * the page and scripts/build_keychain.py need is here. To change the artwork, put the new file in
+ * public/keychain as source.webp (or .png), run `npm run keychain`, and move the pivot if its ring
+ * is somewhere else. Its natural size is measured by the script, not written here.
+ */
+export type Charm = {
+  /** Where its files are, without their width and type: the script writes <src>-<width>.avif and .webp. */
+  src: string;
+  /** It is decoration. The switch it hangs on is named by its label. */
+  alt: "";
+  /** The ring it hangs from and swings about, in percent of the artwork's width and height. */
+  pivot: { x: number; y: number };
+  /** The charm's width, as a share of its art size. */
+  scale: number;
+  /**
+   * Its art size in pixels by the screen's width, as [the bar opened out, the bar drawn in].
+   * `wide` is above 1350px, `mid` from 1000px to 1350px and `narrow` below 1000px.
+   */
+  art: { wide: [number, number]; mid: [number, number]; narrow: [number, number] };
+};
+
 export type NavCopy = {
   /** Names the bar. */
   label: string;
@@ -125,6 +147,8 @@ export type NavCopy = {
   monogram: string;
   /** What the pull cord is called on each theme: it names the theme it changes to. */
   theme: { toLight: string; toDark: string };
+  /** What hangs on the pull cord. */
+  charm: Charm;
   /** The way back home, shown on every other page. */
   home: Link;
   /** The home page's sections the bar lists, in page order. The one being read is marked. */
@@ -903,6 +927,13 @@ export const site: Site = {
     top: { label: "Nikhil Rama Krishna", href: pages.home },
     monogram: "NRK",
     theme: { toLight: "Switch to light mode", toDark: "Switch to dark mode" },
+    charm: {
+      src: "/keychain/charm",
+      alt: "",
+      pivot: { x: 50, y: 3.4 },
+      scale: 0.5,
+      art: { wide: [108, 76], mid: [88, 76], narrow: [70, 63] },
+    },
     home: { label: "Home", href: pages.home },
     sections: [
       { label: "Featured", href: sections.featured.href, work: true },
