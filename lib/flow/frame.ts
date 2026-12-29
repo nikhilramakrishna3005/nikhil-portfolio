@@ -124,62 +124,49 @@ export function bandAlpha(frame: FlowFrame, y: number): number {
 }
 
 /*
- * The divider: a hairline above the row of actions and links at the foot of the hero, from gutter
- * to gutter, which the comet runs along. The prototype's picture had the tagline on a line of its
- * own over that row, and the hairline between the two. On the live hero the tagline and the role
- * can stand in the hairline's way, so it is measured: it lies a little above the row, and where
- * something stands on that height it stops short of it on either side and goes on beyond.
+ * Where the picture's own grid lies in the prototype's picture: its top left corner, and the side
+ * of a cell. Measured from that picture, as scripts/build_silhouette.py says. What the prototype
+ * placed on the portrait itself is placed by it here: where the scan is held back, the light on
+ * his face and the glow about him. Everything else keeps to REF_PORTRAIT above, as it did.
  */
+export const REF_GRID = { x: 702.9, y: 190.5, cell: 5.24 };
 
-/** Something the hairline must not cross: its box, in the hero's pixels. */
-export type Obstacle = { left: number; right: number; top: number; bottom: number };
+/** The prototype's `x` across its picture as columns of the portrait's grid from its left edge, and its `y` as rows from its top. */
+export const gridCol = (x: number) => (x - REF_GRID.x) / REF_GRID.cell;
+export const gridRow = (y: number) => (y - REF_GRID.y) / REF_GRID.cell;
+
+/*
+ * The divider: one hairline under the row of actions and links at the foot of the hero, from the
+ * row's one edge to its other, which the comet runs along. It lies in the room the hero keeps
+ * under that row, so nothing ever stands on its height: it is never broken and never meets any
+ * text. Where the hero has no such row, as on a phone, where the two groups stand one over the
+ * other, or next to no room under it, it is left out.
+ */
 
 export type Rule = {
   y: number;
-  /** The hairline runs from `from` to `to`, less the gap between `gapFrom` and `gapTo`. Both are infinite where it has none. */
+  /** The hairline runs from `from` to `to`. */
   from: number;
   to: number;
-  gapFrom: number;
-  gapTo: number;
 };
 
-/** The hairline lies this far above the row at most, in CSS pixels, and this far at least. */
-export const RULE_ABOVE = 14;
-export const RULE_ABOVE_LEAST = 9;
-/** It stays this far clear of anything above or below it, and stops this far short of anything in its way. */
-export const RULE_CLEAR = 8;
-export const RULE_SHORT = 24;
-/** A piece of it shorter than this is not drawn. */
+/** The hairline lies this share of the room under the row below it, and no nearer to it or further than these, in CSS pixels. */
+export const RULE_SHARE = 1 / 3;
+export const RULE_BELOW_LEAST = 8;
+export const RULE_BELOW_MOST = 14;
+/** With too little room to keep that far from both the row and the foot of the hero it lies midway, and with less room than this it is not drawn. */
+export const RULE_ROOM_LEAST = 6;
+/** One shorter than this is not drawn. */
 export const RULE_LEAST = 48;
 
 /**
- * Where the hairline goes: `rowTop` is the top of the row of actions and links, `from` and `to` the
- * gutters. Null where no piece of it would be long enough to read as a line.
+ * Where the hairline goes: `rowBottom` is the foot of the lowest thing in the row of actions and
+ * links, `foot` the foot of the hero, `from` and `to` the row's own edges. Null where it has no
+ * room.
  */
-export function placeRule(rowTop: number, from: number, to: number, obstacles: Obstacle[]): Rule | null {
-  let y = rowTop - RULE_ABOVE;
-  // Something that ends just over it: it moves down, clear of that, if it can stay clear of the row too.
-  for (const { bottom } of obstacles) {
-    if (bottom <= y && bottom + RULE_CLEAR > y && bottom + RULE_CLEAR <= rowTop - RULE_ABOVE_LEAST) y = bottom + RULE_CLEAR;
-  }
-  y = Math.round(y);
-  let gapFrom = Infinity;
-  let gapTo = -Infinity;
-  for (const { left, right, top, bottom } of obstacles) {
-    if (y + RULE_CLEAR <= top || y - RULE_CLEAR >= bottom) continue;
-    gapFrom = Math.min(gapFrom, left - RULE_SHORT);
-    gapTo = Math.max(gapTo, right + RULE_SHORT);
-  }
-  if (gapTo < gapFrom) return to - from >= RULE_LEAST ? { y, from, to, gapFrom: Infinity, gapTo: Infinity } : null;
-  gapFrom = Math.max(gapFrom, from);
-  gapTo = Math.min(gapTo, to);
-  if (gapFrom - from < RULE_LEAST && to - gapTo < RULE_LEAST) return null;
-  return { y, from, to, gapFrom, gapTo };
-}
-
-/** How much of the hairline, and of a comet on it, there is at `x`: none in the gap, and fading over `soft` pixels at its two ends. */
-export function ruleAlpha(rule: Rule, x: number, soft = 18): number {
-  if (x <= rule.gapFrom - soft || x >= rule.gapTo + soft) return 1;
-  if (x >= rule.gapFrom && x <= rule.gapTo) return 0;
-  return x < rule.gapFrom ? (rule.gapFrom - x) / soft : (x - rule.gapTo) / soft;
+export function placeRule(rowBottom: number, foot: number, from: number, to: number): Rule | null {
+  const room = foot - rowBottom;
+  if (room < RULE_ROOM_LEAST || to - from < RULE_LEAST) return null;
+  const below = room < 2 * RULE_BELOW_LEAST ? room / 2 : Math.min(Math.max(room * RULE_SHARE, RULE_BELOW_LEAST), RULE_BELOW_MOST);
+  return { y: Math.round(rowBottom + below), from, to };
 }

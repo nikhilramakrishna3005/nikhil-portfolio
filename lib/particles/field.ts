@@ -22,13 +22,18 @@ export type RGB = [number, number, number];
  */
 export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; screen: RGB };
 
-/** The colours of the picture's squares on one theme: levels 1 and 2 at rest, then the two under the pointer. */
-export type Tones = [RGB, RGB, RGB, RGB];
+/**
+ * The colours of the picture's squares on one theme: levels 1 and 2 at rest, then the two under
+ * the pointer. Then the same four for the squares inside the picture's outline.
+ */
+export type Tones = [RGB, RGB, RGB, RGB, RGB, RGB, RGB, RGB];
 
 /** What the field needs to know of the picture's squares, each list in the file's order. */
 export type SquareFacts = {
   /** The level of each square, 1 or 2. */
   level: Uint8Array;
+  /** For each square, 1 if it lies inside the picture's outline. */
+  inside: Uint8Array;
   /** When in the hero's intro each starts to appear, 0..1. */
   order: Float32Array;
   /** Which part of the picture each belongs to. See pairing.ts. */
@@ -200,7 +205,8 @@ export class ParticleField {
         uGlint: { value: [0, GLINT_WIDTH, 0] },
         uSquare: { value: [1, 1, 1] },
         uFace: { value: [0, 0, 1] },
-        uTone: { value: new Float32Array(12).fill(1) },
+        uTone: { value: new Float32Array(24).fill(1) },
+        uParted: { value: 0 },
       },
     });
     this.points = new Points(this.geometry, this.material);
@@ -268,8 +274,8 @@ export class ParticleField {
       const square = this.source[i];
       from[i * 4] = x + middle(homeX[square]);
       from[i * 4 + 1] = y + middle(homeY[square]);
-      // Its level, and below 0 for a point that only starts where the square is.
-      from[i * 4 + 2] = facts.level[square] * (this.carries[i] ? 1 : -1);
+      // Its level, 2 more inside the picture's outline, and below 0 for a point that only starts where the square is.
+      from[i * 4 + 2] = (facts.level[square] + 2 * facts.inside[square]) * (this.carries[i] ? 1 : -1);
       from[i * 4 + 3] = facts.order[square];
     }
     this.from.needsUpdate = true;
@@ -373,6 +379,17 @@ export class ParticleField {
 
   set progress(value: number) {
     this.material.uniforms.uProgress.value = Math.min(Math.max(value, 0), 1);
+    this.invalidate();
+  }
+
+  /**
+   * How far what the hero has behind the picture has faded as the page starts to scroll, 0..1.
+   * The squares inside the picture's outline give up the colour they had on it by as much.
+   */
+  set parted(value: number) {
+    const parted = Math.min(Math.max(value, 0), 1);
+    if (parted === this.material.uniforms.uParted.value) return;
+    this.material.uniforms.uParted.value = parted;
     this.invalidate();
   }
 

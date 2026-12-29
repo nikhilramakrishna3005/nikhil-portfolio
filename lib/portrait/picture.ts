@@ -1,14 +1,16 @@
 import { site } from "@/content/site";
-import { readPixels, type Pixels } from "./pixels";
+import { portraitShape, readPixels, type Pixels } from "./pixels";
 import file from "./portrait-pixels.json";
+import silhouette from "./portrait-silhouette.json";
 import { collarRow, hairRow, ROLE_PALETTES, roleWords, textFile, upToCollar } from "./role";
 
 /**
  * The filled cells of portrait-pixels.json, down to the foot of his collar: his role is written
  * under it, so the two stray squares there are left out. Read once, for everything that draws or
- * moves them.
+ * moves them. Behind them is the outline of his hair and head, portrait-silhouette.json, which the
+ * light theme fills.
  */
-export const picture = readPixels(upToCollar(file));
+export const picture = readPixels(upToCollar(file), undefined, portraitShape(silhouette, file.palette));
 
 /** How many cells the grid has across and down. */
 export const pictureGrid = { cols: file.cols, rows: file.rows };

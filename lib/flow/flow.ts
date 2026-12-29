@@ -4,6 +4,11 @@
  * that travel through both. It is a port of the approved prototype, whose numbers are kept as they
  * were written: every constant, easing and threshold below is the prototype's.
  *
+ * The prototype has since been given two looks, one for each theme: red and gold on dark, forest
+ * and tomato on oat. How things move is the same in both and is as it was. What differs is how
+ * large a dot is drawn and in which colour, and FlowLook carries the sizes: lib/flow/palette.ts has
+ * each theme's, with its colours.
+ *
  * The prototype drew on a fixed canvas of 1774 by 887 pixels. Lengths said to be "in its pixels"
  * are in those. frame.ts turns them into places on the live hero, and the functions here take that
  * frame, so the same arithmetic draws at any size. With the prototype's own frame they give the
@@ -77,8 +82,7 @@ export type VortexSeeds = {
   reach: Float64Array;
   /** How far it strays up or down at the wide end, in the prototype's pixels. */
   stray: Float64Array;
-  /** Its size and its strength before depth is added. */
-  size: Float64Array;
+  /** Its strength before depth is added. */
   alpha: Float64Array;
   /** Bit 1: always a cream spark. Bit 2: a spark while a pulse passes. Bit 4: it carries a glow. */
   kind: Uint8Array;
@@ -87,6 +91,20 @@ export type VortexSeeds = {
 export const SPARK = 1;
 export const SPARK_IN_PULSE = 2;
 export const GLOWS = 4;
+
+/** What of the arithmetic a theme's look changes: how large the dots are drawn, and which lines of the ribbon stand apart. */
+export type FlowLook = {
+  /** The side of a particle of the vortex in the prototype's pixels, before depth: this, and this much more for the largest. */
+  vortexSize: number;
+  vortexSizeMore: number;
+  /** The side of a dot of the ribbon, in the prototype's pixels, before its wave and its pulse. */
+  ribbonSize: number;
+  /**
+   * Whether the ribbon's red lines stand apart: the middle three larger and steady, the outer four
+   * at the size and strength every line had before the looks. Without it all lines are alike.
+   */
+  redLines: boolean;
+};
 
 /** What makes one square of the portrait fly in as it does: three numbers from 0 to 1. */
 export type TileSeeds = { count: number; u: Float64Array; v: Float64Array; z: Float64Array };
@@ -114,7 +132,6 @@ export function seedVortex(): VortexSeeds {
     twist: make(),
     reach: make(),
     stray: make(),
-    size: make(),
     alpha: make(),
     kind: new Uint8Array(count),
   };
@@ -129,9 +146,8 @@ export function seedVortex(): VortexSeeds {
     seeds.twist[i] = 0.07 * (z - 0.5);
     seeds.reach[i] = 0.54 + 0.54 * v + 0.4 * (z - 0.5) * b ** 6;
     seeds.stray[i] = (b - 0.5) * (17 + Math.pow(z, 5) * 134);
-    seeds.size[i] = 0.85 + 1.8 * b;
     seeds.alpha[i] = 0.19 + 0.14 * v;
-    seeds.kind[i] = (b > 0.963 || (strand === 2 && v > 0.88) ? SPARK : 0) | (z > 0.55 ? SPARK_IN_PULSE : 0) | (b > 0.986 ? GLOWS : 0);
+    seeds.kind[i] = (b > 0.966 || (strand === 2 && v > 0.9) ? SPARK : 0) | (z > 0.62 ? SPARK_IN_PULSE : 0) | (b > 0.986 ? GLOWS : 0);
   }
   return (vortexSeeds = seeds);
 }
@@ -267,10 +283,12 @@ export type Dots = {
   y: Float32Array;
   size: Float32Array;
   alpha: Float32Array;
-  /** 1 where the dot is a cream spark just now. */
+  /** The vortex only: 1 where the dot is a spark just now. */
   spark: Uint8Array;
   /** The ribbon only: how strongly a pulse is on the dot, 0..1. The vortex: the strength of its glow, or 0. */
   lit: Float32Array;
+  /** The ribbon only: the strength the dot has as a plain line's, which its streak follows whatever line it is on. */
+  plain: Float32Array;
 };
 
 export function makeDots(count: number): Dots {
@@ -282,12 +300,15 @@ export function makeDots(count: number): Dots {
     alpha: new Float32Array(count),
     spark: new Uint8Array(count),
     lit: new Float32Array(count),
+    plain: new Float32Array(count),
   };
 }
 
 /** Where a pulse is felt along the vortex, and how wide: it runs from the far end, 0, to the neck, 0.41. */
 const VORTEX_PULSE = 0.41;
 const VORTEX_PULSE_WIDTH = 0.052;
+/** A particle that sparks in a pulse does so with this much of one on it. */
+const SPARK_FROM = 0.63;
 
 /**
  * The vortex at `clock` seconds: `count` particles in three strands that twist about the line of
@@ -297,12 +318,13 @@ const VORTEX_PULSE_WIDTH = 0.052;
  * As a pulse passes a particle the vortex contracts there: its radius shrinks by up to 24%, and
  * the particle grows and brightens.
  */
-export function stepVortex(seeds: VortexSeeds, count: number, clock: number, pulses: Pulses, frame: FlowFrame, out: Dots): void {
+export function stepVortex(seeds: VortexSeeds, count: number, clock: number, pulses: Pulses, frame: FlowFrame, look: FlowLook, out: Dots): void {
   const turns = clock / CYCLE;
   const t = turns - Math.floor(turns);
   const sway = TURN * t;
   const { vx, vLength, vAlong, vAcross, vDot, cy } = frame;
   const fade = 95 * vAlong;
+  const { vortexSize, vortexSizeMore } = look;
   // A pulse past the neck no longer touches the vortex. With none on it, none is asked after.
   let felt = false;
   for (let i = 0; i < pulses.count; i++) if (pulses.at[i] < VORTEX_PULSE + VORTEX_PULSE_WIDTH * BELL_REACH) felt = true;
@@ -325,9 +347,9 @@ export function stepVortex(seeds: VortexSeeds, count: number, clock: number, pul
 
     out.x[i] = x;
     out.y[i] = y;
-    out.size[i] = ((seeds.size[i] + 1.25 * depth) * perspective + band * 0.9) * vDot;
+    out.size[i] = ((vortexSize + vortexSizeMore * seeds.b[i] + 1.24 * depth) * perspective + band * 0.9) * vDot;
     out.alpha[i] = alpha * (0.9 + 0.65 * band);
-    out.spark[i] = kind & SPARK || (band > 0.66 && kind & SPARK_IN_PULSE) ? 1 : 0;
+    out.spark[i] = kind & SPARK || (band > SPARK_FROM && kind & SPARK_IN_PULSE) ? 1 : 0;
     out.lit[i] = kind & GLOWS ? alpha * 0.6 : 0;
   }
 }
@@ -344,9 +366,16 @@ export type RibbonLines = {
   shade: Float64Array;
   /** How much later a pulse reaches it: the outer lines last. */
   late: Float64Array;
-  /** 1 where the line is cream. Every fifth and the two outermost are red. */
-  cream: Uint8Array;
+  /** PLAIN, or which of the red lines it is: every fifth and the two outermost are red. */
+  kind: Uint8Array;
 };
+
+/** A line of the ribbon like most. */
+export const PLAIN = 0;
+/** One of the red lines at the ribbon's edges: the prototype's lines 10 and 11, above and below. */
+export const EDGE = 1;
+/** One of the red lines inside it: the prototype's middle line and the fifth to either side. */
+export const INNER = 2;
 
 /** The ribbon's lines. The prototype has 23, numbered -11 to 11; fewer are spread over the same numbers. */
 export function ribbonLines(lines = RIBBON_LINES, dots = RIBBON_DOTS): RibbonLines {
@@ -358,7 +387,7 @@ export function ribbonLines(lines = RIBBON_LINES, dots = RIBBON_DOTS): RibbonLin
     lead: new Float64Array(lines),
     shade: new Float64Array(lines),
     late: new Float64Array(lines),
-    cream: new Uint8Array(lines),
+    kind: new Uint8Array(lines),
   };
   for (let line = 0; line < lines; line++) {
     const own = line - half;
@@ -369,7 +398,7 @@ export function ribbonLines(lines = RIBBON_LINES, dots = RIBBON_DOTS): RibbonLin
     made.lead[line] = 0.003 * k + 1;
     made.shade[line] = 0.65 + 0.13 * Math.sin(k * 4);
     made.late[line] = 0.034 * j * j;
-    made.cream[line] = k % 5 !== 0 && Math.abs(k) !== 11 ? 1 : 0;
+    made.kind[line] = k % 5 !== 0 && Math.abs(k) !== 11 ? PLAIN : k === 0 || Math.abs(k) === 5 ? INNER : EDGE;
   }
   return made;
 }
@@ -384,13 +413,25 @@ const RIBBON_PULSE = 0.407;
  */
 const RIBBON_GAP = 8;
 const RIBBON_FILL = 5.75 / RIBBON_GAP;
+/** How far a dot's size swings along the ribbon's wave, in the prototype's pixels. */
+const RIBBON_SWING = 0.86;
+/** An edge line's dot, as every line's was before the looks: its size, and how far that swings. */
+const EDGE_SIZE = 2.6;
+const EDGE_SWING = 1.05;
+/** An inner red line's dot is this much larger than a plain line's, and never smaller than this. */
+const INNER_MORE = 0.52;
+const INNER_LEAST = 3.55;
 
 /**
  * The ribbon at `clock` seconds: lines of evenly spaced dots that leave the portrait together and
  * fan out toward the right edge, rising and falling in a slow wave. Dot `n` of line `line` is at
  * `line * dots + n` in `out`. A pulse runs along it and lifts the dots it is on.
+ *
+ * Where the look has the red lines stand apart, a dot of an inner one is larger, and as strong all
+ * along its line whatever the wave: a pulse lifts it only a little. A dot of an edge one keeps the
+ * size and strength it had before the looks.
  */
-export function stepRibbon(ribbon: RibbonLines, clock: number, pulses: Pulses, frame: FlowFrame, out: Dots): void {
+export function stepRibbon(ribbon: RibbonLines, clock: number, pulses: Pulses, frame: FlowFrame, look: FlowLook, out: Dots): void {
   const turns = clock / CYCLE;
   const t = turns - Math.floor(turns);
   const { rx, rLength, rAcross, rDot, cy } = frame;
@@ -406,7 +447,9 @@ export function stepRibbon(ribbon: RibbonLines, clock: number, pulses: Pulses, f
     const lead = ribbon.lead[line];
     const shade = ribbon.shade[line];
     const late = AT_RIBBON + ribbon.late[line];
-    const cream = ribbon.cream[line];
+    const kind = look.redLines ? ribbon.kind[line] : PLAIN;
+    const base = kind === EDGE ? EDGE_SIZE : look.ribbonSize;
+    const swing = kind === EDGE ? EDGE_SWING : RIBBON_SWING;
     for (let n = 0; n < dots; n++) {
       const along = n / dots + t * 2 + lead;
       const d = along - Math.floor(along);
@@ -416,15 +459,22 @@ export function stepRibbon(ribbon: RibbonLines, clock: number, pulses: Pulses, f
       const at = line * dots + n;
       out.x[at] = rx + rLength * d;
       out.y[at] = cy + (spread * j + Math.sin(phase + 0.88 * j) * d * 49 + Math.sin(d * 4.3) * 19 + p * j * 19) * rAcross;
-      out.size[at] = Math.min((2.6 + 1.05 * Math.cos(phase + j) + p * 2.1) * rDot, most);
-      out.alpha[at] = clamp01(d * 12) * clamp01((1 - d) * 6) * (shade + 0.21 * Math.cos(phase + 1.72 * j)) * (1 + 1.18 * p);
-      out.spark[at] = cream || p > 0.73 ? 1 : 0;
+      const size = base + swing * Math.cos(phase + j) + p * 2.1;
+      const ends = clamp01(d * 12) * clamp01((1 - d) * 6);
+      const plain = ends * (shade + 0.21 * Math.cos(phase + 1.72 * j)) * (1 + 1.18 * p);
+      out.size[at] = Math.min((kind === INNER ? Math.max(INNER_LEAST, size + INNER_MORE) : size) * rDot, most);
+      out.alpha[at] = kind === INNER ? ends * (0.84 + 0.16 * p) : plain;
+      out.plain[at] = plain;
       out.lit[at] = p;
     }
   }
 }
 
-/** How strong a lit ribbon dot's streak is, how long in the prototype's pixels, and which dots have one. */
+/** A plain line's dot is drawn in its line's colour with less of a pulse on it than this, and in the pulse's from there. */
+export const RIBBON_LIT = 0.71;
+/** In a pulse, a dot stronger than this takes the brighter of the pulse's two colours. */
+export const HOT = 0.77;
+/** How strong a lit ribbon dot's streak is, from the dot's strength as a plain line's: how long in the prototype's pixels, and which dots have one. */
 export const streakAlpha = (alpha: number, p: number) => (0.4 * alpha * p) / (1 + 1.18 * p);
 export const STREAK_FROM = 0.1;
 export const STREAK_LENGTH = 16;
@@ -456,7 +506,27 @@ export type Tiles = { count: number; cols: number; col: ArrayLike<number>; row: 
 /** When each square lands, in seconds from the start, and the squares in the order they land. */
 export type Landings = { at: Float32Array; order: Uint16Array };
 
+/** Other cells of a picture's grid than its squares: those of the outline behind it. */
+export type Cells = { count: number; col: ArrayLike<number>; row: ArrayLike<number> };
+
 const landings = new WeakMap<Tiles, Landings>();
+const landingsBehind = new WeakMap<Cells, Landings>();
+
+/** The rows a picture has, from its first to the last with a square in it. */
+function rowsOf(tiles: Tiles): number {
+  let rows = 1;
+  for (let i = 0; i < tiles.count; i++) rows = Math.max(rows, tiles.row[i] + 1);
+  return rows;
+}
+
+/** When each of `cells` lands, if the first of them has number `first` among the seeds. */
+function landingsOf(cells: Cells, cols: number, rows: number, seeds: TileSeeds, first: number): Landings {
+  const at = new Float32Array(cells.count);
+  for (let i = 0; i < cells.count; i++) {
+    at[i] = 0.52 + 0.63 * laneOf(cells.col[i], cols) + 0.36 * seeds.u[first + i] + 0.15 * offLineOf(cells.row[i], rows);
+  }
+  return { at, order: Uint16Array.from(at.keys()).sort((a, b) => at[a] - at[b]) };
+}
 
 /**
  * When each square of a picture lands. The picture's rows are taken to run from its first to the
@@ -466,16 +536,22 @@ const landings = new WeakMap<Tiles, Landings>();
 export function arrivals(tiles: Tiles): Landings {
   const made = landings.get(tiles);
   if (made) return made;
-  const seeds = seedTiles(tiles.count);
-  let rows = 1;
-  for (let i = 0; i < tiles.count; i++) rows = Math.max(rows, tiles.row[i] + 1);
-  const at = new Float32Array(tiles.count);
-  for (let i = 0; i < tiles.count; i++) {
-    at[i] = 0.52 + 0.63 * laneOf(tiles.col[i], tiles.cols) + 0.36 * seeds.u[i] + 0.15 * offLineOf(tiles.row[i], rows);
-  }
-  const order = Uint16Array.from(at.keys()).sort((a, b) => at[a] - at[b]);
-  const found = { at, order };
+  const found = landingsOf(tiles, tiles.cols, rowsOf(tiles), seedTiles(tiles.count), 0);
   landings.set(tiles, found);
+  return found;
+}
+
+/**
+ * When each cell of the outline behind a picture lands: the cells of his hair, which the light
+ * theme fills. They fly in as the squares do, by the same rule. Their numbers follow the squares'
+ * own in the generator, so the squares' are the same with them or without: cell `i` of them has
+ * number `tiles.count + i` in `seedTiles(tiles.count + cells.count)`.
+ */
+export function arrivalsBehind(tiles: Tiles, cells: Cells): Landings {
+  const made = landingsBehind.get(cells);
+  if (made) return made;
+  const found = landingsOf(cells, tiles.cols, rowsOf(tiles), seedTiles(tiles.count + cells.count), tiles.count);
+  landingsBehind.set(cells, found);
   return found;
 }
 
@@ -534,6 +610,33 @@ export function scanOf(pulses: Pulses, lane: number): number {
   return wave(pulses, 0.425 + 0.15 * lane, 0.025);
 }
 
+/** How much of the scan's colour a square shows: from the scan on its column, and a little from the light on the whole portrait. */
+export const scanAlpha = (onColumn: number, light: number) => 0.55 * onColumn + 0.035 * light;
+
+/**
+ * The scan is held back where the picture is most solidly lit, so it does not wash that out: by
+ * up to 76% around one place and 54% around another, each fading off across and down. `x` and `y`
+ * are a tile's corner in the prototype's picture. The places are those of the prototype, which
+ * has them on his forehead and on the bridge of his nose.
+ */
+export function scanDamp(x: number, y: number): number {
+  return 1 - 0.76 * bell((y - 364) / 26) * bell((x - 887) / 91) - 0.54 * bell((y - 438) / 27) * bell((x - 887) / 65);
+}
+
+/** The side of a scan's tile, in the prototype's pixels. */
+export const SCAN_TILE = 4.4;
+/** The glow about the portrait in a scan, and the light on his face at the end of one: how much of each at the scan's strongest. */
+export const SUN_ALPHA = 0.15;
+/** That light, in the prototype's picture: its middle, and the distances from it at which it is whole and gone. */
+export const SUN = { x: 887, y: 399, from: 38, to: 160 };
+/**
+ * The glow about the portrait: the picture's own shape, blurred by this many of the prototype's
+ * pixels, with the shape itself cut out of it. It fades in over the top of the given stretch of
+ * the prototype's picture and out toward its foot: nothing at `top`, all of it from `full` to
+ * `fading`, nothing from `gone`.
+ */
+export const AURA = { blur: 18, top: 105, full: 105 + 0.112 * 590, fading: 105 + 0.8 * 590, gone: 105 + 0.93 * 590 };
+
 /** The light the pulses throw: on the whole portrait, at the vortex's neck and where the ribbon leaves. */
 export const scanLight = (pulses: Pulses) => wave(pulses, AT_PORTRAIT, 0.063);
 /** `since` is seconds since the portrait began to come together: the neck flares once as it does. */
@@ -542,6 +645,8 @@ export const ribbonFlare = (pulses: Pulses) => 0.18 + 0.8 * wave(pulses, AT_RIBB
 
 /** How much of a pulse's comet shows: it fades in over the first tenth of its way and out over the last. */
 export const cometAlpha = (at: number) => clamp01(at * 10) * clamp01((1 - at) * 10);
+/** A glow is the warm one where it starts past this share of a pulse's way: 950 of the prototype's pixels, on a line from 66 to 1706. */
+export const WARM_FROM = (950 - 66) / 1640;
 
 /**
  * The pointer pushes dots away and lifts them: by how much, 0..1, for a dot `dx`, `dy` from it.

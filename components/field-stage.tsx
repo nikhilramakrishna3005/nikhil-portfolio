@@ -52,11 +52,23 @@ const share = (value: number, from: number, to: number) => Math.min(Math.max((va
 const eased = (t: number) => t * t * (3 - 2 * t);
 /** "#RRGGBB" as 0..1 sRGB. */
 const rgb = (hex: string): RGB => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as RGB;
-/** The colours of the picture's squares on a theme, as the field wants them. */
+/** The colours of the picture's squares on a theme, as the field wants them: outside the picture's outline, then inside it. */
 const tonesOf = (theme: Theme): Tones => {
   const { rest, pointer } = picture.colours[theme];
-  return [rgb(rest[1]), rgb(rest[2]), rgb(pointer[1]), rgb(pointer[2])];
+  const inside = picture.levels;
+  return [
+    rgb(rest[1]),
+    rgb(rest[2]),
+    rgb(pointer[1]),
+    rgb(pointer[2]),
+    rgb(rest[inside + 1]),
+    rgb(rest[inside + 2]),
+    rgb(pointer[inside + 1]),
+    rgb(pointer[inside + 2]),
+  ];
 };
+/** For each square of the picture, 1 if it lies inside the picture's outline. */
+const insideOf = () => Uint8Array.from(picture.tone, (tone) => (tone > picture.levels ? 1 : 0));
 
 /** Starts the live field. Resolves to a function that removes it again. */
 async function startField(
@@ -103,7 +115,7 @@ async function startField(
   stage.append(canvas);
 
   const field = new ParticleField(canvas, { onFail, onLight });
-  field.setScene(scene, pairing, { level: picture.level, order: picture.order, parts: squareParts(picture) });
+  field.setScene(scene, pairing, { level: picture.level, inside: insideOf(), order: picture.order, parts: squareParts(picture) });
   /*
    * While the page is at the top the hero shows the portrait on a canvas of its own, and this one is
    * clear and does not draw. With the first pixel of scroll this one takes the squares over: it
@@ -137,6 +149,10 @@ async function startField(
     // The squares stay where they are while the hero's particle flow fades out of their way.
     const progress = share(scrolled, PARTING * lead, lead + FORMED * hold);
     field.progress = progress;
+    // In that time what the hero has behind the squares fades too: on the light theme, his hair.
+    const parted = share(scrolled, 0, PARTING * lead);
+    field.parted = parted;
+    hero.style.setProperty("--parted", parted.toFixed(3));
 
     // The name goes as the portrait leaves, and before it the text that lies in its way.
     const away = share(scrolled, 0, OUTLINE_GONE * lead);
@@ -275,7 +291,7 @@ async function startField(
     trigger.kill();
     stopSquares();
     takeMainSquares(false);
-    for (const property of ["--away", "--leaving", "--taken"]) hero.style.removeProperty(property);
+    for (const property of ["--away", "--leaving", "--taken", "--parted"]) hero.style.removeProperty(property);
     front?.style.removeProperty("pointer-events");
     for (const property of ["--lead", "--held"]) opening.style.removeProperty(property);
     for (const property of ["--scene", "--arrived"]) what.style.removeProperty(property);

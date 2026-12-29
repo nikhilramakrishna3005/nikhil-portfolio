@@ -2,16 +2,25 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import {
+  blend,
   cellSize,
   cellsNear,
   darkPalette,
+  GRID_LINE,
   HOME,
   HOVER_REACH,
   INTRO_FADE,
   introAlpha,
   LEVEL2_COLOR,
+  LIGHT_BRIGHTNESS,
+  LIGHT_FILL,
+  LIGHT_INK,
+  LIGHT_INSIDE,
   LIGHT_PALETTE,
+  LIGHT_PAPER,
+  placeCells,
   placeSquares,
+  portraitShape,
   pushAt,
   readPixels,
   REPEL_PUSH,
@@ -24,14 +33,24 @@ import {
   squareIn,
   STILL_CELL,
   stillPaths,
+  type Backing,
   type Palette,
   type PixelFile,
+  type SilhouetteFile,
 } from "./pixels.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 /** The picture the site draws. */
 const file: PixelFile = JSON.parse(read("./portrait-pixels.json"));
 const pixels = readPixels(file);
+/** The outline of his hair and head, and the picture read with it, as the site reads it. */
+const silhouette: SilhouetteFile = JSON.parse(read("./portrait-silhouette.json"));
+const shaped = readPixels(file, undefined, portraitShape(silhouette, file.palette));
+/** What it has behind it. */
+const behind = ((): Backing => {
+  if (!shaped.backing) throw new Error("The picture read with its outline has nothing behind it");
+  return shaped.backing;
+})();
 
 /** A small picture: three cells across and two down, with every level a palette of four has. */
 const small: PixelFile = {
@@ -167,19 +186,163 @@ describe("the dark palette", () => {
 });
 
 describe("the light palette", () => {
-  test("is his face in #2A2523 and the edges in #8A817D", () => {
-    assert.equal(LIGHT_PALETTE["2"].rest, "#2A2523");
-    assert.equal(LIGHT_PALETTE["1"].rest, "#8A817D");
+  test("is forest ink on oat paper, and nothing else", () => {
+    assert.equal(LIGHT_PAPER, "#F2EBDC");
+    assert.equal(LIGHT_INK, "#144333");
+    assert.equal(blend(LIGHT_PAPER, LIGHT_INK, 0), LIGHT_PAPER);
+    assert.equal(blend(LIGHT_PAPER, LIGHT_INK, 1), LIGHT_INK);
+    assert.equal(blend("#000000", "#FFFFFF", 0.5), "#808080");
   });
 
-  test("goes one step darker under the pointer: the edges to #5D5856, and his face stays", () => {
-    assert.equal(LIGHT_PALETTE["1"].pointer, "#5D5856");
-    assert.equal(LIGHT_PALETTE["2"].pointer, "#2A2523");
-  });
-
-  test("is dark on light: more of him is darker, and the pointer never lightens a square", () => {
+  test("outside the outline is ink on paper: the more of him the darker", () => {
+    assert.equal(LIGHT_PALETTE["1"].rest, blend(LIGHT_PAPER, LIGHT_INK, LIGHT_BRIGHTNESS["1"]));
+    assert.equal(LIGHT_PALETTE["2"].rest, blend(LIGHT_PAPER, LIGHT_INK, LIGHT_BRIGHTNESS["2"]));
+    assert.equal(LIGHT_PALETTE["1"].rest, "#5B7969");
+    assert.equal(LIGHT_PALETTE["2"].rest, "#1D4A3A");
     assert.ok(brightness(LIGHT_PALETTE["2"].rest) < brightness(LIGHT_PALETTE["1"].rest));
     for (const { rest, pointer } of Object.values(LIGHT_PALETTE)) assert.ok(brightness(pointer) <= brightness(rest));
+  });
+
+  test("inside the outline is paper in a dark shape: the more of him the lighter, so his face is a face and not its negative", () => {
+    assert.equal(LIGHT_INSIDE["1"].rest, "#ABB5A6");
+    assert.equal(LIGHT_INSIDE["2"].rest, "#E9E4D5");
+    assert.ok(brightness(LIGHT_INSIDE["2"].rest) > brightness(LIGHT_INSIDE["1"].rest));
+    assert.ok(brightness(LIGHT_INSIDE["1"].rest) > brightness(LIGHT_FILL.square));
+    for (const { rest, pointer } of Object.values(LIGHT_INSIDE)) assert.ok(brightness(pointer) >= brightness(rest));
+  });
+
+  test("goes one step under the pointer, and the highest level stays", () => {
+    assert.equal(LIGHT_PALETTE["1"].pointer, LIGHT_PALETTE["2"].rest);
+    assert.equal(LIGHT_PALETTE["2"].pointer, LIGHT_PALETTE["2"].rest);
+    assert.equal(LIGHT_INSIDE["1"].pointer, LIGHT_INSIDE["2"].rest);
+    assert.equal(LIGHT_INSIDE["2"].pointer, LIGHT_INSIDE["2"].rest);
+  });
+
+  test("fills his hair with ink, and the grid between the cells with ink at 0.86 of its strength", () => {
+    assert.equal(GRID_LINE, 0.86);
+    assert.equal(LIGHT_FILL.square, LIGHT_INK);
+    assert.equal(LIGHT_FILL.gap, "#335B4B");
+  });
+});
+
+describe("the outline behind the picture", () => {
+  test("is on the picture's own grid, and only says inside or outside", () => {
+    assert.equal(silhouette.cols, file.cols);
+    assert.equal(silhouette.rows, file.rows);
+    assert.equal(silhouette.grid.length, file.rows);
+    for (const line of silhouette.grid) assert.match(line, new RegExp(`^[01]{${file.cols}}$`));
+  });
+
+  test("leaves the picture's squares, levels and places as they are", () => {
+    assert.equal(shaped.count, pixels.count);
+    assert.deepEqual(shaped.col, pixels.col);
+    assert.deepEqual(shaped.row, pixels.row);
+    assert.deepEqual(shaped.level, pixels.level);
+    assert.deepEqual(shaped.order, pixels.order);
+    assert.equal(pixels.backing, null);
+    assert.deepEqual(pixels.tone, pixels.level);
+  });
+
+  test("gives a square inside it a tone of its own: its level, and the picture's highest more", () => {
+    assert.equal(shaped.levels, 4);
+    let inside = 0;
+    for (let index = 0; index < shaped.count; index++) {
+      const within = behind.inside[shaped.row[index] * shaped.cols + shaped.col[index]] === 1;
+      assert.equal(shaped.tone[index], shaped.level[index] + (within ? shaped.levels : 0));
+      if (within) inside++;
+    }
+    // Nearly all of him is inside his own outline: only a few squares at the rim of his hair lie past it.
+    assert.ok(inside > shaped.count * 0.95, `${inside} of ${shaped.count}`);
+  });
+
+  test("draws a tone by its level: on dark the same inside as outside, on light the other way about", () => {
+    const { dark, light } = shaped.colours;
+    for (const level of [1, 2]) {
+      assert.equal(dark.rest[shaped.levels + level], dark.rest[level]);
+      assert.equal(dark.pointer[shaped.levels + level], dark.pointer[level]);
+      assert.equal(light.rest[level], LIGHT_PALETTE[level].rest);
+      assert.equal(light.rest[shaped.levels + level], LIGHT_INSIDE[level].rest);
+      assert.equal(light.pointer[shaped.levels + level], LIGHT_INSIDE[level].pointer);
+    }
+  });
+
+  test("lists the cells inside it with no square, which are his hair: once each, row by row", () => {
+    const backing = behind;
+    let cells = 0;
+    let empty = 0;
+    silhouette.grid.forEach((line, r) => {
+      [...line].forEach((cell, c) => {
+        if (cell !== "1") return;
+        cells++;
+        if (file.grid[r][c] === "0") empty++;
+      });
+    });
+    assert.equal(backing.inside.reduce((sum, value) => sum + value, 0), cells);
+    assert.equal(backing.count, empty);
+    assert.ok(empty > 2000, "most of the outline is hair");
+    const seen = new Set<number>();
+    for (let k = 0; k < backing.count; k++) {
+      const at = backing.row[k] * shaped.cols + backing.col[k];
+      assert.equal(shaped.at[at], -1, "no square there");
+      assert.equal(backing.inside[at], 1);
+      assert.ok(!seen.has(at));
+      seen.add(at);
+      if (k > 0) assert.ok(at > backing.row[k - 1] * shaped.cols + backing.col[k - 1]);
+      assert.ok(backing.order[k] >= 0 && backing.order[k] < 1);
+    }
+  });
+
+  test("is filled on the light theme only", () => {
+    assert.deepEqual(shaped.backing?.fill.light, LIGHT_FILL);
+    assert.equal(shaped.backing?.fill.dark, undefined);
+  });
+
+  test("refuses an outline that is not on the picture's grid", () => {
+    assert.throws(() => readPixels(small, four, portraitShape(silhouette, small.palette)), /not on the picture's grid/);
+  });
+
+  test("stops at his collar: none of it is under the picture", () => {
+    let last = 0;
+    for (let index = 0; index < pixels.count; index++) last = Math.max(last, pixels.row[index]);
+    silhouette.grid.forEach((line, r) => {
+      if (r > 83) assert.ok(!line.includes("1"), `row ${r}`);
+    });
+    assert.ok(last >= 83);
+  });
+});
+
+describe("placeCells", () => {
+  test("gives every cell's edges on whole device pixels, each cell meeting the next", () => {
+    for (const [cell, ratio] of [
+      [14, 1],
+      [6.4, 2],
+      [5, 1.5],
+    ]) {
+      const { x, y } = placeCells(shaped, cell, ratio);
+      assert.equal(x.length, shaped.cols + 1);
+      assert.equal(y.length, shaped.rows + 1);
+      assert.equal(x[0], 0);
+      assert.equal(x[shaped.cols], Math.round(shaped.cols * cell * ratio));
+      for (let c = 1; c <= shaped.cols; c++) assert.ok(x[c] > x[c - 1]);
+    }
+  });
+
+  test("holds each square inside its own cell", () => {
+    const squares = placeSquares(shaped, 14, 1);
+    const { x, y } = placeCells(shaped, 14, 1);
+    for (let index = 0; index < shaped.count; index += 31) {
+      assert.ok(squares.x[index] >= x[shaped.col[index]] && squares.x[index] + squares.size <= x[shaped.col[index] + 1]);
+      assert.ok(squares.y[index] >= y[shaped.row[index]] && squares.y[index] + squares.size <= y[shaped.row[index] + 1]);
+    }
+  });
+
+  test("the cells of his hair are placed as squares are", () => {
+    const backing = behind;
+    const hairs = placeSquares(shaped, 14, 1, backing);
+    assert.equal(hairs.x.length, backing.count);
+    assert.equal(hairs.size, placeSquares(shaped, 14, 1).size);
+    assert.equal(hairs.x[0], backing.col[0] * 14 + 2);
+    assert.equal(hairs.y[0], backing.row[0] * 14 + 2);
   });
 });
 

@@ -81,7 +81,8 @@ uniform vec4 uLenses;      // box around the lenses of the scene
 uniform vec3 uGlint;       // place along the sweep, width, strength
 uniform vec3 uSquare;      // the side of a square and of its cell, CSS px, then how far through its intro the picture is
 uniform vec3 uFace;        // the middle of his face in the picture, CSS px, and how far the farthest square is from it
-uniform vec3 uTone[4];     // the colours of the squares: levels 1 and 2 at rest, then the two under the pointer
+uniform vec3 uTone[8];     // the colours of the squares: levels 1 and 2 at rest, then the two under the pointer; then the same four for a square inside the picture's outline
+uniform float uParted;     // 0 while the picture is as the hero shows it, 1 once what the hero has behind it has faded and the squares are about to leave
 
 attribute vec4 aLook;      // dot diameter on dark and on light as a share of the scene's height, then strength on each
 attribute vec2 aKind;      // kind of dot, then what shape.ts says of it
@@ -89,7 +90,7 @@ attribute vec4 aSeed;
 attribute vec3 aPush;      // in the scene: shift away from the pointer x, y in CSS px, then how much brighter, 0..1
 attribute vec2 aStage;     // when the point sets off for its place in the scene and when it lands: 0..1 of uSpan.zw
 attribute vec4 aLife;      // share of the screen light, share of the typing, place in its rhythm, share of the light's rim
-attribute vec4 aFrom;      // the square it starts from: its middle at home in CSS px, its level (below 0 if the point is not the square itself), its turn in the intro
+attribute vec4 aFrom;      // the square it starts from: its middle at home in CSS px, its level and 2 more if it lies inside the picture's outline (below 0 if the point is not the square itself), its turn in the intro
 attribute vec3 aSquare;    // that square just now: how far the pointer has it from home, CSS px, and 1 if it is in its pointer colour
 
 varying vec4 vColor;
@@ -165,8 +166,14 @@ void main() {
   float near = 1.0 - smoothstep(SHOW_NEAR, SHOW_FAR, left);
   float seen = mix(isSquare * intro, 1.0, smoothstep(SHOW_FROM, SHOW_TO, way) * near);
   float strength = mix(strengthTo, 1.0, kept) * seen;
-  int which = (abs(aFrom.z) > 1.5 ? 1 : 0) + (aSquare.z > 0.5 ? 2 : 0);
-  vec3 colour = mix(colourTo, uTone[which], kept);
+  // A square inside the outline has a colour of its own while the hero fills the outline behind it.
+  // That filling fades as the page starts to scroll, and the square takes the colour it would have
+  // outside the outline, which it keeps on its ride. On the dark theme the two are the same colour.
+  float code = abs(aFrom.z);
+  float within = step(2.5, code);
+  int which = (code - 2.0 * within > 1.5 ? 1 : 0) + (aSquare.z > 0.5 ? 2 : 0);
+  vec3 colourFrom = mix(uTone[which], uTone[which + 4], within * (1.0 - uParted));
+  vec3 colour = mix(colourTo, colourFrom, kept);
 
   // Life in the scene, once a point has landed. Hands tap, each finger to its own rhythm, and the
   // light of the screen falls on what faces it and comes and goes: it colours the dots it reaches

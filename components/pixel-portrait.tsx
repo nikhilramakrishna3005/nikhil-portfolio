@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { arrivals, ASSEMBLE_SECONDS, STEP_MOST } from "@/lib/flow/flow";
+import { arrivals, arrivalsBehind, ASSEMBLE_SECONDS, STEP_MOST } from "@/lib/flow/flow";
 import { gsap, motionOK } from "@/lib/motion";
 import {
   mainCell,
@@ -18,6 +18,7 @@ import {
   HOME,
   INTRO_SECONDS,
   introAlpha,
+  placeCells,
   placeSquares,
   pushAt,
   REPEL_PUSH,
@@ -91,6 +92,12 @@ const SEEN = 0.35;
  *
  * His role is drawn the same way under the hero's portrait, on a canvas of its own, at a cell about
  * 30% larger. Both canvases follow the same pointer, so near both they move together.
+ *
+ * On the light theme the portrait has his hair behind it: the cells inside the outline of his hair
+ * and head are filled, on a second canvas under the squares, so his face is paper in a dark shape.
+ * That shape holds still: the pointer moves the picture's squares over it. It appears as the
+ * squares do, cell by cell, and in the hero it fades as the page starts to scroll, while the
+ * particle field takes the squares.
  */
 export function PixelPortrait({ label, picture: name = "portrait", intro: when = "load", pointer: reach = "full" }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -102,11 +109,21 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     if (!canvas || !place || !context) return;
 
     const pixels = drawings[name];
+    // The outline behind the picture, if it has one, and the canvas it is filled in on: under the squares, and never read out.
+    const backing = pixels.backing;
+    const back = backing ? document.createElement("canvas") : null;
+    const behind = back?.getContext("2d") ?? null;
+    if (back) {
+      back.className = "pixel-backing";
+      back.setAttribute("aria-hidden", "true");
+      place.insertBefore(back, canvas);
+    }
 
     // How far through the intro the squares are, 0..1. They are whole at 1.
     const state = { intro: 1 };
-    // The colours of the theme on show, by level: at rest and under the pointer.
+    // The colours of the theme on show, by tone: at rest and under the pointer. And what it fills the outline with, if it does.
     let colours = pixels.colours[readTheme()];
+    let fill = backing?.fill[readTheme()];
     // How wide the squares are, in device pixels, and how many of those make a CSS pixel.
     let size = 0;
     let ratio = 1;
@@ -134,6 +151,11 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     const shownX = new Int32Array(pixels.count);
     const shownY = new Int32Array(pixels.count);
     const shownLifted = new Uint8Array(pixels.count);
+    // The outline's cells with no square: where each has its square on the canvas, in device pixels. And every cell's own edges.
+    let hairX: Int32Array = new Int32Array(0);
+    let hairY: Int32Array = new Int32Array(0);
+    let edgeX: Int32Array = new Int32Array(0);
+    let edgeY: Int32Array = new Int32Array(0);
     // Everything the placing depends on, as it last was.
     let laidOut = "";
     // The squares the pointer has lit just now, and for each of them: whether the pointer was on it at the
@@ -158,8 +180,10 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     // A picture that comes together: when each square lands, the seconds since it began, below 0
     // when it is not under way, and how many squares have landed and been drawn.
     const flight = when === "assemble" ? arrivals(pixels) : null;
+    const hairFlight = flight && backing ? arrivalsBehind(pixels, backing) : null;
     let landing = -1;
     let landed = 0;
+    let hairLanded = 0;
     // The hero's picture: its squares as they are drawn, for the particle field, and whether that has them just now.
     const live: MainSquares | null = scaled
       ? null
@@ -173,8 +197,8 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       showMainSquares(live, "drawn");
     };
 
-    /** The colour a square was last drawn in: its level's, for under the pointer or at rest. */
-    const colourOf = (index: number) => (shownLifted[index] ? colours.pointer : colours.rest)[pixels.level[index]];
+    /** The colour a square was last drawn in: its tone's, for under the pointer or at rest. */
+    const colourOf = (index: number) => (shownLifted[index] ? colours.pointer : colours.rest)[pixels.tone[index]];
     /** How much of a square is there, as far as the intro has brought the picture: all of it once that is over. */
     const alphaOf = (index: number) => {
       if (state.intro >= 1) return 1;
@@ -182,8 +206,54 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       return introAlpha(state.intro, pixels.order[index]);
     };
 
+    /** How much of a cell of the outline that has no square is there: it appears as the squares do. */
+    const hairAlphaOf = (k: number) => {
+      if (state.intro >= 1 || !backing) return 1;
+      if (hairFlight) return landing >= hairFlight.at[k] ? 1 : 0;
+      return introAlpha(state.intro, backing.order[k]);
+    };
+    /** One cell of the outline, filled from edge to edge in the colour of the gaps. */
+    const fillCell = (col: number, row: number) => {
+      behind?.fillRect(room + edgeX[col], room + edgeY[row], edgeX[col + 1] - edgeX[col], edgeY[row + 1] - edgeY[row]);
+    };
+    /**
+     * The outline behind the picture, as far as the intro has brought it: every cell inside it
+     * filled, and over that a square in each cell that has none of the picture's. On a theme that
+     * does not fill it, nothing.
+     */
+    const drawBacking = () => {
+      if (!back || !behind || !backing) return;
+      behind.clearRect(0, 0, back.width, back.height);
+      hairLanded = 0;
+      if (hairFlight) while (hairLanded < backing.count && hairFlight.at[hairFlight.order[hairLanded]] <= landing) hairLanded++;
+      if (!fill || size === 0) return;
+      behind.fillStyle = fill.gap;
+      for (let index = 0; index < pixels.count; index++) {
+        if (!backing.inside[pixels.row[index] * pixels.cols + pixels.col[index]]) continue;
+        const alpha = alphaOf(index);
+        if (alpha <= 0) continue;
+        behind.globalAlpha = alpha;
+        fillCell(pixels.col[index], pixels.row[index]);
+      }
+      for (let k = 0; k < backing.count; k++) {
+        const alpha = hairAlphaOf(k);
+        if (alpha <= 0) continue;
+        behind.globalAlpha = alpha;
+        fillCell(backing.col[k], backing.row[k]);
+      }
+      behind.fillStyle = fill.square;
+      for (let k = 0; k < backing.count; k++) {
+        const alpha = hairAlphaOf(k);
+        if (alpha <= 0) continue;
+        behind.globalAlpha = alpha;
+        behind.fillRect(hairX[k], hairY[k], size, size);
+      }
+      behind.globalAlpha = 1;
+    };
+
     /** The whole picture, each square where it is, as far as the intro has brought it. */
     const drawAll = () => {
+      drawBacking();
       context.clearRect(0, 0, canvas.width, canvas.height);
       for (let index = 0; index < pixels.count; index++) {
         const alpha = alphaOf(index);
@@ -258,9 +328,9 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       // Lit: within three cells of the pointer, and for a moment after it has left.
       const near = here ? cellsNear(pixels, px / cell, py / cell) : [];
       for (const index of near) {
-        // A level whose colour is the same under the pointer has nothing to draw.
-        const level = pixels.level[index];
-        if (colours.pointer[level] === colours.rest[level]) continue;
+        // A tone whose colour is the same under the pointer has nothing to draw.
+        const tone = pixels.tone[index];
+        if (colours.pointer[tone] === colours.rest[tone]) continue;
         under[index] = 1;
         if (lit[index]) continue;
         lit[index] = 1;
@@ -430,6 +500,16 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       context.imageSmoothingEnabled = false;
       const squares = placeSquares(pixels, cell, ratio);
       size = squares.size;
+      // The outline's canvas lies exactly under this one, and its cells on the same device pixels.
+      if (back && backing) {
+        back.width = canvas.width;
+        back.height = canvas.height;
+        for (const property of ["left", "top", "width", "height"] as const) back.style[property] = canvas.style[property];
+        const hairs = placeSquares(pixels, cell, ratio, backing);
+        hairX = hairs.x.map((x) => x + room);
+        hairY = hairs.y.map((y) => y + room);
+        ({ x: edgeX, y: edgeY } = placeCells(pixels, cell, ratio));
+      }
       for (let index = 0; index < pixels.count; index++) {
         baseX[index] = squares.x[index] + room;
         baseY[index] = squares.y[index] + room;
@@ -489,10 +569,25 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       if (landing >= ASSEMBLE_SECONDS) return whole();
       state.intro = landing / ASSEMBLE_SECONDS;
       context.globalAlpha = 1;
+      const filling = behind && backing && fill ? fill : null;
+      if (filling && behind) behind.fillStyle = filling.gap;
       while (landed < pixels.count && flight.at[flight.order[landed]] <= landing) {
         const index = flight.order[landed++];
         context.fillStyle = colourOf(index);
         context.fillRect(shownX[index], shownY[index], size, size);
+        // Its cell of the outline lands with it.
+        if (filling && backing?.inside[pixels.row[index] * pixels.cols + pixels.col[index]]) fillCell(pixels.col[index], pixels.row[index]);
+      }
+      // And the cells of the outline that have no square land by the same rule, each whole.
+      if (hairFlight && backing) {
+        while (hairLanded < backing.count && hairFlight.at[hairFlight.order[hairLanded]] <= landing) {
+          const k = hairFlight.order[hairLanded++];
+          if (!filling || !behind) continue;
+          fillCell(backing.col[k], backing.row[k]);
+          behind.fillStyle = filling.square;
+          behind.fillRect(hairX[k], hairY[k], size, size);
+          behind.fillStyle = filling.gap;
+        }
       }
       drawn();
     };
@@ -504,6 +599,7 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       if (flight) {
         landing = 0;
         landed = 0;
+        hairLanded = 0;
         gsap.ticker.add(assemble);
         // Scrolled away from already: the particle field has the squares, and they are whole.
         if (taken) whole();
@@ -572,6 +668,7 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     // The other theme has its own colours. The picture is drawn again in them, each square where it is.
     const stopTheme = subscribeToTheme(() => {
       colours = pixels.colours[readTheme()];
+      fill = backing?.fill[readTheme()];
       drawAll();
       wake();
     });
@@ -599,6 +696,7 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       stopTheme();
       window.removeEventListener("resize", settle);
       media.revert();
+      back?.remove();
     };
   }, [name, when, reach]);
 

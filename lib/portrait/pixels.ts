@@ -6,6 +6,10 @@ import type { Theme } from "../theme.ts";
  * of cells, each empty or filled at one of a few levels. Nothing here reads a photo, and no cell is
  * ever blended with another. What colour a level is depends on the theme: see the palettes below.
  *
+ * On the light theme the picture also has a shape behind it: portrait-silhouette.json, the outline
+ * of his hair and head on the same grid. Every cell inside it is filled, so his hair is a dark
+ * shape and his face reads as a face on paper.
+ *
  * Everything in this file is plain arithmetic, so it can be tested without a browser. The drawing
  * itself is in components/pixel-portrait.tsx.
  */
@@ -24,21 +28,60 @@ export type PixelFile = {
   grid: string[];
 };
 
+/** portrait-silhouette.json, as it is written: one string for each row of the picture's grid, "1" for a cell inside the outline. */
+export type SilhouetteFile = { cols: number; rows: number; grid: string[] };
+
 /** The colours of one theme: for each level of the file, its squares at rest and under the pointer. */
 export type Palette = Record<string, { rest: string; pointer: string }>;
+
+/** What a picture with an outline behind it is drawn by, beyond its own file and palettes. */
+export type Shape = {
+  /** The cells inside the outline. */
+  file: SilhouetteFile;
+  /** For each theme, the colours of the squares that lie inside it. */
+  palettes: Record<Theme, Palette>;
+  /**
+   * For each theme that fills the outline: the colour of a square in a cell that has none of the
+   * picture's, and of the gaps between the cells. A theme left out draws nothing behind the picture.
+   */
+  fill: Partial<Record<Theme, { square: string; gap: string }>>;
+};
+
+/** The outline behind a picture: its cells that have no square of the picture's, and what fills them. */
+export type Backing = {
+  /** For each cell of the grid, row by row, 1 inside the outline. */
+  inside: Uint8Array;
+  /** The cells inside it with no square of the picture's: in the portrait, his hair. Row by row. */
+  count: number;
+  col: Uint16Array;
+  row: Uint16Array;
+  /** When in the intro each of those starts to appear, 0..1, as the picture's squares have it. */
+  order: Float32Array;
+  fill: Shape["fill"];
+};
 
 /** The filled cells of the picture, as columns of numbers, row by row. */
 export type Pixels = {
   cols: number;
   rows: number;
   gapRatio: number;
-  /** For each theme, the colour of each level's squares, at rest and under the pointer. Nothing is at 0. */
+  /**
+   * For each theme, the colour of each tone's squares, at rest and under the pointer. Nothing is at
+   * 0. A tone is a level, for a square outside the picture's outline or in a picture with none,
+   * and a level and `levels` more for a square inside it.
+   */
   colours: Record<Theme, { rest: string[]; pointer: string[] }>;
+  /** The highest level the file's palette has. */
+  levels: number;
   count: number;
   col: Uint16Array;
   row: Uint16Array;
   /** The level the file gives each square. */
   level: Uint8Array;
+  /** The tone each square is drawn in: where its colour is in `colours`. */
+  tone: Uint8Array;
+  /** The outline behind the picture, where it has one. */
+  backing: Backing | null;
   /** When in the intro each square starts to appear, 0..1: random, and the same on every visit. */
   order: Float32Array;
   /** For each cell of the grid, row by row, the filled cell there, or -1. */
@@ -49,8 +92,8 @@ export type Pixels = {
  * The palettes, one for each theme.
  *
  * Dark is the file's own palette: light squares on the dark page, the brighter the more of him.
- * Light is set here: ink on the light page, the darker the more of him, so his face reads as a
- * face there and not as its negative.
+ * Light is set here, further down: forest ink and oat paper, with his hair filled in behind the
+ * squares, so his face reads as a face there and not as its negative.
  */
 
 /**
@@ -75,15 +118,66 @@ export function darkPalette(palette: Record<string, string>, level2 = LEVEL2_COL
   );
 }
 
-/**
- * The light theme's palette. Level 2 is his face, level 1 the edges around it. Under the pointer a
- * square is drawn one step darker, and the darkest stays as it is. The file's grid has no other
- * level. One that did would be refused, not guessed at.
+/*
+ * The light theme: forest ink on oat paper, as app/globals.css has them in --ink and --ground.
+ * How much of him a level shows is its brightness, 0..1: the approved light prototype's own tones
+ * for the two levels the file uses. A level with none here is refused, not guessed at.
+ *
+ * Inside the outline of his hair and head a cell is dark unless he is lit there: a square runs
+ * from ink to paper by its brightness, and a cell with no square is ink. Outside it the paper
+ * shows, and a square runs from paper to ink. So his face is paper in a dark shape: a face, and
+ * never its negative. The gaps between the cells inside are ink at GRID_LINE of its strength,
+ * which shows as the thin grid the prototype drew over his hair.
  */
-export const LIGHT_PALETTE: Palette = {
-  "1": { rest: "#8A817D", pointer: "#5D5856" },
-  "2": { rest: "#2A2523", pointer: "#2A2523" },
-};
+export const LIGHT_PAPER = "#F2EBDC";
+export const LIGHT_INK = "#144333";
+export const LIGHT_BRIGHTNESS: Record<string, number> = { "1": 0.68, "2": 0.96 };
+export const GRID_LINE = 0.86;
+
+/** A colour this far from one to another, as "#RRGGBB". */
+export function blend(from: string, to: string, share: number): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16);
+  return `#${[1, 3, 5]
+    .map((at) =>
+      Math.round(channel(from, at) + (channel(to, at) - channel(from, at)) * share)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")
+    .toUpperCase()}`;
+}
+
+/**
+ * A light palette: each level `from` one colour `to` another by its brightness. Under the pointer
+ * a square is drawn as the next level up, more of him, and the highest stays as it is.
+ */
+function lightPalette(from: string, to: string): Palette {
+  const levels = Object.keys(LIGHT_BRIGHTNESS).sort();
+  return Object.fromEntries(
+    levels.map((level, at) => [
+      level,
+      {
+        rest: blend(from, to, LIGHT_BRIGHTNESS[level]),
+        pointer: blend(from, to, LIGHT_BRIGHTNESS[levels[Math.min(at + 1, levels.length - 1)]]),
+      },
+    ]),
+  );
+}
+
+/** The light theme's squares outside the outline, and in a picture with none: ink on paper, the more of him the darker. */
+export const LIGHT_PALETTE: Palette = lightPalette(LIGHT_PAPER, LIGHT_INK);
+/** The light theme's squares inside the outline: paper in the dark shape, the more of him the lighter. */
+export const LIGHT_INSIDE: Palette = lightPalette(LIGHT_INK, LIGHT_PAPER);
+/** What fills the outline on the light theme: ink in the cells with no square, and the grid between the cells. */
+export const LIGHT_FILL = { square: LIGHT_INK, gap: blend(LIGHT_PAPER, LIGHT_INK, GRID_LINE) };
+
+/**
+ * The portrait's outline and what it is drawn by. The dark theme draws nothing behind the picture,
+ * and its squares are the same colour inside the outline as outside it.
+ */
+export function portraitShape(file: SilhouetteFile, palette: Record<string, string>): Shape {
+  return { file, palettes: { dark: darkPalette(palette), light: LIGHT_INSIDE }, fill: { light: LIGHT_FILL } };
+}
 
 /** A square is this share of its cell across. At a cell of 14 pixels: 11, with 2 before it and 1 after. */
 export const SIDE = 11 / 14;
@@ -113,12 +207,26 @@ export const HOME = 0.1;
 /**
  * Reads the file into the list of its filled cells. Done once. A file that does not say what it
  * should is refused, and so is a grid with a level one of the palettes has no colour for.
+ *
+ * With a `shape`, the picture has an outline behind it: its squares inside the outline take that
+ * shape's colours, and the cells inside it that have no square are listed as its backing.
  */
-export function readPixels(file: PixelFile, palettes: Record<Theme, Palette> = { dark: darkPalette(file.palette), light: LIGHT_PALETTE }): Pixels {
+export function readPixels(
+  file: PixelFile,
+  palettes: Record<Theme, Palette> = { dark: darkPalette(file.palette), light: LIGHT_PALETTE },
+  shape?: Shape,
+): Pixels {
   const { cols, rows, grid, palette, gapRatio } = file;
   if (grid.length !== rows) throw new Error(`The grid has ${grid.length} rows, not ${rows}`);
+  if (shape && (shape.file.cols !== cols || shape.file.rows !== rows || shape.file.grid.length !== rows)) {
+    throw new Error(`The outline is not on the picture's grid of ${cols} by ${rows}`);
+  }
   const top = Math.max(...Object.keys(palette).map(Number));
-  const list = (theme: Theme, state: "rest" | "pointer") => Array.from({ length: top + 1 }, (_, level) => palettes[theme][level]?.[state] ?? "");
+  // The tones: the levels, and after them the levels again for the squares inside the outline.
+  const list = (theme: Theme, state: "rest" | "pointer") => [
+    ...Array.from({ length: top + 1 }, (_, level) => palettes[theme][level]?.[state] ?? ""),
+    ...(shape ? Array.from({ length: top }, (_, level) => shape.palettes[theme][level + 1]?.[state] ?? "") : []),
+  ];
   const colours = {
     dark: { rest: list("dark", "rest"), pointer: list("dark", "pointer") },
     light: { rest: list("light", "rest"), pointer: list("light", "pointer") },
@@ -126,33 +234,62 @@ export function readPixels(file: PixelFile, palettes: Record<Theme, Palette> = {
   const col: number[] = [];
   const row: number[] = [];
   const level: number[] = [];
+  const tone: number[] = [];
   const at = new Int32Array(cols * rows).fill(-1);
+  const inside = new Uint8Array(cols * rows);
+  const emptyCol: number[] = [];
+  const emptyRow: number[] = [];
 
   grid.forEach((line, r) => {
     if (line.length !== cols) throw new Error(`Row ${r} has ${line.length} cells, not ${cols}`);
+    if (shape && shape.file.grid[r].length !== cols) throw new Error(`Row ${r} of the outline has ${shape.file.grid[r].length} cells, not ${cols}`);
     for (let c = 0; c < cols; c++) {
-      if (line[c] === "0") continue;
+      const within = shape?.file.grid[r][c] === "1";
+      if (within) inside[r * cols + c] = 1;
+      if (line[c] === "0") {
+        if (within) {
+          emptyCol.push(c);
+          emptyRow.push(r);
+        }
+        continue;
+      }
       if (!palette[line[c]]) throw new Error(`Row ${r} has a cell of level "${line[c]}", which the palette does not have`);
       for (const theme of ["dark", "light"] as const) {
-        if (!palettes[theme][line[c]]) throw new Error(`Row ${r} has a cell of level "${line[c]}", which the ${theme} palette has no colour for`);
+        if (!(within && shape ? shape.palettes : palettes)[theme][line[c]]) {
+          throw new Error(`Row ${r} has a cell of level "${line[c]}", which the ${theme} palette has no colour for`);
+        }
       }
       at[r * cols + c] = col.length;
       col.push(c);
       row.push(r);
       level.push(Number(line[c]));
+      tone.push(Number(line[c]) + (within ? top : 0));
     }
   });
+  const order = (c: number, r: number) => hash(r * 4096 + c, 7);
   return {
     cols,
     rows,
     gapRatio,
     colours,
+    levels: top,
     count: col.length,
     col: Uint16Array.from(col),
     row: Uint16Array.from(row),
     level: Uint8Array.from(level),
-    order: Float32Array.from(col, (c, index) => hash(row[index] * 4096 + c, 7)),
+    tone: Uint8Array.from(tone),
+    order: Float32Array.from(col, (c, index) => order(c, row[index])),
     at,
+    backing: shape
+      ? {
+          inside,
+          count: emptyCol.length,
+          col: Uint16Array.from(emptyCol),
+          row: Uint16Array.from(emptyRow),
+          order: Float32Array.from(emptyCol, (c, index) => order(c, emptyRow[index])),
+          fill: shape.fill,
+        }
+      : null,
   };
 }
 
@@ -169,19 +306,37 @@ export function squareIn(cell: number, gapRatio: number): { side: number; offset
 /**
  * Where the squares go on a canvas that starts at the grid's top left and has `ratio` device pixels
  * to a CSS pixel. Every number is a whole device pixel, so no edge is ever smoothed. All squares
- * are the same size.
+ * are the same size. `cells` is for other cells of the same grid than the picture's own squares:
+ * those of its backing.
  *
  * Where a device pixel is not a whole share of a CSS pixel, rounding moves a square by up to half
  * of one. A square is then never so wide that it could meet the next: at least one device pixel
  * of gap is always left.
  */
-export function placeSquares(pixels: Pixels, cell: number, ratio: number): { size: number; x: Int32Array; y: Int32Array } {
+export function placeSquares(
+  pixels: Pixels,
+  cell: number,
+  ratio: number,
+  cells: { col: ArrayLike<number>; row: ArrayLike<number> } = pixels,
+): { size: number; x: Int32Array; y: Int32Array } {
   const { side, offset } = squareIn(cell, pixels.gapRatio);
   const size = Math.round(side * ratio);
   return {
     size: side < cell ? Math.min(size, Math.floor(cell * ratio) - 1) : size,
-    x: Int32Array.from(pixels.col, (c) => Math.round((c * cell + offset) * ratio)),
-    y: Int32Array.from(pixels.row, (r) => Math.round((r * cell + offset) * ratio)),
+    x: Int32Array.from(cells.col, (c) => Math.round((c * cell + offset) * ratio)),
+    y: Int32Array.from(cells.row, (r) => Math.round((r * cell + offset) * ratio)),
+  };
+}
+
+/**
+ * Where the cells themselves begin on that canvas, in whole device pixels: one number for each
+ * column and each row, and one more for the far edge. A cell runs from its own to the next, so
+ * cells filled side by side leave no seam between them and never overlap.
+ */
+export function placeCells(pixels: Pixels, cell: number, ratio: number): { x: Int32Array; y: Int32Array } {
+  return {
+    x: Int32Array.from({ length: pixels.cols + 1 }, (_, c) => Math.round(c * cell * ratio)),
+    y: Int32Array.from({ length: pixels.rows + 1 }, (_, r) => Math.round(r * cell * ratio)),
   };
 }
 
@@ -251,13 +406,13 @@ export function stillPaths(pixels: Pixels): { width: number; height: number; sid
   const colours = pixels.colours.dark.rest;
   const runs = new Map<string, string[]>();
   for (let index = 0; index < pixels.count; index++) {
-    const colour = colours[pixels.level[index]];
+    const colour = colours[pixels.tone[index]];
     let length = 1;
     while (
       index + 1 < pixels.count &&
       pixels.row[index + 1] === pixels.row[index] &&
       pixels.col[index + 1] === pixels.col[index] + 1 &&
-      colours[pixels.level[index + 1]] === colour
+      colours[pixels.tone[index + 1]] === colour
     ) {
       index++;
       length++;

@@ -71,19 +71,21 @@ export function textGrid(lines: string[][]): string[] {
 }
 
 /**
- * The role's colours: the page's red, #E5202E (--action in app/globals.css), on both themes. Under
- * the pointer, and while pushed out of place, a square goes one step as the portrait's do: brighter
- * on the dark theme, darker on the light one (#C91824, --action-hover). The step on dark is the red
- * a little lighter in the same hue: OKLab lightness 0.08 up, its chroma a tenth less, so it stays in
- * sRGB.
+ * The role's colours: the page's --action in app/globals.css, on each theme. On dark that is the
+ * red #E5202E, and on light the tomato #F2462E. Under the pointer, and while pushed out of place, a
+ * square goes one step as the portrait's do: brighter on the dark theme, darker on the light one,
+ * to that theme's --action-hover: the tomato with a seventh of the forest ink in it. The step on
+ * dark is the red a little lighter in the same hue: OKLab lightness 0.08 up, its chroma a tenth
+ * less, so it stays in sRGB.
  */
 export const ROLE_RED = "#E5202E";
+export const ROLE_TOMATO = "#F2462E";
 export const ROLE_PALETTES: Record<Theme, Palette> = {
   dark: { "1": { rest: ROLE_RED, pointer: "#F95351" } },
-  light: { "1": { rest: ROLE_RED, pointer: "#C91824" } },
+  light: { "1": { rest: ROLE_TOMATO, pointer: "#D3462F" } },
 };
 
-/** Lines of words as a picture file: one level, in red, with the portrait's gap in each cell. */
+/** Lines of words as a picture file: one level, in the page's action colour, with the portrait's gap in each cell. */
 export function textFile(lines: string[][], gapRatio: number): PixelFile {
   const grid = textGrid(lines);
   return { cols: grid[0].length, rows: grid.length, background: "", gapRatio, palette: { "1": ROLE_RED }, grid };

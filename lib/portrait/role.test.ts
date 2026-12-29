@@ -14,6 +14,7 @@ import {
   ROLE_PALETTES,
   ROLE_RED,
   ROLE_SCALE,
+  ROLE_TOMATO,
   roleWords,
   textFile,
   textGrid,
@@ -102,15 +103,19 @@ describe("textGrid", () => {
 });
 
 describe("the role's colours", () => {
-  test("are the page's red at rest on both themes", () => {
+  test("are the page's action colour at rest: red on dark, tomato on light", () => {
     assert.equal(ROLE_RED, "#E5202E");
+    assert.equal(ROLE_TOMATO, "#F2462E");
     assert.equal(line.colours.dark.rest[1], "#E5202E");
-    assert.equal(line.colours.light.rest[1], "#E5202E");
+    assert.equal(line.colours.light.rest[1], "#F2462E");
+    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8");
+    const light = css.slice(css.indexOf('[data-theme="light"] {'));
+    assert.match(light.slice(0, light.indexOf("}")), /--action: #f2462e;/);
   });
 
   test("go one step as the portrait's do: brighter on dark, darker on light", () => {
     assert.ok(brightness(line.colours.dark.pointer[1]) > brightness(ROLE_RED));
-    assert.ok(brightness(line.colours.light.pointer[1]) < brightness(ROLE_RED));
+    assert.ok(brightness(line.colours.light.pointer[1]) < brightness(ROLE_TOMATO));
   });
 
   test("use the portrait's gap in every cell, so the squares are the same size", () => {

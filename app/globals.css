@@ -41,31 +41,40 @@
   --glow-strength: 1;
 }
 
-/* Cool rose stone with oxblood ink. The glow becomes a low blush behind the shoulders. */
+/*
+ * Oat paper with forest ink and tomato for actions. The greys and the hover are those mixed: no
+ * new colour. What is left from before is the white on a button, the monitor's light and the
+ * violet. Tomato is 3.1:1 on the paper, so like the red it is for fills, underlines and large
+ * type. The glow is a faint warmth in the paper.
+ */
 [data-theme="light"] {
   color-scheme: light;
-  --ground: #ebe4e4;
-  --raised: #f8f4f3;
-  --ink: #24090d;
-  --dot-peak: #24090d;
+  --ground: #f2ebdc;
+  /* The paper itself: a panel stands out by its border and its shadow. */
+  --raised: #f2ebdc;
+  --ink: #144333;
+  --dot-peak: #144333;
   /* On paper the light can only colour: a deeper pink-violet, so tinted ink still reads as ink. */
   --screen-light: #a440b8;
   --screen-glow: 190 90 200;
   --screen-strength: 0.5;
-  --muted: #5f454a;
-  /* The same warm grey, darker for paper: 5.4:1 on the ground, 6.2:1 on --raised. */
-  --secondary: #665952;
-  --line: #cbb9ba;
-  --action: #e5202e;
-  --action-hover: #c91824;
+  /* The ink with a fifth of the paper in it: 5.5:1 on the ground. */
+  --muted: #406555;
+  /* The ink with a quarter of the paper in it: 4.8:1 on the ground. */
+  --secondary: #4c6d5d;
+  /* The paper with a fifth of the ink in it. */
+  --line: #c6c9ba;
+  --action: #f2462e;
+  /* The tomato with a seventh of the ink in it. */
+  --action-hover: #d3462f;
   --on-action: #ffffff;
-  /* On paper #e5202e is 3.7:1, so numbers take the same red a step darker: 4.9:1. */
-  --number: #c21522;
+  /* Numbers take the tomato as it is. It is 3.1:1 on the paper: enough for large type only. */
+  --number: #f2462e;
   --violet: #b79cff;
-  --focus-edge: #24090d;
-  --glow-core: 229 32 46;
-  --glow-wash: 229 32 46;
-  --glow-strength: 0.46;
+  --focus-edge: #144333;
+  --glow-core: 242 70 46;
+  --glow-wash: 242 70 46;
+  --glow-strength: 0.2;
 }
 
 @theme {
@@ -381,6 +390,8 @@
     --front-yields: 1;
     /* 1 while the particle field has the portrait's squares and draws them itself. */
     --taken: 0;
+    /* From 0 to 1 over the first of the scroll, while the particle flow fades and before the squares leave. */
+    --parted: 0;
 
     position: relative;
     /* On phones the portrait's square is wider than the screen. Nothing may spill out and add scrolling. */
@@ -437,7 +448,11 @@
    * The portrait in square pixels. Its place is as tall as the grid at the hero's cell, and as wide
    * as the square, so PixelPortrait finds that cell in it and puts the grid in the middle, across, on
    * whole device pixels. Nothing is painted behind the squares, so the page and its glow show
-   * between them. It is hidden while the particle field draws them.
+   * between them. They are hidden while the particle field draws them.
+   *
+   * On the light theme his hair is filled in behind the squares, on a canvas of its own under
+   * theirs. The field does not draw that: it fades as the page starts to scroll, before the
+   * squares leave.
    */
   .portrait-pixels {
     position: absolute;
@@ -445,7 +460,14 @@
     left: var(--frame-x);
     width: var(--frame-size);
     height: calc(var(--rows) * var(--hero-cell));
+  }
+
+  .portrait-pixels > canvas {
     opacity: calc(1 - var(--taken));
+  }
+
+  .portrait-pixels > .pixel-backing {
+    opacity: calc(1 - var(--parted));
   }
 
   /*
@@ -515,7 +537,8 @@
    *
    * On the dark theme its light is added to what lies under it, as light on black is: a pulse
    * brightens the squares of the portrait it crosses. On paper it is ink, and is laid over the page.
-   * lib/flow/palette.ts has the two sets of colours, and says the same of each.
+   * lib/flow/palette.ts has the two sets of colours, and says the same of each. The gold among the
+   * dark theme's is drawn on this canvas alone.
    */
   .hero-flow {
     position: absolute;

@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   arrivals,
+  arrivalsBehind,
   ASSEMBLE_SECONDS,
+  AURA,
   cometAlpha,
+  EDGE,
   flightOf,
   type FlowFrame,
+  type FlowLook,
   GLOWS,
+  HOT,
+  INNER,
   laneOf,
   lehmer,
   makeDots,
@@ -18,6 +24,7 @@ import {
   PHONE_LINES,
   PHONE_SHARE,
   PHONE_VORTEX,
+  PLAIN,
   POINTER_REACH,
   PULSE_EVERY,
   type Pulses,
@@ -26,8 +33,12 @@ import {
   REFERENCE_FRAME,
   RIBBON_DOTS,
   RIBBON_LINES,
+  RIBBON_LIT,
   ribbonFlare,
   ribbonLines,
+  SCAN_TILE,
+  scanAlpha,
+  scanDamp,
   scanLight,
   scanOf,
   SEED_AFTER_VORTEX,
@@ -35,19 +46,46 @@ import {
   seedVortex,
   stepRibbon,
   stepVortex,
+  streakAlpha,
+  SUN,
+  SUN_ALPHA,
   TAP_SECONDS,
   TAPS_KEPT,
   type Tiles,
   VORTEX_COUNT,
+  WARM_FROM,
   wave,
 } from "./flow.ts";
-import { bandAlpha, flowFrame, placeRule, REF_CELL, REF_PORTRAIT, ruleAlpha, RULE_ABOVE, RULE_SHORT, type HeroBox } from "./frame.ts";
-import { FLOW_PALETTES } from "./palette.ts";
+import {
+  bandAlpha,
+  flowFrame,
+  gridCol,
+  gridRow,
+  placeRule,
+  REF_CELL,
+  REF_GRID,
+  REF_PORTRAIT,
+  RULE_BELOW_LEAST,
+  RULE_BELOW_MOST,
+  RULE_LEAST,
+  RULE_ROOM_LEAST,
+  type HeroBox,
+} from "./frame.ts";
+import { channels, FLOW_PALETTES, overlaid, screened } from "./palette.ts";
 import file from "../portrait/portrait-pixels.json" with { type: "json" };
+import silhouette from "../portrait/portrait-silhouette.json" with { type: "json" };
 
 /*
- * The prototype's own arithmetic, copied from its script as it is written there, to hold the port to.
+ * The prototype's own arithmetic, copied from its two scripts as it is written there, to hold the
+ * port to: the dark one's and the light one's. They move everything alike, and differ in how large
+ * they draw a dot and in what colour.
  */
+const DARK = FLOW_PALETTES.dark.look;
+const LIGHT = FLOW_PALETTES.light.look;
+const LOOKS: [string, FlowLook][] = [
+  ["dark", DARK],
+  ["light", LIGHT],
+];
 const pi = Math.PI * 2;
 const cl = (x: number) => Math.max(0, Math.min(1, x));
 const refEase = (x: number) => cl(x) ** 2 * (3 - 2 * cl(x));
@@ -68,7 +106,7 @@ function refPhases(clock: number, taps: number[] = []): number[] {
   const t = (clock % 8) / 8;
   return [(t * 2) % 1, ...taps.map((b) => (clock - b) / 2.35)].filter((x) => x >= 0 && x <= 1);
 }
-function refParticle(parts: number[][], i: number, clock: number, phases: number[]) {
+function refParticle(parts: number[][], i: number, clock: number, phases: number[], dark = true) {
   const t = (clock % 8) / 8;
   const turn = pi * t;
   const wave = refWave(phases);
@@ -85,19 +123,19 @@ function refParticle(parts: number[][], i: number, clock: number, phases: number
   const x = 698 - 680 * d + Z * 0.25;
   const y = 411 + Math.cos(orbit) * radius * perspective + Math.sin(turn + q * 6.28) * 28 * d + (b - 0.5) * (17 + Math.pow(z, 5) * 134) * d;
   const a = cl(q * 6) * cl(d * 16) * cl(x / 95) * (0.19 + 0.72 * depth + 0.14 * v);
-  const r = (0.85 + 1.8 * b + 1.25 * depth) * perspective;
+  const r = dark ? (1.02 + 1.87 * b + 1.24 * depth) * perspective : (1.21 + 2.02 * b + 1.24 * depth) * perspective;
   return {
     x,
     y,
     size: r + band * 0.9,
     alpha: a * (0.9 + 0.65 * band),
-    spark: b > 0.963 || (band > 0.66 && z > 0.55) || (strand === 2 && v > 0.88),
+    spark: b > 0.966 || (band > 0.63 && z > 0.62) || (strand === 2 && v > 0.9),
     glow: b > 0.986 ? a * 0.6 : 0,
     band,
     radius,
   };
 }
-function refRibbonDot(k: number, n: number, clock: number, phases: number[]) {
+function refRibbonDot(k: number, n: number, clock: number, phases: number[], dark = true) {
   const t = (clock % 8) / 8;
   const wave = refWave(phases);
   const j = k / 11;
@@ -108,8 +146,19 @@ function refRibbonDot(k: number, n: number, clock: number, phases: number[]) {
   const spread = 24 + 153 * refEase(d * 1.24);
   const y = 411 + spread * j + Math.sin(phase + 0.88 * j) * d * 49 + Math.sin(d * 4.3) * 19 + p * j * 19;
   const a = cl(d * 12) * cl((1 - d) * 6) * (0.65 + 0.21 * Math.cos(phase + 1.72 * j) + 0.13 * Math.sin(k * 4));
-  const r = 2.6 + 1.05 * Math.cos(phase + j) + p * 2.1;
-  return { x, y, size: r, alpha: a * (1 + 1.18 * p), spark: (k % 5 !== 0 && Math.abs(k) !== 11) || p > 0.73, p };
+  // The dark script holds its middle line and the fifth to either side red: larger, and as strong all along.
+  const red = dark && (k === 0 || Math.abs(k) === 5);
+  const r = (dark ? 2.92 : 3.19) + 0.86 * Math.cos(phase + j) + p * 2.1;
+  return {
+    x,
+    y,
+    size: red ? Math.max(3.55, r + 0.52) : r,
+    alpha: red ? cl(d * 12) * cl((1 - d) * 6) * (0.84 + 0.16 * p) : a * (1 + 1.18 * p),
+    // What its streak is drawn with, and the dot as the site drew every line before the looks.
+    streak: 0.4 * a * p,
+    before: { size: 2.6 + 1.05 * Math.cos(phase + j) + p * 2.1, alpha: a * (1 + 1.18 * p) },
+    p,
+  };
 }
 
 /** Close enough: the port leaves out a pulse's far tails, under a thousandth of its light, and keeps positions as 32-bit numbers. */
@@ -184,24 +233,55 @@ describe("the prototype's numbers", () => {
     }
   });
 
-  test("the colours on dark are the prototype's", () => {
+  test("the colours on dark are the red and gold prototype's", () => {
     const dark = FLOW_PALETTES.dark;
-    assert.equal(dark.dot, "#ff2838");
-    assert.equal(dark.spark, "#ffeddb");
-    assert.equal(dark.scan, "#ff7542");
-    assert.equal(dark.scanAlpha, 0.58);
-    assert.deepEqual(dark.glow, ["#ff3626", "#f2151e66", "#d4031000"]);
-    assert.equal(dark.head, "#fff3e6");
     assert.equal(dark.additive, true);
-    assert.equal(dark.glowStrength, 1);
+    assert.equal(dark.gain, 1.14);
+    assert.deepEqual(dark.look, { vortexSize: 1.02, vortexSizeMore: 1.87, ribbonSize: 2.92, redLines: true });
+    assert.deepEqual([dark.vortex, dark.vortexSpark], ["#ff3028", "#ffdb9d"]);
+    assert.deepEqual([dark.ribbon, dark.ribbonHot, dark.ribbonLow, dark.ribbonRed], ["#e1be7c", "#fff5d8", "#bb8042", "#ff2820"]);
+    assert.deepEqual([dark.streak, dark.streakRed], ["#f6ba63", "#ff3028"]);
+    assert.deepEqual([dark.fly, dark.flySpark, dark.flyTrail], ["#ff3028", "#efdbaf", "#ff3028"]);
+    assert.deepEqual([dark.scan, dark.scanStreak, dark.aura, dark.auraAlpha, dark.sun], ["#ffbe61", "#ff3028", "#ffb348", 0.49, "#fff6dc"]);
+    assert.deepEqual([dark.glow, dark.glowWarm], ["#ff3028", "#ffbc55"]);
+    assert.deepEqual([dark.tail, dark.tailWarm, dark.head], ["#ff3028", "#e5b666", "#efdbaf"]);
   });
 
-  test("on paper nothing is added: the dots are a darker red, and glows are weaker", () => {
+  test("the colours on light are the oat prototype's: forest and tomato, and nothing else", () => {
     const light = FLOW_PALETTES.light;
     assert.equal(light.additive, false);
-    assert.ok(light.glowStrength < 1);
-    const red = (hex: string) => parseInt(hex.slice(1, 3), 16);
-    assert.ok(red(light.dot) < red(FLOW_PALETTES.dark.dot));
+    assert.equal(light.gain, 1.45);
+    assert.deepEqual(light.look, { vortexSize: 1.21, vortexSizeMore: 2.02, ribbonSize: 3.19, redLines: false });
+    assert.deepEqual([light.vortex, light.vortexSpark], ["#f2462e", "#144333"]);
+    assert.deepEqual([light.ribbon, light.ribbonHot, light.ribbonLow], ["#144333", "#f2462e", "#144333"]);
+    assert.deepEqual([light.auraAlpha, light.sun, light.tailWarm, light.head], [0.56, "#f2ebdc", "#144333", "#144333"]);
+    for (const [name, value] of Object.entries(light)) {
+      if (typeof value !== "string") continue;
+      if (name === "rule") assert.equal(value, "rgb(20 67 51 / 0.72)");
+      else assert.ok(["#144333", "#f2462e", "#f2ebdc"].includes(value), `${name} is ${value}`);
+    }
+  });
+
+  test("what turns a dot's colour is the prototype's: a pulse from 0.71, and its brighter colour past 0.77", () => {
+    assert.equal(RIBBON_LIT, 0.71);
+    assert.equal(HOT, 0.77);
+  });
+
+  test("a glow past the portrait is the warm one: from 950 of the prototype's pixels", () => {
+    near(66 + 1640 * WARM_FROM, 950, 1e-9, "on the divider");
+    assert.ok(REFERENCE_FRAME.vx < 950 && REFERENCE_FRAME.rx > 950, "the vortex's side is plain, the ribbon's warm");
+  });
+
+  test("screen and overlay are worked out for the colour under them", () => {
+    // Laid over the page: what the blend gives. Added to it: only what the blend adds.
+    assert.equal(screened("#000000", "#ffbe61", true), "#ffbe61");
+    assert.equal(screened("#ffffff", "#ffbe61", true), "#000000");
+    assert.equal(screened("#144333", "#f2462e", false), "#f37758");
+    const [under, lit, both] = [channels("#c9beba"), channels("#ffbe61"), channels(screened("#c9beba", "#ffbe61", true))];
+    for (let i = 0; i < 3; i++) near(both[i], lit[i] * (1 - under[i]), 0.003, `channel ${i}`);
+    assert.equal(overlaid("#808080", "#ffffff", false), "#ffffff");
+    assert.equal(overlaid("#404040", "#000000", false), "#000000");
+    assert.equal(overlaid("#f2ebdc", "#f2ebdc", true), "#0c1119");
   });
 });
 
@@ -305,22 +385,35 @@ describe("the vortex", () => {
     [7.99, []],
     [13.4, [12.6, 13.1]],
   ] as [number, number[]][]) {
-    test(`is the prototype's at ${clock}s${taps.length ? ", with clicks" : ""}`, () => {
-      const out = makeDots(VORTEX_COUNT);
-      stepVortex(seeds, VORTEX_COUNT, clock, pulsesAt(clock, taps), REFERENCE_FRAME, out);
-      const phases = refPhases(clock, taps);
-      for (let i = 0; i < VORTEX_COUNT; i++) {
-        const ref = refParticle(parts, i, clock, phases);
-        near(out.x[i], ref.x, 0.02, `x of ${i}`);
-        near(out.y[i], ref.y, 0.3, `y of ${i}`);
-        near(out.size[i], ref.size, 5e-3, `size of ${i}`);
-        near(out.alpha[i], ref.alpha, 3e-3, `alpha of ${i}`);
-        near(out.lit[i], ref.glow, 3e-3, `glow of ${i}`);
-        // A spark that depends on the pulse may differ only right at its threshold.
-        if (Math.abs(ref.band - 0.66) > 2e-3) assert.equal(out.spark[i], ref.spark ? 1 : 0, `spark of ${i}`);
-      }
-    });
+    for (const [name, look] of LOOKS) {
+      test(`is the ${name} prototype's at ${clock}s${taps.length ? ", with clicks" : ""}`, () => {
+        const out = makeDots(VORTEX_COUNT);
+        stepVortex(seeds, VORTEX_COUNT, clock, pulsesAt(clock, taps), REFERENCE_FRAME, look, out);
+        const phases = refPhases(clock, taps);
+        for (let i = 0; i < VORTEX_COUNT; i++) {
+          const ref = refParticle(parts, i, clock, phases, look === DARK);
+          near(out.x[i], ref.x, 0.02, `x of ${i}`);
+          near(out.y[i], ref.y, 0.3, `y of ${i}`);
+          near(out.size[i], ref.size, 5e-3, `size of ${i}`);
+          near(out.alpha[i], ref.alpha, 3e-3, `alpha of ${i}`);
+          near(out.lit[i], ref.glow, 3e-3, `glow of ${i}`);
+          // A spark that depends on the pulse may differ only right at its threshold.
+          if (Math.abs(ref.band - 0.63) > 2e-3) assert.equal(out.spark[i], ref.spark ? 1 : 0, `spark of ${i}`);
+        }
+      });
+    }
   }
+
+  test("the two looks move every particle alike", () => {
+    const dark = makeDots(VORTEX_COUNT);
+    const light = makeDots(VORTEX_COUNT);
+    stepVortex(seeds, VORTEX_COUNT, 2.5, pulsesAt(2.5), REFERENCE_FRAME, DARK, dark);
+    stepVortex(seeds, VORTEX_COUNT, 2.5, pulsesAt(2.5), REFERENCE_FRAME, LIGHT, light);
+    assert.deepEqual(light.x, dark.x);
+    assert.deepEqual(light.y, dark.y);
+    assert.deepEqual(light.alpha, dark.alpha);
+    assert.deepEqual(light.spark, dark.spark);
+  });
 
   test("has three strands", () => {
     const strands = new Set<number>();
@@ -333,8 +426,8 @@ describe("the vortex", () => {
     const clock = 0.41 * 0.5 * 4;
     const withPulse = makeDots(VORTEX_COUNT);
     const without = makeDots(VORTEX_COUNT);
-    stepVortex(seeds, VORTEX_COUNT, clock, pulsesAt(clock), REFERENCE_FRAME, withPulse);
-    stepVortex(seeds, VORTEX_COUNT, clock, noPulses(makePulses()), REFERENCE_FRAME, without);
+    stepVortex(seeds, VORTEX_COUNT, clock, pulsesAt(clock), REFERENCE_FRAME, DARK, withPulse);
+    stepVortex(seeds, VORTEX_COUNT, clock, noPulses(makePulses()), REFERENCE_FRAME, DARK, without);
     const phases = refPhases(clock);
     let most = 0;
     // Among the particles the pulse is well on: how large and how strong they are, with it and without.
@@ -361,8 +454,8 @@ describe("the vortex", () => {
     const all = makeDots(VORTEX_COUNT);
     const few = makeDots(VORTEX_COUNT);
     const pulses = pulsesAt(2.2);
-    stepVortex(seeds, VORTEX_COUNT, 2.2, pulses, REFERENCE_FRAME, all);
-    stepVortex(seeds, PHONE_VORTEX, 2.2, pulses, REFERENCE_FRAME, few);
+    stepVortex(seeds, VORTEX_COUNT, 2.2, pulses, REFERENCE_FRAME, DARK, all);
+    stepVortex(seeds, PHONE_VORTEX, 2.2, pulses, REFERENCE_FRAME, DARK, few);
     assert.equal(few.count, PHONE_VORTEX);
     for (let i = 0; i < PHONE_VORTEX; i += 7) assert.equal(few.x[i], all.x[i]);
   });
@@ -384,29 +477,57 @@ describe("the ribbon", () => {
     [5, []],
     [13.4, [12.6]],
   ] as [number, number[]][]) {
-    test(`is the prototype's at ${clock}s${taps.length ? ", with a click" : ""}`, () => {
-      const out = makeDots(RIBBON_LINES * RIBBON_DOTS);
-      stepRibbon(ribbon, clock, pulsesAt(clock, taps), REFERENCE_FRAME, out);
-      const phases = refPhases(clock, taps);
-      assert.equal(out.count, 2001);
-      for (let k = -11; k <= 11; k++) {
-        for (let n = 0; n < 87; n++) {
-          const ref = refRibbonDot(k, n, clock, phases);
-          const at = (k + 11) * 87 + n;
-          near(out.x[at], ref.x, 0.02, `x of ${k}, ${n}`);
-          near(out.y[at], ref.y, 0.1, `y of ${k}, ${n}`);
-          near(out.size[at], ref.size, 6e-3, `size of ${k}, ${n}`);
-          near(out.alpha[at], ref.alpha, 5e-3, `alpha of ${k}, ${n}`);
-          near(out.lit[at], ref.p, 2e-3, `pulse on ${k}, ${n}`);
-          if (Math.abs(ref.p - 0.73) > 2e-3) assert.equal(out.spark[at], ref.spark ? 1 : 0, `spark of ${k}, ${n}`);
+    for (const [name, look] of LOOKS) {
+      test(`is the ${name} prototype's at ${clock}s${taps.length ? ", with a click" : ""}`, () => {
+        const out = makeDots(RIBBON_LINES * RIBBON_DOTS);
+        stepRibbon(ribbon, clock, pulsesAt(clock, taps), REFERENCE_FRAME, look, out);
+        const phases = refPhases(clock, taps);
+        assert.equal(out.count, 2001);
+        for (let k = -11; k <= 11; k++) {
+          // On dark the four red lines at the edges are not the prototype's, which has them gold: they are as the site had every line.
+          const kept = look === DARK && Math.abs(k) >= 10;
+          for (let n = 0; n < 87; n++) {
+            const ref = refRibbonDot(k, n, clock, phases, look === DARK);
+            const at = (k + 11) * 87 + n;
+            near(out.x[at], ref.x, 0.02, `x of ${k}, ${n}`);
+            near(out.y[at], ref.y, 0.1, `y of ${k}, ${n}`);
+            near(out.size[at], kept ? ref.before.size : ref.size, 6e-3, `size of ${k}, ${n}`);
+            near(out.alpha[at], kept ? ref.before.alpha : ref.alpha, 5e-3, `alpha of ${k}, ${n}`);
+            near(out.lit[at], ref.p, 2e-3, `pulse on ${k}, ${n}`);
+            near(streakAlpha(out.plain[at], out.lit[at]), ref.streak, 2e-3, `streak of ${k}, ${n}`);
+          }
         }
-      }
-    });
+      });
+    }
   }
 
-  test("every fifth line and the two outermost are red, the rest cream", () => {
-    const red = [...ribbon.cream].flatMap((cream, line) => (cream ? [] : [line - 11]));
+  test("seven lines are red, as they were: every fifth and the two outermost", () => {
+    const red = [...ribbon.kind].flatMap((kind, line) => (kind === PLAIN ? [] : [line - 11]));
     assert.deepEqual(red, [-11, -10, -5, 0, 5, 10, 11]);
+    const inner = [...ribbon.kind].flatMap((kind, line) => (kind === INNER ? [line - 11] : []));
+    assert.deepEqual(inner, [-5, 0, 5]);
+    const edge = [...ribbon.kind].flatMap((kind, line) => (kind === EDGE ? [line - 11] : []));
+    assert.deepEqual(edge, [-11, -10, 10, 11]);
+  });
+
+  test("on dark the inner red lines are larger and as strong all along, pulse or none", () => {
+    const out = makeDots(RIBBON_LINES * RIBBON_DOTS);
+    const plain = makeDots(RIBBON_LINES * RIBBON_DOTS);
+    stepRibbon(ribbon, 2.5, pulsesAt(2.5), REFERENCE_FRAME, DARK, out);
+    stepRibbon(ribbon, 2.5, pulsesAt(2.5), REFERENCE_FRAME, LIGHT, plain);
+    for (const k of [-5, 0, 5]) {
+      for (let n = 0; n < 87; n++) {
+        const at = (k + 11) * 87 + n;
+        const d = (out.x[at] - REFERENCE_FRAME.rx) / REFERENCE_FRAME.rLength;
+        const ends = cl(d * 12) * cl((1 - d) * 6);
+        assert.ok(out.size[at] >= 3.55 - 1e-6, `size of ${k}, ${n}`);
+        assert.ok(out.alpha[at] >= ends * 0.84 - 1e-4 && out.alpha[at] <= ends + 1e-4, `alpha of ${k}, ${n}`);
+      }
+    }
+    // The light look has no line stand apart: its middle line follows the wave like the rest.
+    let least = 1;
+    for (let n = 20; n < 60; n++) least = Math.min(least, plain.alpha[11 * 87 + n]);
+    assert.ok(least < 0.84);
   });
 
   test("with less room than the prototype's, a lit dot still leaves a gap to the next on its line", () => {
@@ -416,16 +537,17 @@ describe("the ribbon", () => {
     const lit = makeDots(RIBBON_LINES * RIBBON_DOTS);
     const plain = makeDots(RIBBON_LINES * RIBBON_DOTS);
     const roomy = makeDots(RIBBON_LINES * RIBBON_DOTS);
-    stepRibbon(ribbon, 2.5, pulsesAt(2.5), tight, lit);
-    stepRibbon(ribbon, 2.5, noPulses(makePulses()), tight, plain);
-    stepRibbon(ribbon, 2.5, noPulses(makePulses()), { ...tight, rLength: 696 }, roomy);
+    stepRibbon(ribbon, 2.5, pulsesAt(2.5), tight, DARK, lit);
+    stepRibbon(ribbon, 2.5, noPulses(makePulses()), tight, DARK, plain);
+    stepRibbon(ribbon, 2.5, noPulses(makePulses()), { ...tight, rLength: 696 }, DARK, roomy);
     let most = 0;
     let swollen = 0;
     for (let at = 0; at < lit.count; at++) {
       most = Math.max(most, lit.size[at]);
       if (lit.lit[at] > 0.5) swollen++;
-      // A dot no pulse is on is as large as it would be with all the room there is.
-      assert.equal(plain.size[at], roomy.size[at]);
+      // A dot no pulse is on is as large as it would be with all the room there is: but for the largest of an inner red line's, held to the same share.
+      assert.equal(plain.size[at], Math.min(roomy.size[at], Math.fround((5.75 / 8) * gap)));
+      if (ribbon.kind[Math.floor(at / RIBBON_DOTS)] !== INNER) assert.equal(plain.size[at], roomy.size[at]);
     }
     assert.ok(swollen > 50, "the pulse is on the ribbon");
     near(most, (5.75 / 8) * gap, 1e-6, "the largest fills what the prototype's largest did");
@@ -437,8 +559,9 @@ describe("the ribbon", () => {
     assert.equal(few.j[0], -1);
     assert.equal(few.j[PHONE_LINES - 1], 1);
     assert.equal(few.j[(PHONE_LINES - 1) / 2], 0);
-    assert.equal(few.cream[0], 0);
-    assert.equal(few.cream[PHONE_LINES - 1], 0);
+    assert.equal(few.kind[0], EDGE);
+    assert.equal(few.kind[PHONE_LINES - 1], EDGE);
+    assert.equal(few.kind[(PHONE_LINES - 1) / 2], INNER);
   });
 });
 
@@ -611,47 +734,106 @@ describe("where the flow goes on the page", () => {
 });
 
 describe("the divider", () => {
-  test("lies a little above the row of actions and links, from gutter to gutter", () => {
-    // 1440 by 900: the role ends at 791, the tagline's letters start at 825, the row at 827.
-    const rule = placeRule(827, 40, 1400, [
-      { left: 283.5, right: 1156.5, top: 728, bottom: 791.1 },
-      { left: 380, right: 1061, top: 825, bottom: 876 },
-    ]);
-    assert.ok(rule);
-    assert.equal(rule.y, 827 - RULE_ABOVE);
-    assert.equal(rule.from, 40);
-    assert.equal(rule.to, 1400);
-    assert.equal(ruleAlpha(rule, 40), 1);
-    assert.equal(ruleAlpha(rule, 720), 1);
-    assert.equal(ruleAlpha(rule, 1399), 1);
+  test("lies under the row of actions and links, from the row's one edge to its other", () => {
+    // 1440 by 900: the row ends at 879, the hero at 900.
+    const rule = placeRule(879, 900, 40, 1400);
+    assert.deepEqual(rule, { y: 887, from: 40, to: 1400 });
   });
 
-  test("stops short of the role where the role stands on its height, and goes on beyond", () => {
-    // 1905 by 955: the role reaches down to 854, the row starts at 864.
-    const rule = placeRule(864.2, 40, 1865, [{ left: 516, right: 1389, top: 790.9, bottom: 853.9 }]);
-    assert.ok(rule);
-    assert.equal(rule.gapFrom, 516 - RULE_SHORT);
-    assert.equal(rule.gapTo, 1389 + RULE_SHORT);
-    assert.equal(ruleAlpha(rule, 300), 1);
-    assert.equal(ruleAlpha(rule, 516), 0);
-    assert.equal(ruleAlpha(rule, 950), 0);
-    assert.equal(ruleAlpha(rule, 1389), 0);
-    assert.equal(ruleAlpha(rule, 1600), 1);
-    const fading = ruleAlpha(rule, rule.gapFrom - 9);
-    assert.ok(fading > 0 && fading < 1);
+  test("keeps between 8 and 14 pixels under the row, a third of the room there is", () => {
+    assert.equal(RULE_BELOW_LEAST, 8);
+    assert.equal(RULE_BELOW_MOST, 14);
+    assert.equal(placeRule(800, 816, 0, 400)?.y, 808);
+    assert.equal(placeRule(800, 830, 0, 400)?.y, 810);
+    assert.equal(placeRule(800, 840, 0, 400)?.y, 813);
+    assert.equal(placeRule(800, 900, 0, 400)?.y, 814);
   });
 
-  test("moves down, clear of something that ends just over it, where the row leaves room", () => {
-    const rule = placeRule(100, 0, 400, [{ left: 100, right: 300, top: 50, bottom: 82 }]);
+  test("is one unbroken line: it has a start and an end and nothing between", () => {
+    const rule = placeRule(864.2, 955, 40, 1865);
     assert.ok(rule);
-    assert.equal(rule.y, 90);
-    assert.equal(ruleAlpha(rule, 200), 1);
+    assert.deepEqual(Object.keys(rule).sort(), ["from", "to", "y"]);
+    assert.equal(rule.y, Math.round(864.2 + 14));
   });
 
-  test("is left out where no piece of it would be long enough", () => {
-    // A phone 390 wide: the tagline ends right over the row, nearly from gutter to gutter.
-    assert.equal(placeRule(740, 20, 370, [{ left: 44, right: 346, top: 652, bottom: 724 }]), null);
-    // One 360 wide, where the row stands further under the tagline: there the hairline has room.
-    assert.equal(placeRule(636, 20, 340, [{ left: 40, right: 320, top: 534, bottom: 605 }])?.y, 622);
+  test("with little room lies midway between the row and the foot of the hero", () => {
+    // 1366 by 768: the row ends at 760.8, the hero at 768.
+    assert.equal(placeRule(760.8, 768, 38, 1328)?.y, 764);
+    assert.equal(placeRule(800, 812, 0, 400)?.y, 806);
+    assert.equal(placeRule(800, 816, 0, 400)?.y, 808);
+  });
+
+  test("is left out where there is next to no room under the row, or no row to speak of", () => {
+    assert.equal(RULE_ROOM_LEAST, 6);
+    assert.equal(placeRule(800, 805.9, 0, 400), null);
+    assert.ok(placeRule(800, 806, 0, 400));
+    assert.equal(placeRule(800, 900, 0, RULE_LEAST - 1), null);
+  });
+});
+
+describe("the scan", () => {
+  const tiles = portraitTiles();
+
+  test("a tile's light is the prototype's: from the scan on its column, a little from the whole, held back in two places", () => {
+    assert.equal(SCAN_TILE, 4.4);
+    const bell = refBell;
+    for (const [x, y, a, scan] of [
+      [705, 190, 0, 1],
+      [887, 364, 1, 1],
+      [887, 438, 0.5, 0.8],
+      [940, 400, 0.3, 0.6],
+      [1050, 600, 1, 0.2],
+    ]) {
+      const ref = (0.55 * a + 0.035 * scan) * (1 - 0.76 * bell((y - 364) / 26) * bell((x - 887) / 91) - 0.54 * bell((y - 438) / 27) * bell((x - 887) / 65));
+      near(scanAlpha(a, scan) * scanDamp(x, y), ref, 1e-12, `at ${x}, ${y}`);
+    }
+    near(scanDamp(887, 364), 1 - 0.76 - 0.54 * refBell(74 / 27), 1e-12, "most where the picture is most solid");
+    assert.equal(scanDamp(705, 190), 1);
+  });
+
+  test("the light on his face and the glow about him are the prototype's, placed by the picture's own grid", () => {
+    assert.equal(SUN_ALPHA, 0.15);
+    assert.deepEqual(SUN, { x: 887, y: 399, from: 38, to: 160 });
+    assert.equal(AURA.blur, 18);
+    near(AURA.full, 105 + 0.112 * 590, 1e-9, "all of it from");
+    near(AURA.gone, 105 + 0.93 * 590, 1e-9, "none of it from");
+    // The middle of the light is on his face: between his eyes, in the middle columns of the grid.
+    const col = gridCol(SUN.x);
+    const row = gridRow(SUN.y);
+    assert.ok(col > 30 && col < 39, `${col}`);
+    assert.ok(row > 35 && row < 45, `${row}`);
+    near(gridCol(REF_GRID.x + 69 * REF_GRID.cell), 69, 1e-9, "the grid's right edge");
+  });
+
+  test("the cells of his hair land by the squares' rule, on numbers that follow the squares' own", () => {
+    const col: number[] = [];
+    const row: number[] = [];
+    const taken = new Set(Array.from({ length: tiles.count }, (_, i) => tiles.row[i] * tiles.cols + tiles.col[i]));
+    silhouette.grid.forEach((line, r) => {
+      [...line].forEach((cell, c) => {
+        if (cell === "1" && !taken.has(r * tiles.cols + c)) {
+          col.push(c);
+          row.push(r);
+        }
+      });
+    });
+    const cells = { count: col.length, col, row };
+    const behind = arrivalsBehind(tiles, cells);
+    const squares = arrivals(tiles);
+    assert.equal(arrivalsBehind(tiles, cells), behind);
+    assert.equal(behind.at.length, cells.count);
+    for (const at of behind.at) assert.ok(at >= 0.52 && at < ASSEMBLE_SECONDS, `${at}`);
+    // The squares' own numbers are the same with the cells after them.
+    const all = seedTiles(tiles.count + cells.count);
+    const own = seedTiles(tiles.count);
+    for (let i = 0; i < tiles.count; i += 97) assert.equal(all.u[i], own.u[i]);
+    // A cell lands when a square at its place, with its number, would.
+    const rows = Math.max(...Array.from({ length: tiles.count }, (_, i) => tiles.row[i])) + 1;
+    for (let i = 0; i < cells.count; i += 211) {
+      const lane = laneOf(col[i], tiles.cols);
+      const least = 0.52 + 0.63 * lane + 0.36 * all.u[tiles.count + i];
+      assert.ok(behind.at[i] >= least - 1e-6 && behind.at[i] <= least + 0.15 * (rows / 83) + 1e-6, `cell ${i}`);
+    }
+    assert.equal(squares.at.length, tiles.count);
   });
 });
