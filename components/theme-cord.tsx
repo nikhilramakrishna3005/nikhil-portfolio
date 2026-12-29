@@ -5,6 +5,7 @@ import { motionOK } from "@/lib/motion";
 import type { CharmPicture } from "@/lib/nav/charm";
 import { SETTLED, TUG, extension, hanging, released, still, swayed, swing } from "@/lib/nav/cord";
 import type { BarState } from "@/lib/nav/travel";
+import { afterOpening } from "@/lib/opening";
 import { defaultTheme, otherTheme, readTheme, subscribeToTheme, switchTheme } from "@/lib/theme";
 
 type Props = {
@@ -59,9 +60,13 @@ export function ThemeCord({ labels, charm, shape, onHold }: Props) {
 
   useEffect(() => {
     const swaying = sway.current;
-    // The bar is out of sight until the hero has gone. The artwork is made ready meanwhile, so it comes in with the cord and not a frame after it.
-    art.current?.decode?.().catch(() => {});
+    // The bar is out of sight until the hero has gone. The artwork is made ready meanwhile, so it comes in with the cord and not a
+    // frame after it: once the hero's opening is over, which on the home page is still well before the bar is called for.
+    const cancel = afterOpening(() => {
+      art.current?.decode?.().catch(() => {});
+    });
     return () => {
+      cancel();
       cancelAnimationFrame(frame.current);
       cancelAnimationFrame(swaying.frame);
     };

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { arrivals, arrivalsBehind, ASSEMBLE_SECONDS, STEP_MOST } from "@/lib/flow/flow";
 import { gsap, motionOK } from "@/lib/motion";
+import { holdOpening, whenSet, type Opening } from "@/lib/opening";
 import {
   mainCell,
   mainSquaresTaken,
@@ -38,7 +39,9 @@ type Props = {
    * How the squares appear. "load": in no order, as the page loads. "seen": the same, when a
    * picture further down the page first comes on screen. "assemble" is the hero's: the picture
    * comes together as the page loads, each square drawn from the moment it lands in its place,
-   * while ParticleFlow draws the squares still on their way. "none": they are simply there.
+   * while ParticleFlow draws the squares still on their way. Its clock starts once the hero is
+   * set up and the page has nothing else to do, and until it is over the rest of the page waits:
+   * see lib/opening.ts. "none": they are simply there.
    * Everything else about the picture is the same.
    */
   intro?: "load" | "seen" | "assemble" | "none";
@@ -184,6 +187,9 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     let landing = -1;
     let landed = 0;
     let hairLanded = 0;
+    // That picture's opening, from when it is held until it is over, and what calls its start off while it waits.
+    let opening: Opening | null = null;
+    let stopWaiting: (() => void) | null = null;
     // The hero's picture: its squares as they are drawn, for the particle field, and whether that has them just now.
     const live: MainSquares | null = scaled
       ? null
@@ -552,13 +558,25 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
 
     layout();
 
-    /** The picture is whole: every square at home, and from here on they answer the pointer. */
+    /** The picture is whole: every square at home, and from here on they answer the pointer. The rest of the page may start. */
     const whole = () => {
       gsap.ticker.remove(assemble);
+      stopWaiting?.();
+      stopWaiting = null;
+      window.removeEventListener("scroll", leftEarly);
+      if (landing >= 0) performance.mark("hero-assembly-end");
       landing = -1;
       state.intro = 1;
       drawAll();
+      opening?.over();
+      opening = null;
       wake();
+    };
+    /** The page has started to scroll before the picture was whole: it is whole at once. */
+    const leftEarly = () => {
+      if (window.scrollY <= 0) return;
+      played = true;
+      whole();
     };
     // Each frame while the picture comes together: the squares that have landed since the last one
     // are drawn, at home and whole. A frame never counts for more than a moment, so a busy page
@@ -600,12 +618,39 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
         landing = 0;
         landed = 0;
         hairLanded = 0;
+        performance.mark("hero-assembly-start");
         gsap.ticker.add(assemble);
+        // What moves with the picture is told its clock has started, after the picture's own step
+        // is in line: each frame the picture moves on first, and the rest is drawn to match.
+        opening?.begun();
         // Scrolled away from already: the particle field has the squares, and they are whole.
         if (taken) whole();
         return;
       }
       intro = gsap.to(state, { intro: 1, duration: INTRO_SECONDS, ease: "none", onUpdate: drawAll, onComplete: wake });
+    };
+
+    /**
+     * The picture that comes together waits for its moment: until the hero is set up, a frame of
+     * it has been drawn and the thread is free. It holds the opening from now, so nothing else on
+     * the page starts work under it. A page that is scrolled away from already has nothing to play.
+     *
+     * Three marks go on the browser's performance timeline, for measuring: "hero-assembly-held"
+     * here, "hero-assembly-start" when the clock starts and "hero-assembly-end" when the picture is whole.
+     */
+    const wait = () => {
+      if (taken || window.scrollY > 0) {
+        played = true;
+        whole();
+        return;
+      }
+      opening = holdOpening();
+      performance.mark("hero-assembly-held");
+      window.addEventListener("scroll", leftEarly, { passive: true });
+      stopWaiting = whenSet(() => {
+        stopWaiting = null;
+        appear();
+      });
     };
 
     // Where motion is welcome the squares fade in, once, and then answer the pointer.
@@ -617,6 +662,7 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
         state.intro = 0;
         drawAll();
         if (when === "seen") due = true;
+        else if (flight) wait();
         else appear();
       }
       window.addEventListener("pointermove", move, { passive: true });
@@ -632,7 +678,12 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
         due = false;
         intro?.kill();
         gsap.ticker.remove(assemble);
+        stopWaiting?.();
+        stopWaiting = null;
+        window.removeEventListener("scroll", leftEarly);
         landing = -1;
+        opening?.over();
+        opening = null;
         gsap.ticker.remove(step);
         ticking = false;
         window.removeEventListener("pointermove", move);
@@ -680,7 +731,10 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       : watchMainSquaresTaken((away) => {
           taken = away;
           // The page has started to scroll before the picture was whole: it is whole at once.
-          if (away && landing >= 0) whole();
+          if (away && (landing >= 0 || opening)) {
+            played = true;
+            whole();
+          }
           wake();
         });
 

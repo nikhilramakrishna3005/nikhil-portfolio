@@ -57,6 +57,7 @@ import {
 import { bandAlpha, flowFrame, gridCol, gridRow, REF_GRID, ruleAt, type Rule } from "@/lib/flow/frame";
 import { channels, FLOW_PALETTES, overlaid, screened } from "@/lib/flow/palette";
 import { gsap, motionOK } from "@/lib/motion";
+import { openingWaits, settingUp, watchOpening } from "@/lib/opening";
 import { mainSquares, mainSquaresTaken, watchMainSquares, type MainSquares } from "@/lib/portrait/main-picture";
 import { picture } from "@/lib/portrait/picture";
 import { squareIn } from "@/lib/portrait/pixels";
@@ -229,9 +230,10 @@ function blurred(values: Float32Array, wide: number, tall: number, spread: numbe
 
 /**
  * Sets the flow going on its canvas, over the hero it lies in. What it returns stops it and lets
- * go of everything it held.
+ * go of everything it held. `set` is called once everything the first frame needs has been made:
+ * the seeds, the theme's pictures, and the lights for the portrait where the page has put it.
  */
-function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRenderingContext2D): () => void {
+function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRenderingContext2D, set: () => void): () => void {
   // The picture's squares, and after them the cells of his hair: what makes each fly as it does,
   // when it lands, where its column is across the scan and how far the scan is held back on it.
   const seeds = seedVortex();
@@ -274,6 +276,9 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
   let top = 0;
   let left = 0;
   let lead = 0;
+  // How far the page is scrolled, as last read. While the portrait comes together it is not read
+  // again: the page has not moved since, or the portrait would be whole.
+  let scrollTop = window.scrollY;
   let ox = 0;
   let oy = 0;
   let gridX = 0;
@@ -695,9 +700,10 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
 
   /**
    * One frame. `still` is the frame for where nothing may move: the vortex and the ribbon as
-   * they stand at one moment, faint, with no pulse on them.
+   * they stand at one moment, faint, with no pulse on them. `rehearsed` is the frame the portrait's
+   * clock will start on, drawn before it has: see rehearse.
    */
-  const draw = (still: boolean) => {
+  const draw = (still: boolean, rehearsed = false) => {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.globalCompositeOperation = "source-over";
     context.clearRect(0, 0, canvas.width / ratio, canvas.height / ratio);
@@ -706,7 +712,7 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     const strength = still ? palette.still : 1;
     const squares = mainSquares();
     const placed = squares && squares.size > 0 ? squares : null;
-    const landing = !still && placed ? placed.landing : -1;
+    const landing = rehearsed ? 0 : !still && placed ? placed.landing : -1;
     if (still) noPulses(pulses);
     else readPulses(clock, taps, pulses);
     batch.clear();
@@ -715,7 +721,7 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     // The pointer, in the hero's own pixels. Its reach is the prototype's, at the portrait's scale.
     const pointing = !still && pointerOn;
     const px = pointerX - left;
-    const py = pointerY - (top - window.scrollY);
+    const py = pointerY - (top - (landing >= 0 ? scrollTop : window.scrollY));
     const reach = POINTER_REACH * frame.unit * frame.unit;
 
     // Soft light behind the vortex.
@@ -768,7 +774,8 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
       canvas.width = wide;
       canvas.height = tall;
     }
-    top = box.top + window.scrollY;
+    scrollTop = window.scrollY;
+    top = box.top + scrollTop;
     left = box.left;
     lead = box.height;
 
@@ -829,9 +836,22 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     if (!moving) draw(true);
   };
 
+  /**
+   * The frame the portrait's clock will start on, drawn once while the clock still waits and wiped
+   * in the same turn, so none of it is ever shown. The first time a frame is drawn the browser is
+   * still making the code that draws it fast, and that takes several frames' time on a slow
+   * machine. Spent here, it is no part of the portrait coming together.
+   */
+  const rehearse = () => {
+    if (!moving || !frame || !openingWaits()) return;
+    draw(false, true);
+    context.clearRect(0, 0, canvas.width / ratio, canvas.height / ratio);
+  };
+
   /** How far the flow has faded as the page scrolls away from the hero: only where the particle field takes the portrait on. */
   const part = () => {
-    const next = mainSquaresTaken() && lead > 0 ? clamp01((window.scrollY - top) / (PARTING * lead)) : 0;
+    scrollTop = window.scrollY;
+    const next = mainSquaresTaken() && lead > 0 ? clamp01((scrollTop - top) / (PARTING * lead)) : 0;
     if (next === parting) return;
     parting = next;
     canvas.style.opacity = next > 0 ? (1 - next).toFixed(3) : "";
@@ -841,9 +861,12 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
   // Each frame: the clock moves on by the time that has passed, and the flow is drawn as it is
   // then. While the portrait comes together the clock is the portrait's, so the two keep step.
   const tick = (_time: number, elapsed: number) => {
-    part();
-    if (parting >= 1) return sync();
     const landing = mainSquares()?.landing ?? -1;
+    // While the portrait comes together the page stands where it was, so nothing about it is read.
+    if (landing < 0) {
+      part();
+      if (parting >= 1) return sync();
+    }
     if (landing >= 0) {
       clock = landing;
       began = true;
@@ -853,9 +876,13 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     while (taps.length > 0 && clock - taps[0] > TAP_SECONDS) taps.shift();
     draw(false);
   };
-  /** Frames are drawn only while there is something to see: in motion, on screen, in a tab being looked at, not faded out. */
+  /**
+   * Frames are drawn only while there is something to see: in motion, on screen, in a tab being
+   * looked at, not faded out. And not before the portrait's clock has started, where it has one
+   * to wait for: the flow and the portrait begin on the same frame.
+   */
   const sync = () => {
-    const run = moving && onScreen && !document.hidden && parting < 1;
+    const run = moving && onScreen && !document.hidden && parting < 1 && !openingWaits();
     if (run === ticking) return;
     ticking = run;
     if (run) gsap.ticker.add(tick);
@@ -931,9 +958,17 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     };
   });
 
-  // The hero's size is reported once as soon as it is watched, and that first report lays everything out.
-  const sized = new ResizeObserver(layout);
+  // The hero's size is reported once as soon as it is watched, and that first report lays everything
+  // out. With it the flow has all its first frame needs.
+  let tried = false;
+  const sized = new ResizeObserver(() => {
+    layout();
+    if (!tried) rehearse();
+    tried = true;
+    set();
+  });
   sized.observe(hero);
+  const stopOpening = watchOpening(sync);
   const seen = new IntersectionObserver((entries) => {
     onScreen = entries[entries.length - 1].isIntersecting;
     sync();
@@ -961,6 +996,7 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     seen.disconnect();
     stopTheme();
     stopSquares();
+    stopOpening();
     media.revert();
   };
 }
@@ -996,14 +1032,17 @@ export function ParticleFlow() {
     const context = canvas?.getContext("2d");
     if (!canvas || !hero || !context) return;
     // Set going a frame after the page has come alive, not while it does: the work of starting is
-    // then a frame's work, and none of it holds up the page becoming usable.
+    // then a frame's work, and none of it holds up the page becoming usable. The portrait's clock
+    // waits for it to be done, so none of it is done while the portrait comes together.
+    const set = settingUp();
     let stop: (() => void) | undefined;
     const wait = requestAnimationFrame(() => {
-      stop = start(canvas, hero, context);
+      stop = start(canvas, hero, context, set);
     });
     return () => {
       cancelAnimationFrame(wait);
       stop?.();
+      set();
     };
   }, []);
 

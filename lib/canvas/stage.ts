@@ -1,4 +1,4 @@
-import { readColor, readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
+import { readColors, readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
 import { blend, DARK, LIGHT, type RGB, type Tones } from "./kit";
 
 /**
@@ -43,17 +43,16 @@ const STALL = 0.05;
 const MAX_RATIO = 2;
 const MAX_PIXELS = 6_000_000;
 
-const bytes = (theme: Theme, token: string): RGB => readColor(theme, token).map((v) => Math.round(v * 255)) as unknown as RGB;
+/** The tokens a picture is drawn in. Those after the first four are only read on the dark theme: on paper they are mixed here. */
+const TOKENS = ["--ground", "--ink", "--action", "--gold", "--soft", "--rule", "--panel"];
 
-/** The page's tokens on a theme, as the pictures want them. */
+/** The page's tokens on a theme, as the pictures want them. All of them are read from the page together. */
 export function readTones(theme: Theme): Tones {
   const fallback = theme === "light" ? LIGHT : DARK;
   try {
-    const ground = bytes(theme, "--ground");
-    const ink = bytes(theme, "--ink");
-    const red = bytes(theme, "--action");
-    const gold = bytes(theme, "--gold");
     const light = theme === "light";
+    const read = readColors(theme, light ? TOKENS.slice(0, 4) : TOKENS).map((colour) => colour.map((v) => Math.round(v * 255)) as unknown as RGB);
+    const [ground, ink, red, gold, soft, rule, panel] = read;
     return {
       theme,
       light,
@@ -61,9 +60,9 @@ export function readTones(theme: Theme): Tones {
       ink,
       red,
       gold,
-      soft: light ? blend(ink, ground, 0.22) : bytes(theme, "--soft"),
-      rule: light ? blend(ground, ink, 0.4) : bytes(theme, "--rule"),
-      panel: light ? blend(ground, ink, 0.06) : bytes(theme, "--panel"),
+      soft: light ? blend(ink, ground, 0.22) : soft,
+      rule: light ? blend(ground, ink, 0.4) : rule,
+      panel: light ? blend(ground, ink, 0.06) : panel,
       glowGold: light ? red : gold,
       glowRed: red,
     };
