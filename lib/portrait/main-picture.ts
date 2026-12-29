@@ -26,6 +26,12 @@ export type MainSquares = {
   lifted: Uint8Array;
   /** How far through appearing the picture is, 0..1. See introAlpha in pixels.ts. */
   intro: number;
+  /**
+   * While the picture is still coming together: the seconds since it began. Each square is drawn
+   * here from the moment it lands, see arrivals in lib/flow/flow.ts, and the particle flow draws
+   * the others on their way. Below 0 once all are there.
+   */
+  landing: number;
 };
 
 /** What has changed: where the squares belong, or only how they are drawn just now. */

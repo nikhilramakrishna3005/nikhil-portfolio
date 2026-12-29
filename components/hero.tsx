@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Arrow } from "@/components/arrow";
+import { ParticleFlow } from "@/components/particle-flow";
 import { PixelPortrait } from "@/components/pixel-portrait";
 import { pixelGrid, PixelStill } from "@/components/pixel-still";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -27,10 +28,13 @@ const heroGrid = {
 } as CSSProperties;
 
 /**
- * Three layers: the name at the back, the portrait over it, the rest of the text in front.
- * Sizes and positions are set in app/globals.css under "Hero". The portrait is drawn in square
- * pixels by PixelPortrait, in the middle of .portrait-pixels. As the page scrolls FieldStage takes
- * those squares over where they are and carries them to the desk.
+ * Four layers: the name at the back, the portrait over it, the particle flow over that, and the
+ * rest of the text in front. Sizes and positions are set in app/globals.css under "Hero". The
+ * portrait is drawn in square pixels by PixelPortrait, in the middle of .portrait-pixels: as the
+ * page loads its squares fly in from the left and it comes together. ParticleFlow draws them on
+ * their way, and from then on the vortex that runs into the portrait, the ribbon that leaves it and
+ * the divider over the links at the foot. As the page scrolls the flow fades, and FieldStage takes
+ * the squares over where they are and carries them to the desk.
  *
  * Under his collar his role is drawn in the same kind of squares, in red, at a cell of its own
  * about 30% larger than the portrait's. Its words are in the page as text for screen readers and
@@ -52,7 +56,7 @@ export function Hero() {
 
       <div className="portrait-stage">
         <div className="portrait-pixels">
-          <PixelPortrait label={site.pixelPortrait} />
+          <PixelPortrait label={site.pixelPortrait} intro="assemble" />
           {/* The same squares as an SVG, for a browser that runs no script. */}
           <PixelStill label={site.pixelPortrait} />
         </div>
@@ -60,12 +64,15 @@ export function Hero() {
           <span className="sr-only">{site.role}</span>
           {shapes.map((shape) => (
             <span key={shape} className="role-pixels" data-shape={shape} aria-hidden="true">
-              <PixelPortrait picture={`role-${shape}`} pointer="scaled" />
+              <PixelPortrait picture={`role-${shape}`} intro="none" pointer="scaled" />
               <PixelStill picture={`role-${shape}`} />
             </span>
           ))}
         </p>
       </div>
+
+      {/* Drawn over the portrait and under the text. It is decoration: nothing in it is said aloud. */}
+      <ParticleFlow />
 
       <div className="hero-front">
         <p className="hero-tagline">

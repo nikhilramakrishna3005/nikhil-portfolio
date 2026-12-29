@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { arrivals, ASSEMBLE_SECONDS, STEP_MOST } from "@/lib/flow/flow";
 import { gsap, motionOK } from "@/lib/motion";
 import {
   mainCell,
@@ -33,10 +34,13 @@ type Props = {
   /** What is drawn: the portrait, or his role in the same squares. */
   picture?: DrawingName;
   /**
-   * When the squares appear: as the page loads, or, for a picture further down the page, when it
-   * first comes on screen. Everything else about the picture is the same.
+   * How the squares appear. "load": in no order, as the page loads. "seen": the same, when a
+   * picture further down the page first comes on screen. "assemble" is the hero's: the picture
+   * comes together as the page loads, each square drawn from the moment it lands in its place,
+   * while ParticleFlow draws the squares still on their way. "none": they are simply there.
+   * Everything else about the picture is the same.
    */
-  intro?: "load" | "seen";
+  intro?: "load" | "seen" | "assemble" | "none";
   /**
    * How far the pointer reaches into the picture and pushes its squares. "full" is the hero's: the
    * lengths as they are written, in pixels. That picture is the page's main one: the particle
@@ -69,7 +73,8 @@ const SEEN = 0.35;
  *
  * Every square lies on whole device pixels and is filled in one colour of the theme's palette, so
  * its edges are never smoothed. The squares appear in no order when the page loads, or when the
- * picture first comes on screen if it is asked to wait for that. After that they answer the
+ * picture first comes on screen if it is asked to wait for that. The hero's come together instead:
+ * they fly in from the left, and each is drawn here once it has landed. After that they answer the
  * pointer, or a finger moving on the screen:
  *   - those within three cells of it are drawn in their palette's colour for that: a step brighter
  *     on the dark theme, a step darker on the light one;
@@ -150,26 +155,38 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     let due = false;
     let intro: gsap.core.Tween | null = null;
     let timer = 0;
+    // A picture that comes together: when each square lands, the seconds since it began, below 0
+    // when it is not under way, and how many squares have landed and been drawn.
+    const flight = when === "assemble" ? arrivals(pixels) : null;
+    let landing = -1;
+    let landed = 0;
     // The hero's picture: its squares as they are drawn, for the particle field, and whether that has them just now.
     const live: MainSquares | null = scaled
       ? null
-      : { canvas, ratio: 1, cell: 0, size: 0, homeX: baseX, homeY: baseY, x: shownX, y: shownY, lifted: shownLifted, intro: 1 };
+      : { canvas, ratio: 1, cell: 0, size: 0, homeX: baseX, homeY: baseY, x: shownX, y: shownY, lifted: shownLifted, intro: 1, landing: -1 };
     let taken = !scaled && mainSquaresTaken();
     /** Says that the squares are drawn differently now, if anything is listening. */
     const drawn = () => {
       if (!live || live.size === 0) return;
       live.intro = state.intro;
+      live.landing = landing;
       showMainSquares(live, "drawn");
     };
 
     /** The colour a square was last drawn in: its level's, for under the pointer or at rest. */
     const colourOf = (index: number) => (shownLifted[index] ? colours.pointer : colours.rest)[pixels.level[index]];
+    /** How much of a square is there, as far as the intro has brought the picture: all of it once that is over. */
+    const alphaOf = (index: number) => {
+      if (state.intro >= 1) return 1;
+      if (flight) return landing >= flight.at[index] ? 1 : 0;
+      return introAlpha(state.intro, pixels.order[index]);
+    };
 
     /** The whole picture, each square where it is, as far as the intro has brought it. */
     const drawAll = () => {
       context.clearRect(0, 0, canvas.width, canvas.height);
       for (let index = 0; index < pixels.count; index++) {
-        const alpha = state.intro < 1 ? introAlpha(state.intro, pixels.order[index]) : 1;
+        const alpha = alphaOf(index);
         if (alpha <= 0) continue;
         context.globalAlpha = alpha;
         context.fillStyle = colourOf(index);
@@ -425,6 +442,7 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
         live.cell = cell;
         live.size = size;
         live.intro = state.intro;
+        live.landing = landing;
         showMainSquares(live, "placed");
       }
       drawAll();
@@ -454,10 +472,43 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
 
     layout();
 
-    /** The squares appear, in no order. */
+    /** The picture is whole: every square at home, and from here on they answer the pointer. */
+    const whole = () => {
+      gsap.ticker.remove(assemble);
+      landing = -1;
+      state.intro = 1;
+      drawAll();
+      wake();
+    };
+    // Each frame while the picture comes together: the squares that have landed since the last one
+    // are drawn, at home and whole. A frame never counts for more than a moment, so a busy page
+    // slows the picture down and never skips it, and a page nobody is looking at waits.
+    const assemble = (_time: number, elapsed: number) => {
+      if (!flight || document.hidden) return;
+      landing = Math.min(landing + Math.min(Math.max(elapsed, 0) / 1000, STEP_MOST), ASSEMBLE_SECONDS);
+      if (landing >= ASSEMBLE_SECONDS) return whole();
+      state.intro = landing / ASSEMBLE_SECONDS;
+      context.globalAlpha = 1;
+      while (landed < pixels.count && flight.at[flight.order[landed]] <= landing) {
+        const index = flight.order[landed++];
+        context.fillStyle = colourOf(index);
+        context.fillRect(shownX[index], shownY[index], size, size);
+      }
+      drawn();
+    };
+
+    /** The squares appear: in no order, or flying in to land one by one. */
     const appear = () => {
       due = false;
       played = true;
+      if (flight) {
+        landing = 0;
+        landed = 0;
+        gsap.ticker.add(assemble);
+        // Scrolled away from already: the particle field has the squares, and they are whole.
+        if (taken) whole();
+        return;
+      }
       intro = gsap.to(state, { intro: 1, duration: INTRO_SECONDS, ease: "none", onUpdate: drawAll, onComplete: wake });
     };
 
@@ -465,6 +516,7 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     const media = gsap.matchMedia();
     media.add(motionOK, () => {
       moving = true;
+      if (when === "none") played = true;
       if (!played) {
         state.intro = 0;
         drawAll();
@@ -483,6 +535,8 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
         moving = false;
         due = false;
         intro?.kill();
+        gsap.ticker.remove(assemble);
+        landing = -1;
         gsap.ticker.remove(step);
         ticking = false;
         window.removeEventListener("pointermove", move);
@@ -528,6 +582,8 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       ? watchMainCell(layout)
       : watchMainSquaresTaken((away) => {
           taken = away;
+          // The page has started to scroll before the picture was whole: it is whole at once.
+          if (away && landing >= 0) whole();
           wake();
         });
 

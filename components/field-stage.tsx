@@ -9,6 +9,7 @@ import { pairSquares, squareParts } from "@/lib/particles/pairing";
 import { deskLevels, sceneLife } from "@/lib/particles/scene";
 import { buildShape, type Frame, type ParticleRules } from "@/lib/particles/shape";
 import { canvasRatio, expectField, supportsWebGL } from "@/lib/particles/support";
+import { PARTING } from "@/lib/flow/flow";
 import { mainSquares, takeMainSquares, watchMainSquares } from "@/lib/portrait/main-picture";
 import { picture } from "@/lib/portrait/picture";
 import { readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
@@ -133,7 +134,8 @@ async function startField(
   // here remembers anything, so scrolling back undoes it exactly.
   const follow = () => {
     const scrolled = Math.max(window.scrollY - top, 0);
-    const progress = share(scrolled, 0, lead + FORMED * hold);
+    // The squares stay where they are while the hero's particle flow fades out of their way.
+    const progress = share(scrolled, PARTING * lead, lead + FORMED * hold);
     field.progress = progress;
 
     // The name goes as the portrait leaves, and before it the text that lies in its way.
@@ -215,8 +217,9 @@ async function startField(
     field.setFrame(deskAt);
     field.setCut(number(deskFrame, "--cut-from"), number(deskFrame, "--cut-to"));
 
-    const whole = lead + FORMED * hold;
-    const shrunk = (SHRUNK * lead) / whole;
+    // The squares set off once the hero's particle flow has gone, PARTING of the first screen in.
+    const whole = lead + FORMED * hold - PARTING * lead;
+    const shrunk = ((SHRUNK - PARTING) * lead) / whole;
     field.setPace(shrunk, Math.max((shrunk - LANDED) / (1 - LANDED), 0));
 
     follow();
