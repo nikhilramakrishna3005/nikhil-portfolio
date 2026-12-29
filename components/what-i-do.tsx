@@ -1,5 +1,7 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
+import { Eyebrow } from "@/components/eyebrow";
+import { WhatPanels } from "@/components/what-panels";
 import { site } from "@/content/site";
 import { deskFiles } from "@/lib/particles/manifest";
 import type { Theme } from "@/lib/theme";
@@ -11,12 +13,13 @@ const themes: Theme[] = ["dark", "light"];
  * Sizes and positions are set in app/globals.css under "What I do". The live scene is drawn by
  * FieldStage into the place of .desk-frame, out of the same points as the portrait. It holds the
  * section still while they change over, and brings the text in. The still images here show where
- * it cannot run, and then the section is an ordinary one.
+ * it cannot run, and then the section is an ordinary one. Either way SignalLayer draws the
+ * monitor's light and screen over the scene, and WhatPanels says which panel it is showing.
  *
  * The heading's first word is a line of its own on wide screens, and its last word is in red.
  */
 export function WhatIDo() {
-  const { heading, scene, practices } = site.whatIDo;
+  const { eyebrow, heading, scene, practices, keep } = site.whatIDo;
   const [first, ...rest] = heading.split(" ");
   const last = rest.pop();
   const style = {
@@ -28,15 +31,17 @@ export function WhatIDo() {
     <section className="what" style={style} aria-labelledby="what-i-do">
       <div className="what-pin">
         <div className="what-back">
-          <h2 id="what-i-do" className="what-heading font-wide">
-            <span>{first}</span>{" "}
-            <span>
-              {[...rest, ""].join(" ")}
-              <span className="text-action">{last}</span>
-            </span>
-          </h2>
+          <div className="what-title">
+            <Eyebrow text={eyebrow} gold />
+            <h2 id="what-i-do" className="what-heading font-wide">
+              <span>{first}</span>{" "}
+              <span>
+                {[...rest, ""].join(" ")}
+                <span className="text-action">{last}</span>
+              </span>
+            </h2>
+          </div>
         </div>
-
         <div className="what-scene">
           <div className="desk-floor" />
           <div className="desk-screen" />
@@ -56,15 +61,7 @@ export function WhatIDo() {
             ))}
           </div>
         </div>
-
-        <div className="what-front">
-          {practices.map((practice) => (
-            <article key={practice.title} className="what-practice">
-              <h3 className="font-wide">{practice.title}</h3>
-              <p>{practice.text}</p>
-            </article>
-          ))}
-        </div>
+        <WhatPanels practices={practices} keep={keep} />
       </div>
     </section>
   );

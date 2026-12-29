@@ -8,7 +8,8 @@ export function palette(theme: Theme): Palette {
     peak: readColor(theme, "--dot-peak"),
     // On light, lens dots shade toward that theme's ink so the eyes stay visible.
     lensInk: readColor("light", "--ink"),
-    violet: readColor(theme, "--violet"),
+    // On paper there is no violet: his lenses are ink like the rest of him.
+    violet: readColor(theme, theme === "light" ? "--ink" : "--violet"),
     screen: readColor(theme, "--screen-light"),
   };
 }

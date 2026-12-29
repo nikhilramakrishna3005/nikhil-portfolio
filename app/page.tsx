@@ -4,7 +4,6 @@ import { Featured } from "@/components/featured";
 import { FieldStage } from "@/components/field-stage";
 import { Hero } from "@/components/hero";
 import { MoreWork } from "@/components/more-work";
-import { SiteFooter } from "@/components/site-footer";
 import { SideLinks } from "@/components/side-links";
 import { SiteNav } from "@/components/site-nav";
 import { Skills } from "@/components/skills";
@@ -21,18 +20,22 @@ export default function Page() {
         <div className="opening">
           <Hero />
           <WhatIDo />
-          <FieldStage points={deskFiles.points} rules={deskRules} label={site.whatIDo.scene} />
+          <FieldStage
+            points={deskFiles.points}
+            rules={deskRules}
+            label={site.whatIDo.scene}
+            screens={site.whatIDo.practices.map((practice) => practice.screen)}
+          />
         </div>
         {/* From here each section is one screen on a wide display. The full projects are on their own page. */}
         <Featured />
         <MoreWork />
         <Experience />
         <Skills />
-        {/* The hero's pixel portrait once more here, smaller. */}
+        {/* The last screen, and the page's last line with it. */}
         <Contact />
       </main>
       <SideLinks />
-      <SiteFooter />
     </>
   );
 }

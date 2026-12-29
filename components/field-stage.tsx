@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { SignalLayer } from "@/components/signal-layer";
 import { gsap, motionOK, ScrollTrigger } from "@/lib/motion";
 import type { Palette, RGB, Tones } from "@/lib/particles/field";
 import { loadPointCloud } from "@/lib/particles/format";
@@ -21,6 +22,8 @@ type Props = {
   rules: ParticleRules;
   /** Read out in place of the scene. */
   label: string;
+  /** What his monitor's screen says while each panel beside the scene is on. */
+  screens: string[];
 };
 
 /** A finger is followed from when it lands until it lifts. */
@@ -73,7 +76,7 @@ const insideOf = () => Uint8Array.from(picture.tone, (tone) => (tone > picture.l
 /** Starts the live field. Resolves to a function that removes it again. */
 async function startField(
   stage: HTMLElement,
-  { points, rules, label }: Props,
+  { points, rules, label }: Omit<Props, "screens">,
   signal: AbortSignal,
   onFail: () => void,
 ): Promise<() => void> {
@@ -165,6 +168,8 @@ async function startField(
     const formed = eased(share(progress, SCENE_FROM, 1));
     field.screenOn = formed;
     what.style.setProperty("--scene", formed.toFixed(3));
+    // What is drawn over the scene, the monitor's screen and its light, comes on with it.
+    stage.style.setProperty("--scene", formed.toFixed(3));
     texts.forEach((text, index) => {
       const from = (TEXT_FROM + index * TEXT_APART) * hold;
       text.style.setProperty("--shown", eased(share(scrolled - lead, from, from + TEXT_TAKES * hold)).toFixed(3));
@@ -296,6 +301,7 @@ async function startField(
     for (const property of ["--lead", "--held"]) opening.style.removeProperty(property);
     for (const property of ["--scene", "--arrived"]) what.style.removeProperty(property);
     for (const text of texts) text.style.removeProperty("--shown");
+    stage.style.removeProperty("--scene");
     screen?.style.removeProperty("--level");
     seen.disconnect();
     sized.disconnect();
@@ -338,7 +344,7 @@ async function startField(
  * hero draws its own squares and this draws nothing. Where motion is not welcome or WebGL is missing
  * it never draws: the hero keeps its squares, and the next section shows its still image.
  */
-export function FieldStage({ points, rules, label }: Props) {
+export function FieldStage({ points, rules, label, screens }: Props) {
   const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -377,7 +383,9 @@ export function FieldStage({ points, rules, label }: Props) {
 
   return (
     <div className="field-rail">
-      <div ref={stage} className="field-stage" />
+      <div ref={stage} className="field-stage">
+        <SignalLayer screens={screens} />
+      </div>
     </div>
   );
 }

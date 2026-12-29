@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Hanken_Grotesk } from "next/font/google";
+import { Archivo, Hanken_Grotesk, JetBrains_Mono, Playfair_Display } from "next/font/google";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import { site } from "@/content/site";
 import { fieldScript } from "@/lib/particles/support";
@@ -15,6 +15,21 @@ const archivo = Archivo({
 const hanken = Hanken_Grotesk({
   subsets: ["latin"],
   variable: "--font-hanken",
+});
+
+/** Small labels and counts in the sections under the hero. */
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains",
+});
+
+/** One word, the last of the page: "talk." It is only fetched when that word is about to be shown. */
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  style: "italic",
+  weight: ["400", "500"],
+  variable: "--font-playfair",
+  preload: false,
 });
 
 const title = `${site.name}, ${site.role}`;
@@ -45,7 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       data-theme={defaultTheme}
-      className={`${archivo.variable} ${hanken.variable} antialiased`}
+      className={`${archivo.variable} ${hanken.variable} ${jetbrains.variable} ${playfair.variable} antialiased`}
       suppressHydrationWarning
     >
       <head>

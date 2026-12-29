@@ -1,7 +1,6 @@
 /** All copy and links for the site. Facts come from AGENTS.md; add nothing that is not there. */
 
-import type { Mode } from "@/lib/seats/simulate";
-import type { Phase } from "@/lib/seats/picture";
+import type { Step } from "@/lib/seats/simulate";
 import type { ShotName } from "@/lib/work/shots";
 
 export type Link = { label: string; href: string };
@@ -16,24 +15,45 @@ export type Role = {
 
 export type Degree = { degree: string; school: string; date: string };
 
-/** One side of a comparison of two durations. `minutes` is what the picture draws: one length, or a range. */
-export type Duration = { label: string; value: string; minutes: number | [number, number] };
-
 /**
  * The key numbers of a sentence, as they stand in it, set in red. A few to a section at most, and
  * only figures AGENTS.md approves.
  */
 export type Figures = string[];
 
+/** A count from a job: the number, what it counts, and a line about it. */
+export type Stat = { value: string; unit: string; text: string };
+
+/** One query before and after it was rewritten, as two rows of dots filling along one scale of minutes. */
+export type QueryCopy = {
+  label: string;
+  /** Text read out for the picture. */
+  picture: string;
+  before: { label: string; value: string };
+  after: { label: string; value: string };
+  /** What the change comes to. It appears as the faster query finishes. */
+  less: string;
+  /** The marks along the scale, from its start to its end. */
+  scale: string[];
+  /** The slider that moves the picture by hand. */
+  slider: string;
+  pause: string;
+  play: string;
+  replay: string;
+  /** The same change in a line, where the screen is too narrow for the labels in the picture to carry it. */
+  summary: { label: string; text: string };
+};
+
 export type ExperienceCopy = {
+  eyebrow: string;
   heading: string;
   /** The job shown at length. Its id is its address on the page. */
   main: Role & {
     id: string;
     location: string;
-    facts: { label: string; text: string; figures?: Figures }[];
-    /** One change, shown as two rows of dots on one scale. The faster time is its key number. */
-    query: { label: string; before: Duration; after: Duration; scale: string };
+    systems: { label: string; stats: Stat[] };
+    /** One change, shown as a picture. */
+    query: QueryCopy;
   };
   earlier: { label: string; roles: Role[] };
   education: { label: string; degrees: Degree[] };
@@ -42,30 +62,38 @@ export type ExperienceCopy = {
 /** A skill and where it was used: a project's chapter on the projects page, or a job on the home page. */
 export type Skill = { name: string; proof: Link[] };
 
-export type SkillsCopy = {
-  heading: string;
-  /** Says what the links beside each skill are. */
+/** A project or a job as the Skills section shows it: a tab to select, a short name under each skill, and a line. */
+export type SkillProject = {
+  /** Its name on its tab, and where it is told at length. */
+  link: Link;
+  short: string;
+  /** What he did there, in a sentence. */
   note: string;
-  /** The row of chips over the grid: the job and the projects that prove skills, each with how many. */
-  proofs: {
-    /** Names the row for a screen reader. */
-    label: string;
-    /** In the order their chips stand in. */
-    items: Link[];
-    /** Read after a chip's name in place of the bare number. Takes {count}. */
-    counted: Template;
-    /** Shown under the chips on a phone, where there is no pointer to hover with. */
-    hint: string;
-    /** The link that takes its place once a chip has been tapped. Takes {name}. */
-    open: Template;
-  };
+};
+
+export type SkillsCopy = {
+  eyebrow: string;
+  heading: string;
+  /** Says what the tabs are for. */
+  note: string;
+  /** Names the row of tabs for a screen reader. */
+  tabs: string;
+  /** In the order their tabs stand in. */
+  projects: SkillProject[];
+  /** How many skills the selected one used. Takes {count}. The count comes from the skills below. */
+  counted: Template;
+  /** How many of a column's skills it used. Takes {used} and {all}. */
+  share: Template;
   /** Skills grouped by what he does with them. */
   groups: { title: string; skills: Skill[] }[];
 };
 
 export type ContactCopy = {
-  /** Its two lines. */
-  heading: [string, string];
+  eyebrow: string;
+  /** The heading: its first word, and the word set in the serif. */
+  heading: { lead: string; accent: string };
+  /** Text read out for the picture. */
+  picture: string;
   /** The button beside the address, the same once it has worked, and what is said if it cannot. */
   copy: string;
   copied: string;
@@ -73,6 +101,13 @@ export type ContactCopy = {
   /** Names the list of links under the address, and gives the profiles in it. The resume follows them. */
   links: string;
   profiles: Link[];
+  /** The page's last line: where he is, and whose page it is. */
+  place: string;
+  open: string;
+  rights: string;
+  /** On the button that stops and starts the picture. */
+  pause: string;
+  play: string;
 };
 
 /**
@@ -120,8 +155,18 @@ export type NavCopy = {
   };
 };
 
-/** One kind of work, said in a sentence. */
-export type Practice = { title: string; text: string };
+/**
+ * One kind of work, said in a sentence. `number` and `tag` stand over its title, and `screen` is
+ * what his monitor shows while it is the one on.
+ */
+export type Practice = {
+  number: string;
+  tag: string;
+  title: string;
+  /** Its sentence, in the lines a wide screen sets it in. A narrow one lets it wrap where it will. */
+  text: string[];
+  screen: string;
+};
 
 export type NowBuilding = {
   label: string;
@@ -209,94 +254,113 @@ export type WorkCopy = {
   more: Project & { id: string; detail: string };
 };
 
-/**
- * Text with {names} in it, which the demo fills in as it runs: {contenders}, {seats}, {bots},
- * {people}, {seconds} and {left}. Every number that goes in comes from the browser simulation.
- */
+/** Text with {names} in it, which a component fills in. */
 export type Template = string;
+
+/** One of the demo's two rules: its name on its button, and what it does in a sentence. */
+export type RuleCopy = { name: string; rule: string };
 
 /** The seat demo. Its numbers are its own. The research result is quoted apart from it. */
 export type SeatsCopy = {
-  /** Says what the demo is: a live demo of the project. */
+  /** Says what the demo is, and what kind, so its numbers are not taken for research. */
   label: string;
-  /** And what kind, so its numbers are not taken for research. */
   note: string;
   /** Text read out for the picture. */
   picture: string;
-  /** `left` names the crowd once the seats are gone: those who did not get one, back where they stood. */
-  zones: { crowd: string; queue: string; gate: string; seats: string; left: Template };
-  /** Names the two rules beside the picture, the one running marked. */
-  rule: string;
-  /** For each rule: its name and what it does. */
-  modes: Record<Mode, { name: string; rule: Template }>;
-  /** Over the picture: whether the rule on show is running or its result is standing, then its name. */
-  now: { running: string; showing: string };
   kinds: { people: string; bots: string };
-  /** In the results, for the rule that runs next on this crowd. */
-  next: string;
-  /**
-   * One line under the picture, before a run and at each step of it. "done" is the result, under
-   * the results, and it is all a screen reader hears of a run.
-   */
-  status: Record<Phase, string> & { ready: Template; done: Template };
-  /** Shown once both rules have run. */
-  summary: string;
+  /** The four parts of the picture, named over each. */
+  zones: { crowd: string; queue: string; gate: string; slots: string };
+  /** Names the two rules. First come, first served, then the random draw. */
+  rule: string;
+  modes: [RuleCopy, RuleCopy];
+  /** Names the two counts and the bar under them. */
+  filled: string;
+  replay: string;
+  pause: string;
+  play: string;
+  /** Shown where the crowd stood once the gate has opened: the share of slots each kind has so far. */
+  run: { label: string; title: string; crowd: string };
+  /** One line under the picture for each step of a run. Where two are given, one is for each rule. */
+  status: Record<Exclude<Step, "full">, [string, string]> & { full: string };
+  /** How many slots are filled. Takes {count}. */
+  count: Template;
+  /** Read out once a run the visitor started has finished. Takes {rule}, {people} and {bots}. */
+  report: Template;
 };
 
-/** The featured project: what it is, the problem, the demo to try, and the research result in a line. */
+/** A figure from the research, with what it measures. `gold` marks FairShot's own. */
+export type Metric = { value: string; label: string; gold?: boolean };
+
+/** The featured project: its name, a question, the demo to try, and the research result with what it cost. */
 export type FeaturedCopy = {
-  /** Names the section. */
-  label: string;
+  eyebrow: string;
   project: Researched;
-  /** One sentence: what goes wrong. */
-  problem: string;
+  /** The question beside the name, in the lines a wide screen sets it in. */
+  headline: string[];
   demo: SeatsCopy;
-  /** Names the research result. */
-  research: string;
-  /** Its repository, and its chapter on the projects page. */
+  /** The research result: what was measured, and three figures. It is never shown without the trade-off. */
+  research: { label: string; note: string; metrics: Metric[] };
+  /** What the result cost, and where it stops working. */
+  tradeOff: { label: string; cost: string; limit: string };
+  /** The line at the foot: the project and its field. */
+  foot: string;
+  /** Its repository, and the projects page. */
   code: Link;
   details: Link;
 };
 
 /*
- * The small animation on a tile, built from the project's own idea. `alt` is read out in its place.
- * The rest are the few words drawn in it.
+ * The small demo under a project on the home page, built from the project's own idea. `alt` is
+ * read out for its picture, `action` is on the button under it, and the rest are the few words
+ * set in it.
  */
-/** Two reps press call at once with one attempt left. Only one call goes through. */
-export type CallsScene = {
+/** Two calls are made at once with one attempt left. Only one goes through. */
+export type CallsDemo = {
   kind: "calls";
   alt: string;
-  /** Over the contact, before and after the attempt is taken. */
+  /** Over the guard, before and after the attempt is taken. */
   left: string;
   none: string;
-  /** On each button, and under it. */
-  call: string;
-  reps: [string, string];
+  /** Under each call while both are on their way, and once the guard has decided. */
+  calls: [string, string];
   allowed: string;
   blocked: string;
+  action: string;
 };
-/** A timer runs at the centre of a ring, which fills as the time adds up. */
-export type OrbitScene = { kind: "orbit"; alt: string; activity: string };
-/** Groceries fill a basket while a budget is spent, and stop short of going over it. */
-export type BasketScene = { kind: "basket"; alt: string; budget: string; within: string; over: string };
+/** Two rings fill around a timer, yours and a rival's, and the lead passes between them. */
+export type DuelDemo = { kind: "duel"; alt: string; label: string; activity: string; you: string; rival: string; action: string };
+/** Groceries drop into a basket until a budget is spent. */
+export type CartDemo = { kind: "cart"; alt: string; budget: string; building: string; within: string; action: string };
 
-/** A project in a few lines on the home page. It leads to its chapter on the projects page. */
+export type DemoCopy = CallsDemo | DuelDemo | CartDemo;
+
+/** A project in a few lines on the home page, with a small demo of its idea. */
 export type Tile = {
   id: string;
   name: string;
+  /** Its place among the three, as it is written. */
+  number: string;
   /** One line. */
   summary: string;
-  figures?: Figures;
+  /** A line under the summary, in gold. */
+  award?: string;
   stack: string[];
-  href: string;
-  scene: CallsScene | OrbitScene | BasketScene;
+  /** Where its name leads: the live app, or the code. */
+  link: Link;
+  demo: DemoCopy;
 };
 
 export type MoreWorkCopy = {
+  eyebrow: string;
   heading: string;
   /** The button to the projects page. */
   all: Link;
   tiles: Tile[];
+  /** How "now building" is signed here. Takes {role} and {since}. */
+  byline: Template;
+  /** On the button that stops and starts the three demos. */
+  pause: string;
+  play: string;
 };
 
 export type Site = {
@@ -320,10 +384,14 @@ export type Site = {
   /** Text read out for the hero's portrait, which is drawn in squares. */
   pixelPortrait: string;
   whatIDo: {
+    /** The small label over the heading. */
+    eyebrow: string;
     heading: string;
     /** Text read out for the picture of him at his desk. */
     scene: string;
     practices: Practice[];
+    /** The button on a panel, which keeps it showing. Takes {title}. */
+    keep: Template;
   };
   featured: FeaturedCopy;
   moreWork: MoreWorkCopy;
@@ -416,107 +484,135 @@ export const site: Site = {
   work: { label: "View work", href: onHome(ids.featured) },
   pixelPortrait: "Portrait of Nikhil Rama Krishna, drawn in square pixels.",
   whatIDo: {
+    eyebrow: "01 / EXPERTISE",
     heading: "What I do",
     scene: "Nikhil Rama Krishna typing at a desk, drawn in dots.",
     practices: [
       {
+        number: "01",
+        tag: "API REQUEST",
         title: "Full-stack engineering",
-        text: "I build APIs, data models and services in Java, Spring Boot and Python, and the interfaces on top in React and Next.js, and test what happens when many requests arrive at once.",
+        text: ["I build and test the path from a", "React interface to a Spring Boot", "API and a PostgreSQL database."],
+        screen: "API / REQUEST",
       },
       {
+        number: "02",
+        tag: "INFERENCE",
         title: "AI products",
-        text: "I build AI into working products, like NutriCart AI, which plans meals and groceries around a budget.",
+        text: ["I connect AI to everyday decisions,", "like planning meals around a budget", "with NutriCart AI."],
+        screen: "MODEL / INFERENCE",
       },
     ],
+    keep: "Keep {title} showing",
   },
   featured: {
-    label: "Featured project",
+    eyebrow: "02 / FEATURED PROJECT",
     project: fairShot,
-    problem: "Bots take scarce appointment slots because they are faster than people.",
+    headline: ["What if getting an appointment didn’t", "depend on how fast you clicked?"],
     demo: {
-      label: "Live demo of my project",
-      note: "A simplified simulation that runs in your browser.",
+      label: "LIVE DEMO",
+      note: "Illustrative simulation / 200 applicants / 40 slots",
       picture:
-        "Dots leave a crowd, queue at a gate and fill a block of seats. People are off-white dots, bots are red dots. Those left without a seat go back to where they stood.",
-      zones: { crowd: "Crowd", queue: "Queue", gate: "Gate", seats: "Seats", left: "{left} without a seat" },
-      rule: "Rule",
-      modes: {
-        "first-come": {
-          name: "First come, first served",
-          rule: "Whoever reaches the gate first gets in first.",
-        },
-        draw: {
-          name: "Random draw",
-          rule: "Everyone who arrives in the first {seconds} seconds joins the queue. A draw then sets the order.",
-        },
-      },
-      now: { running: "Now running", showing: "Now showing" },
+        "FairShot. Two hundred applicants compete for forty appointment slots. Compare first come, first served with a random draw.",
       kinds: { people: "People", bots: "Bots" },
-      next: "Up next",
+      zones: { crowd: "CROWD", queue: "QUEUE", gate: "GATE", slots: "SLOTS" },
+      rule: "ALLOCATION RULE",
+      modes: [
+        { name: "First come, first served", rule: "The fastest applicants get the slots." },
+        { name: "Random draw", rule: "Every entry has an equal chance." },
+      ],
+      filled: "SLOTS FILLED",
+      replay: "Replay",
+      pause: "Pause",
+      play: "Play",
+      run: { label: "THIS RUN", title: "Share of slots", crowd: "160 people / 40 bots" },
       status: {
-        ready: "{contenders} dots, {seats} seats.",
-        open: "Gate open.",
-        window: "Window open. Everyone who arrives now joins the queue.",
-        drawing: "Window closed. Drawing the order.",
-        entering: "Gate open. Entering in drawn order.",
-        sold: "Sold out.",
-        done: "Sold out. People got {people} of {seats} seats, bots got {bots}.",
+        arriving: ["Applicants are arriving…", "Collecting entries for the draw…"],
+        allocating: ["Accepting applicants in arrival order…", "Allocating slots by random draw…"],
+        full: "All 40 slots filled.",
       },
-      summary: "Same crowd, same arrival times. Only the rule changed.",
+      count: "{count} / 40",
+      report: "{rule} — {people} people and {bots} bots.",
     },
-    research: "FairShot research result",
-    code: { label: "Code", href: fairShot.repo.href },
-    details: { label: "Full project details", href: onProjects(ids.fairShot) },
+    research: {
+      label: "RESEARCH RESULTS",
+      note: "Human booking rate in a separate simulation with patient customers",
+      metrics: [
+        { value: "18.8%", label: "First come, first served" },
+        { value: "27.7%", label: "FairShot", gold: true },
+        { value: "+47.3%", label: "Relative improvement" },
+      ],
+    },
+    tradeOff: {
+      label: "THE TRADE-OFF",
+      cost: "Median wait rose from 5 to 157 seconds.",
+      limit: "The queue failed when customers left within a minute.",
+    },
+    foot: "FairShot / Reservation systems",
+    code: { label: "Code", href: `${github}/FairShot` },
+    details: { label: "Full project details", href: pages.projects },
   },
   moreWork: {
+    eyebrow: "03 / SELECTED PROJECTS",
     heading: "More work",
     all: { label: "See all projects", href: pages.projects },
     tiles: [
       {
         id: ids.dialGuard,
         name: "DialGuard",
-        summary: "Pre-call policy engine safe under simultaneous requests.",
+        number: "01",
+        summary: "Two calls. One attempt left. Which goes through?",
         stack: ["Next.js", "TypeScript", "Neon PostgreSQL"],
-        href: onProjects(ids.dialGuard),
-        scene: {
+        link: { label: "DialGuard", href: `${github}/DialGuard` },
+        demo: {
           kind: "calls",
-          alt: "Two reps press call at the same moment with one attempt left. One call goes through and the other is blocked.",
-          left: "1 attempt left",
-          none: "0 attempts left",
-          call: "Call",
-          reps: ["Rep 1", "Rep 2"],
+          alt: "Two calls are made at the same moment with one attempt left. One call goes through and the other is blocked.",
+          left: "1 ATTEMPT LEFT",
+          none: "0 ATTEMPTS LEFT",
+          calls: ["Call A", "Call B"],
           allowed: "Allowed",
           blocked: "Blocked",
+          action: "Run both calls",
         },
       },
       {
         id: ids.tapAct,
         name: "TapAct",
-        summary: "Activity tracker with 1v1 duels and offline sync.",
+        number: "02",
+        summary: "Track activity, sync offline and compete 1v1.",
         stack: ["Next.js", "Supabase"],
-        href: onProjects(ids.tapAct),
-        scene: {
-          kind: "orbit",
-          alt: "A timer runs at the centre of a ring, which fills as the time adds up.",
+        link: { label: "TapAct", href: "https://tap-act.vercel.app" },
+        demo: {
+          kind: "duel",
+          alt: "A one-on-one duel. Two rings fill around a running timer, one for you and one for a rival.",
+          label: "1v1 DUEL",
           activity: "Coding",
+          you: "You",
+          rival: "Rival",
+          action: "Switch pace",
         },
       },
       {
         id: ids.nutriCart,
         name: "NutriCart AI",
-        summary: "Budget meal planner. 2nd place at a hackathon.",
-        figures: ["2nd"],
+        number: "03",
+        summary: "Plan meals and groceries around a budget.",
+        award: "2nd place at a hackathon",
         stack: ["Next.js", "FastAPI", "Gemini"],
-        href: onProjects(ids.nutriCart),
-        scene: {
-          kind: "basket",
-          alt: "Groceries drop into a basket while a budget is spent. The one that would go over the budget is left out.",
-          budget: "Budget",
+        link: { label: "NutriCart AI", href: `${github}/nutricart-ai` },
+        demo: {
+          kind: "cart",
+          alt: "Groceries drop into a basket until the budget is spent.",
+          budget: "BUDGET",
+          building: "Building basket…",
           within: "Within budget",
-          over: "Over budget",
+          action: "Change budget",
         },
       },
     ],
+    byline: "{role} since {since}",
+    pause: "Pause",
+    play: "Play",
   },
   nowBuilding: {
     label: "Now building",
@@ -656,39 +752,51 @@ export const site: Site = {
     },
   },
   experience: {
+    eyebrow: "04 / CAREER",
     heading: "Experience",
     main: {
       id: ids.mercedes,
       title: "Software Engineer",
       company: "Mercedes-Benz R&D",
       location: "Bengaluru",
-      period: "Aug 2021 to Jul 2024",
-      facts: [
-        { label: "Gepard", text: "15 to 20 microservices, used by 4 production plants.", figures: ["15 to 20", "4"] },
-        { label: "APIs", text: "32+ REST APIs in Java and Spring Boot.", figures: ["32+"] },
-        { label: "Team", text: "A team of 12: code reviews, onboarding, Scrum Master.", figures: ["12"] },
-      ],
+      period: "Aug 2021 – Jul 2024",
+      systems: {
+        label: "PRODUCTION SYSTEMS",
+        stats: [
+          { value: "15–20", unit: "microservices", text: "Gepard supports 4 production plants." },
+          { value: "32+", unit: "REST APIs", text: "Built with Java and Spring Boot." },
+          { value: "12", unit: "team members", text: "Code reviews, onboarding and Scrum Master duties." },
+        ],
+      },
       query: {
-        label: "One SQL query",
-        before: { label: "Before", value: "about 15 minutes", minutes: 15 },
-        after: { label: "After", value: "7 to 8 minutes", minutes: [7, 8] },
-        scale: "One dot is one minute.",
+        label: "ONE SQL QUERY / RUNTIME",
+        picture:
+          "Experience at Mercedes-Benz R&D. One SQL query took about 15 minutes before optimization and 7 to 8 minutes after.",
+        before: { label: "Before", value: "~15 min" },
+        after: { label: "After", value: "7–8 min" },
+        less: "≈50% less time",
+        scale: ["0 min", "5 min", "10 min", "15 min"],
+        slider: "Elapsed time in simulated minutes",
+        pause: "Pause",
+        play: "Play",
+        replay: "Replay",
+        summary: { label: "SQL QUERY RUNTIME", text: "About half the wait for one production query." },
       },
     },
     earlier: {
-      label: "Earlier",
+      label: "EARLIER",
       roles: [
         {
           title: "Intern",
           company: "Mercedes-Benz R&D",
-          period: "Apr to Jul 2021",
-          summary: "6 ProdFlix widgets for factory workers.",
+          period: "Apr – Jul 2021",
+          summary: "Built 6 ProdFlix widgets for factory workers.",
         },
-        { title: "Intern", company: "GOGAME", period: "Jan to Mar 2021" },
+        { title: "Intern", company: "GOGAME", period: "Jan – Mar 2021" },
       ],
     },
     education: {
-      label: "Education",
+      label: "EDUCATION",
       degrees: [
         { degree: "MS Computer Science", school: "George Washington University", date: "Dec 2026" },
         { degree: "B.Tech Computer Science", school: "CHRIST University", date: "2021" },
@@ -697,15 +805,35 @@ export const site: Site = {
   },
   // Every skill is named in AGENTS.md or used in the code of the repository it links to.
   skills: {
+    eyebrow: "05 / TECHNICAL SKILLS",
     heading: "Skills",
-    note: "Each one links to the project or job that proves it.",
-    proofs: {
-      label: "What proves them",
-      items: [at.mercedes, at.fairShot, at.dialGuard, at.tapAct, at.nutriCart],
-      counted: "{count} skills",
-      hint: "Tap a project or a skill to see what it connects to.",
-      open: "Open {name}",
-    },
+    note: "Select a project to see the skills I used.",
+    tabs: "Projects",
+    projects: [
+      {
+        link: at.mercedes,
+        short: "Mercedes",
+        note: "Built Java and Spring Boot APIs for manufacturing systems used across four plants.",
+      },
+      {
+        link: at.fairShot,
+        short: "FairShot",
+        note: "Tested how competing booking requests behave when appointment slots are scarce.",
+      },
+      {
+        link: at.dialGuard,
+        short: "DialGuard",
+        note: "Checked call policies when two requests compete for the last allowed attempt.",
+      },
+      { link: at.tapAct, short: "TapAct", note: "Built an activity tracker with offline sync and one-on-one duels." },
+      {
+        link: at.nutriCart,
+        short: "NutriCart",
+        note: "Built a budget meal planner that took second place at a hackathon.",
+      },
+    ],
+    counted: "{count} SKILLS",
+    share: "{used} / {all}",
     groups: [
       {
         title: "Build APIs",
@@ -760,12 +888,19 @@ export const site: Site = {
     ],
   },
   contact: {
-    heading: ["Need someone", "to build it?"],
+    eyebrow: "06 / CONTACT",
+    heading: { lead: "Let’s", accent: "talk." },
+    picture: "A red envelope opens and a card rises out of it, with a portrait of Nikhil Rama Krishna drawn in square pixels.",
     copy: "Copy email",
     copied: "Copied",
     failed: "Copying did not work here. Select the address instead.",
     links: "Elsewhere",
     profiles: [profiles.linkedin, profiles.github],
+    place: "Arlington, VA",
+    open: "Open to relocation",
+    rights: "© 2026 Nikhil Rama Krishna",
+    pause: "Pause",
+    play: "Play",
   },
   nav: {
     label: "Site",

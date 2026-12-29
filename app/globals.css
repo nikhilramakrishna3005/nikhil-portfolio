@@ -12,12 +12,11 @@
   /* The brightest dots of the portrait. */
   --dot-peak: #f4eeec;
   /*
-   * The light of the monitor's screen in "What I do", a cool pink-violet: the colour the dots it falls
-   * on are tinted with, and the same light as it spills into the room, as red, green and blue.
-   * Used for nothing else.
+   * The light of the monitor's screen in "What I do", a warm gold: the colour the dots it falls on
+   * are tinted with, and the same light as it spills into the room, as red, green and blue.
    */
-  --screen-light: #e8a1e6;
-  --screen-glow: 228 126 222;
+  --screen-light: #e9c37b;
+  --screen-glow: 232 156 42;
   --screen-strength: 1;
   --muted: #ad9c99;
   /*
@@ -41,6 +40,21 @@
   --glow-strength: 1;
   /* The hairline at the foot of the hero: the ink, a little held back. One pixel of it reads as the reference's line does. */
   --divider: color-mix(in srgb, var(--ink) 80%, transparent);
+  /*
+   * The sections under the hero, and the bar. Gold marks what a design marks in gold: a label, a
+   * key number, a count, the focus ring, a glow. --soft is their supporting text, 9.8:1 on the
+   * ground. --rule is a hairline, and the two panels are the fills of a tab, a row, a button.
+   */
+  --gold: #e9c37b;
+  --soft: #bdb5ae;
+  /* A step quieter than --soft, for what is beside the point just now. Still 4.5:1 or better. */
+  --quiet: color-mix(in srgb, #bdb5ae 85%, #0a0607);
+  --rule: #393334;
+  --panel: #111011;
+  --panel-2: #1a1718;
+  /* The fill of a pressed tab or a lit row: the red, deep. And the ring that marks keyboard focus. */
+  --lit: #34211d;
+  --ring: var(--gold);
 }
 
 /*
@@ -56,10 +70,10 @@
   --raised: #f2ebdc;
   --ink: #144333;
   --dot-peak: #144333;
-  /* On paper the light can only colour: a deeper pink-violet, so tinted ink still reads as ink. */
-  --screen-light: #a440b8;
-  --screen-glow: 190 90 200;
-  --screen-strength: 0.5;
+  /* On paper the light can only colour, and there is no gold: it is the tomato. */
+  --screen-light: #f2462e;
+  --screen-glow: 242 70 46;
+  --screen-strength: 0.3;
   /* The ink with a fifth of the paper in it: 5.5:1 on the ground. */
   --muted: #406555;
   /* The ink with a quarter of the paper in it: 4.8:1 on the ground. */
@@ -78,6 +92,20 @@
   --glow-wash: 242 70 46;
   --glow-strength: 0.2;
   --divider: color-mix(in srgb, var(--ink) 85%, transparent);
+  /*
+   * No gold on paper: what is gold on the dark theme is forest here. Supporting text is the forest
+   * with a fifth of the paper showing through, 5.9:1. A hairline is the forest at 40%, and a panel
+   * is the paper with a little forest in it.
+   */
+  --gold: #144333;
+  --soft: color-mix(in srgb, #144333 78%, transparent);
+  /* On paper --soft is as quiet as small text can go and still be read. */
+  --quiet: var(--soft);
+  --rule: #14433366;
+  --panel: color-mix(in srgb, #144333 6%, transparent);
+  --panel-2: color-mix(in srgb, #144333 10%, transparent);
+  --lit: color-mix(in srgb, var(--action) 16%, transparent);
+  --ring: var(--gold);
 }
 
 @theme {
@@ -97,9 +125,16 @@
   --color-action-hover: var(--action-hover);
   --color-on-action: var(--on-action);
   --color-violet: var(--violet);
+  --color-gold: var(--gold);
+  --color-soft: var(--soft);
+  --color-rule: var(--rule);
 
   --font-display: var(--font-archivo), "Arial Black", sans-serif;
   --font-sans: var(--font-hanken), system-ui, sans-serif;
+  /* Small labels and counts. */
+  --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* One word on the whole site: the last of "Let's talk." */
+  --font-serif: var(--font-playfair), Georgia, "Times New Roman", serif;
 
   --text-display: clamp(3.875rem, 11vw, 10rem);
   --text-display--line-height: 0.92;
@@ -133,8 +168,17 @@
     --glow-spread: 0.85;
     /* The middle of the light, down the page. */
     --glow-y: calc(var(--figure-top) + var(--figure) * var(--glow-drop));
-    /* Height of the bar that is fixed to the top of the screen once the hero has gone. */
+    /* The room "What I do" and the projects page keep for the bar that is fixed to the top of the screen once the hero has gone. */
     --site-bar: 3rem;
+    /*
+     * The sections under the hero were designed on a screen 1600 by 900, and are laid out in that
+     * screen's units: --u is one of them. It grows with the screen until either side of the design
+     * is full, so a whole section always fits a wide screen. --page-side is the room left over on
+     * each side of the design where the screen is wider than 16 to 9. --bar is the bar's height.
+     */
+    --u: calc(min(100vw, 177.78svh) / 1600);
+    --page-side: calc((100vw - 1600 * var(--u)) / 2);
+    --bar: clamp(3rem, calc(66 * var(--u)), 4.5rem);
     /* Height of the page's last line. The section above it fills the rest of the last screen. */
     --site-foot: 7.5rem;
     /*
@@ -1070,6 +1114,40 @@
 }
 
 /*
+ * What the sections under the hero share. A small label over each heading: a number, a slash and
+ * a name, in the mono face, red or gold as its design marks it. Red this small takes --number, the
+ * red that text can be read in. And the ring that marks keyboard focus in those sections and in
+ * the bar: gold on the dark theme, forest on paper.
+ */
+@layer components {
+  .eyebrow {
+    display: flex;
+    gap: 1.15em;
+    color: var(--number);
+    font-size: clamp(0.75rem, 15 * var(--u), 1rem);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .eyebrow span {
+    display: inline-flex;
+    gap: inherit;
+  }
+
+  .eyebrow[data-gold] {
+    color: var(--gold);
+  }
+
+  :is(.featured, .more, .experience, .skills, .contact) :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+    box-shadow: none;
+  }
+}
+
+/*
  * What I do. The heading at the back, him at his desk over it, the two kinds of work in front.
  * The picture is placed from a few lengths set on .what-pin, so the heading, the outline that hides
  * part of it and the dots always agree. The particle field reads where .desk-frame ends up.
@@ -1104,6 +1182,10 @@
      */
     --crop: 0.56;
     --centre: 0.5;
+    /* Which panel the picture shows: 0 the first, 1 the second. The picture moves it. */
+    --on: 0;
+    /* The width a panel has. Its type is sized from it. */
+    --text-w: calc(100cqw - 2 * var(--gutter));
     --scene-h: calc(100cqh / var(--crop));
     --scene-w: calc(var(--scene-h) * var(--desk-aspect));
     --scene-x: calc(50cqw - var(--centre) * var(--scene-w));
@@ -1133,7 +1215,14 @@
     font-size: min((100cqw - 2 * var(--gutter)) / var(--fit), 15cqh, 10rem);
     line-height: 0.9;
     white-space: nowrap;
+  }
+
+  .what-title {
     opacity: calc(1 - var(--heading-waits) * (1 - var(--arrived)));
+  }
+
+  .what-title .eyebrow {
+    margin-bottom: 0.5rem;
   }
 
   .what-scene {
@@ -1178,7 +1267,8 @@
    * spills from that edge into the room: strongest at the screen, reaching toward his face and
    * hands, and only a little way round the edge onto our side. The dots it falls on are tinted by
    * the particle field, or in the still image. --level is how strong the light is just now: the
-   * field moves it gently, and it rests at the level the still images are drawn with.
+   * field moves it gently, and it rests at the level the still images are drawn with. SignalLayer
+   * draws the brighter lights that pulse over it.
    */
   .desk-screen {
     --level: 0.86;
@@ -1213,16 +1303,15 @@
     position: relative;
     z-index: 2;
     display: grid;
-    gap: 1.125rem;
-    padding: 0.5rem var(--gutter) 1.25rem;
+    gap: 1.5rem;
+    padding: 0.75rem var(--gutter) 1.25rem;
   }
 
   /*
    * A box: a thin dashed edge, with a short solid bracket at each corner that turns red under the
-   * pointer. --box-x and --box-y are the space inside it. Each kind of work here is in one, and so
-   * are the problem and the hardest decision of each project on the projects page (.panel).
+   * pointer. --box-x and --box-y are the space inside it. The problem and the hardest decision of
+   * each project on the projects page are in one.
    */
-  .what-practice,
   .panel {
     --box-x: 1.25rem;
     --box-y: 1.125rem;
@@ -1235,15 +1324,7 @@
     border: 1px dashed color-mix(in oklab, var(--ink) 22%, transparent);
   }
 
-  .what-practice {
-    /* 0 hidden, 1 shown. FieldStage brings each one in as the page scrolls. */
-    --shown: 1;
-    opacity: var(--shown);
-    translate: 0 calc((1 - var(--shown)) * 1.25rem);
-  }
-
   /* The four brackets, laid over the corners of the edge. */
-  .what-practice::before,
   .panel::before {
     --l: linear-gradient(var(--corner), var(--corner));
     content: "";
@@ -1263,36 +1344,164 @@
   }
 
   @media (hover: hover) {
-    .what-practice:hover,
     .panel:hover {
       --corner: var(--action);
     }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .what-practice,
     .panel {
       transition: --corner 0.2s ease-out;
     }
+  }
+
+  /*
+   * One kind of work: a line over it, its number and what the monitor shows for it, its name and a
+   * sentence. --p is one unit of the panel's design, which was 532 wide, so its type follows its
+   * width. --on is set on .what-pin by the picture: 0 while the first panel is on, 1 for the second.
+   * The line fills, and the tag comes up, as far as the panel is on.
+   */
+  .what-practice {
+    --p: calc(var(--text-w, 22rem) / 532);
+    --share: calc(1 - var(--on));
+    --accent: var(--action);
+    --accent-text: var(--number);
+    /* 0 hidden, 1 shown. FieldStage brings each one in as the page scrolls. */
+    --shown: 1;
+    position: relative;
+    padding-top: calc(27 * var(--p));
+    opacity: var(--shown);
+    translate: 0 calc((1 - var(--shown)) * 1.25rem);
+    cursor: pointer;
+  }
+
+  .what-practice[data-index="1"] {
+    --share: var(--on);
+    --accent: var(--gold);
+    --accent-text: var(--gold);
   }
 
   [data-field="live"] .what-practice {
     --shown: 0;
   }
 
+  .what-progress,
+  .what-progress::after {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--rule);
+  }
+
+  .what-progress::after {
+    content: "";
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(var(--share));
+    transform-origin: left;
+  }
+
+  .what-meta {
+    color: var(--accent-text);
+    font-size: clamp(0.75rem, 18 * var(--p), 1rem);
+    line-height: 1;
+    letter-spacing: 0.02em;
+  }
+
+  .what-tag {
+    position: absolute;
+    left: calc(344 * var(--p));
+    color: var(--gold);
+    opacity: var(--share);
+  }
+
   .what-practice h3 {
-    font-size: clamp(1.25rem, 0.9rem + 1.5cqw, 1.875rem);
+    margin-top: calc(24 * var(--p));
+    font-size: clamp(1.25rem, 36 * var(--p), 2.125rem);
     line-height: 1.05;
   }
 
-  .what-practice p {
-    max-width: 36ch;
-    margin-top: 0.5rem;
+  .what-text {
+    max-width: 22em;
+    margin-top: calc(15 * var(--p));
     /* Stronger than the muted text elsewhere: this is the section's reading text. */
-    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
-    font-size: 1.0625rem;
-    line-height: 1.45;
+    color: color-mix(in oklab, var(--ink) 84%, var(--ground));
+    font-size: clamp(1rem, 25 * var(--p), 1.375rem);
+    line-height: 1.44;
     text-wrap: pretty;
+  }
+
+  /* The whole panel is the button that keeps it. Its name is read out, and it has no picture of its own. */
+  .what-keep {
+    position: absolute;
+    inset: calc(-12 * var(--p)) calc(-16 * var(--p));
+    cursor: pointer;
+  }
+
+  .what-keep:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  /*
+   * What SignalLayer draws over the scene: one canvas as large as the held screen, inside the
+   * particle field's stage so it lies over the dots. lib/what/signal.ts places it over .what-pin
+   * and sets --mx, --my and --k: where the monitor's screen is, and the size of one unit of the
+   * design. The two labels lean as the screen does, and change over with the panels.
+   */
+  .field-stage {
+    --scene: 1;
+  }
+
+  [data-field="live"] .field-stage {
+    --scene: 0;
+  }
+
+  .signal {
+    --on: 0;
+    --k: 0.78;
+    position: absolute;
+    top: var(--lead);
+    left: 0;
+    width: 100%;
+    height: var(--held);
+    overflow: clip;
+    opacity: var(--scene);
+  }
+
+  .signal canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .signal-screen {
+    position: absolute;
+    top: var(--my, 0);
+    left: var(--mx, 0);
+    width: calc(242px * var(--k));
+    height: calc(217px * var(--k));
+    /* The screen is dark on either theme, so its labels are always the paper's colour. */
+    color: #f2ebdc;
+    font-size: calc(13px * var(--k));
+    line-height: 1;
+    letter-spacing: 0.01em;
+    word-spacing: 0.6em;
+    white-space: nowrap;
+    transform: matrix(1, -0.08, -0.057, 1, 0, 0);
+    transform-origin: 0 0;
+  }
+
+  .signal-screen span {
+    position: absolute;
+    top: calc(11px * var(--k));
+    left: calc(12px * var(--k));
+    opacity: calc(1 - var(--on));
+  }
+
+  .signal-screen span[data-for="1"] {
+    opacity: var(--on);
   }
 
   /* Upright tablets and narrow windows: the whole scene, and the two texts side by side under it. */
@@ -1318,19 +1527,14 @@
       padding-top: calc(var(--site-bar) + 0.5rem);
     }
 
+    .what-pin {
+      --text-w: calc((100cqw - 2 * var(--gutter) - 2.5rem) / 2);
+    }
+
     .what-front {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 2.5rem;
       padding-bottom: 1.75rem;
-    }
-
-    .what-practice {
-      --box-x: 1.75rem;
-      --box-y: 1.5rem;
-    }
-
-    .what-practice p {
-      font-size: 1.1875rem;
     }
   }
 
@@ -1358,11 +1562,11 @@
        * letter passes behind it. The word stays whole.
        */
       --tuck: 0.119;
-      /* The width of the boxes, edge to edge: 403 pixels on a screen 1440 wide, and no more than 480. */
-      --text-w: clamp(18rem, 28cqw, 30rem);
+      /* The width of the texts: 416 pixels on a screen 1600 wide, and no more than 480. */
+      --text-w: clamp(18rem, 26cqw, 30rem);
       /* Room kept clear between the texts and the edge of the screen, and between them and the desk. */
-      --edge: clamp(2rem, 3.9cqw, 6rem);
-      --text-gap: clamp(1.25rem, 2cqw, 2.25rem);
+      --edge: clamp(2rem, 4.2cqw, 6rem);
+      --text-gap: clamp(1.5rem, 3.6cqw, 4rem);
       /* Clear floor under the feet of the desk. */
       --foot: clamp(1.25rem, 3cqh, 2.25rem);
       /*
@@ -1414,18 +1618,36 @@
       mask-composite: add, exclude;
     }
 
-    .what-heading {
+    .what-title {
       position: absolute;
       /* Level with the back of the chair, which is close to the middle of the screen. */
       top: calc(var(--scene-y) + var(--scene-h) * 0.48);
       right: calc(100cqw - var(--chair) - var(--tuck) * 1em);
       font-size: var(--heading);
-      line-height: 0.88;
       translate: 0 -50%;
+    }
+
+    .what-heading {
+      font-size: 1em;
+      line-height: 0.88;
     }
 
     .what-heading > span {
       display: block;
+    }
+
+    /* The sentence breaks where the design breaks it. */
+    .what-text span {
+      display: block;
+    }
+
+    /* The label stands over the heading, and leaves the heading where it was. */
+    .what-title .eyebrow {
+      position: absolute;
+      bottom: calc(100% + 2.2em);
+      left: 0.2em;
+      margin: 0;
+      font-size: clamp(0.75rem, 0.875cqw, 1rem);
     }
 
     .what-scene {
@@ -1439,36 +1661,18 @@
       height: calc(var(--scene-h) * 0.13);
     }
 
-    /* The two texts as one group, in the middle of what the bar leaves of the screen. */
+    /* The two texts as one group, a little above the middle of the screen, as the design has them. */
     .what-front {
       position: absolute;
-      top: var(--site-bar);
-      bottom: 0;
+      top: 0;
+      bottom: calc(var(--scene-h) * 0.07);
       left: var(--text-x);
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: clamp(1.75rem, 5cqh, 3.25rem);
+      gap: calc(106 * var(--text-w) / 532);
       width: var(--text-w);
       padding: 0;
-    }
-
-    .what-practice {
-      --box-x: clamp(1.25rem, 2.2cqw, 2.5rem);
-      --box-y: clamp(1.25rem, 2.6cqh, 2.25rem);
-    }
-
-    /*
-     * The title is as large as fits on one line inside the box, up to 32 pixels: "Full-stack
-     * engineering" is 12.5em wide in Archivo at this width and weight. Below 22 pixels it wraps.
-     */
-    .what-practice h3 {
-      font-size: clamp(1.375rem, (var(--text-w) - 2 * var(--box-x) - 2px) / 12.6, 2rem);
-    }
-
-    .what-practice p {
-      max-width: none;
-      font-size: clamp(1.125rem, 0.9rem + 0.4cqw, 1.3125rem);
     }
   }
 
@@ -1518,769 +1722,1000 @@
 }
 
 /*
- * Featured project. FairShot by name with the problem in a sentence, then a small simulation of
- * its idea in the same dots as the portrait: a crowd, a gate, a block of seats. Last comes the
- * result of the real research in a line, with the way to the code and to the full chapter.
+ * The sections under the hero, from the featured project on, as designed: each was drawn on a
+ * sheet 1600 by 900 with the bar across its top, and on a wide screen each is that sheet, one
+ * screen tall. Lengths there are in the sheet's units, --u, so a section keeps its proportions at
+ * any size. On a narrower or taller screen they are ordinary sections, one column, in ordinary
+ * units. --t is the unit type is sized in: the sheet's unit on a wide screen, a pixel otherwise.
  *
- * The picture is the main thing. On narrow screens it takes the full width, with the controls and
- * then the results under it. On wide ones it takes about two thirds, with the controls and the
- * results beside it, and the whole section is one screen.
- *
- * The picture is drawn on a canvas by SeatsPicture, which lays its parts out to fit .seats-stage:
- * from left to right where the stage is wider than tall, from the top down where it is taller.
- * It has no frame and no ground of its own: the dots sit on the page, as the portrait's do.
+ * .page-heading is a section's name with the red square after it.
  */
 @layer components {
-  .featured {
-    --gutter: 1.25rem;
-    /* The space between the section's rows. The heading's own is --heading-gap. */
-    --rows-gap: 1.5rem;
-    container-type: inline-size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--rows-gap);
-    padding: var(--section-top) var(--gutter) var(--section-foot);
+  :root {
+    --t: 0.9px;
   }
 
-  /* The name and the problem in a line: the heading, with the line that belongs to it. */
-  .featured-intro {
-    display: grid;
-    gap: 0.75rem;
-    margin-bottom: calc(var(--heading-gap) - var(--rows-gap));
-  }
-
-  /* What the section is, and under it the project's name. */
-  .featured-heading {
-    display: grid;
-    gap: 0.375rem;
-  }
-
-  .featured-name {
-    font-size: var(--section-heading);
-    line-height: 0.95;
-  }
-
-  .featured-problem {
-    max-width: 24em;
-    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
-    font-weight: 500;
-    line-height: 1.24;
-    letter-spacing: -0.014em;
-    text-wrap: balance;
-  }
-
-  /* A small line that names what is under it, as .work-label. */
-  .seats-label {
-    color: var(--secondary);
-    font-size: 0.9375rem;
-    font-weight: 500;
-    line-height: 1.3;
-    letter-spacing: 0.01em;
-  }
-
-  /* Over the picture: what it is, and at the far end which dots are which. */
-  .seats-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.375rem 1.5rem;
-  }
-
-  .seats-key {
-    display: flex;
-    gap: 1.125rem;
-    color: var(--secondary);
-    font-size: 0.875rem;
-    font-weight: 500;
-    line-height: 1.35;
-  }
-
-  .seats-key li {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-
-  /* What the picture is: a live demo, said first and in full colour, then what kind. A red dot leads it. */
-  .seats-live {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 0.625rem;
-    color: var(--secondary);
-    font-size: 0.9375rem;
-    line-height: 1.35;
-  }
-
-  .seats-live strong {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .seats-live strong::before {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    background: var(--action);
-    content: "";
-  }
-
-  /*
-   * Over the picture: which rule is on show, and whether it is running, paused or standing still.
-   * One line of a set height in every state, so the picture never moves when the state changes.
-   * On wide screens it stands level with the Rule label beside it.
-   */
-  .seats-now {
-    height: 1.25rem;
-    margin-top: 0.375rem;
-    overflow: hidden;
-    color: var(--secondary);
-    font-size: 0.9375rem;
-    line-height: 1.25rem;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .seats-state {
-    display: inline-grid;
-  }
-
-  .seats-state > span {
-    grid-area: 1 / 1;
-  }
-
-  .seats-state > :not([data-shown="true"]) {
-    visibility: hidden;
-  }
-
-  .seats-now strong {
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  /*
-   * Taller than wide here, so the picture runs from the top down and its dots stay a fair size on
-   * a phone. From 640px it is wider than tall and runs from left to right.
-   */
-  .seats-stage {
-    position: relative;
-    aspect-ratio: 5 / 6;
-    max-height: 28rem;
-    margin-top: 0.75rem;
-  }
-
-  .seats-stage canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  /*
-   * Crowd, Queue, Gate, Seats: each stands on the picture, right over the part it names. SeatsPicture
-   * gives the point and keeps room for the text: LABEL_BAND and LABEL_BESIDE in lib/seats/picture.ts
-   * go with the sizes here.
-   */
-  .seats-zone {
-    position: absolute;
-    padding-bottom: 0.5rem;
-    color: var(--secondary);
-    font-size: 0.9375rem;
-    font-weight: 500;
-    line-height: 1.2;
-    white-space: nowrap;
-    pointer-events: none;
-    translate: -50% -100%;
-  }
-
-  /* Where the picture runs down, the gate is a line across it, and its label starts that line. */
-  .seats-stage[data-flow="down"] [data-zone="gate"] {
-    padding-bottom: 0;
-    translate: 0 -50%;
-  }
-
-  /* What is happening in the picture. Room for two lines, so nothing below moves as a run goes on. */
-  .seats-status {
-    min-height: 2.9em;
-    margin-top: 0.75rem;
-    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
-    font-size: 1rem;
-    line-height: 1.45;
-  }
-
-  /* The two rules and, under them, the results. Close under the picture, so a phone shows both at once. */
-  .seats-side {
-    display: grid;
-    align-content: start;
-    gap: 1.25rem;
-    margin-top: -0.75rem;
-  }
-
-  .seats-modes {
-    min-width: 0;
-  }
-
-  .seats-modes .seats-label {
-    margin-bottom: 0.125rem;
-  }
-
-  /* The two rules side by side where there is room, else one under the other. */
-  .seats-choices {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 1.75rem;
-  }
-
-  /*
-   * A mark, not a control: the rule running has a red dot and full colour, the other a faint ring.
-   * Only colours change, so neither name moves.
-   */
-  .seats-mode {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-height: 2.75rem;
-    color: var(--muted);
-    font-weight: 500;
-    line-height: 1.2;
-  }
-
-  .seats-mode::before {
-    flex: none;
-    width: 0.625rem;
-    height: 0.625rem;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-    content: "";
-  }
-
-  .seats-mode[aria-current="true"] {
-    color: var(--ink);
-  }
-
-  .seats-mode[aria-current="true"]::before {
-    border-color: var(--action);
-    background: var(--action);
-  }
-
-  /* Room for the longer of the two rules, so nothing below moves when the rule changes. */
-  .seats-rule {
-    min-height: 2.9em;
-    margin-top: 0.25rem;
-    color: var(--secondary);
-    font-size: 0.9375rem;
-    line-height: 1.45;
-    text-wrap: pretty;
-  }
-
-  /*
-   * The results: the two rules side by side, then the result in words. Sizes inside follow its own
-   * width, since it is a narrow column on wide screens and a full row elsewhere.
-   */
-  .seats-results {
-    container-type: inline-size;
-    padding-top: 1rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .seats-board {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(1.25rem, 5cqw, 2.5rem);
-    margin-bottom: 0.75rem;
-  }
-
-  .seats-result {
-    color: var(--muted);
-  }
-
-  /* The rule on show stands out. The other waits. */
-  .seats-result[data-on="true"] {
-    color: var(--ink);
-  }
-
-  .seats-result h3 {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    line-height: 1.25;
-  }
-
-  /* Too narrow for the longer name on one line: room for two, so the counts stay level. */
-  @container (width < 24rem) {
-    .seats-result h3 {
-      min-height: 2.5em;
-    }
-  }
-
-  .seats-result dl {
-    display: flex;
-    gap: clamp(0.75rem, 5cqw, 2.5rem);
-    margin-top: 0.375rem;
-  }
-
-  /* Wide enough for two digits, so the second count does not move as the first one grows. */
-  .seats-result dl > div {
-    min-width: 4.1rem;
-  }
-
-  .seats-result dt {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: var(--secondary);
-    font-size: 0.8125rem;
-    font-weight: 500;
-  }
-
-  /* The key to the picture: a person is an off-white dot, a bot a red one. */
-  .seats-key li::before,
-  .seats-result dt::before,
-  .seats-strip i {
-    flex: none;
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 50%;
-    background: var(--ink);
-    content: "";
-  }
-
-  .seats-key [data-kind="bots"]::before,
-  .seats-result [data-kind="bots"] dt::before,
-  .seats-strip [data-kind="bots"] {
-    background: var(--action);
-  }
-
-  .seats-result dd {
-    font-family: var(--font-display);
-    font-size: clamp(2rem, 10.5cqw, 3rem);
-    font-stretch: 125%;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.05;
-    letter-spacing: -0.03em;
-  }
-
-  /* One dot a seat, twenty to a row. */
-  .seats-strip {
-    display: grid;
-    grid-template-columns: repeat(20, 0.375rem);
-    justify-content: space-between;
-    row-gap: 0.25rem;
-    max-width: 13.5rem;
-    margin-top: 0.5rem;
-  }
-
-  .seats-strip i:not([data-kind]) {
-    opacity: 0.16;
-  }
-
-  /*
-   * Until a rule has run on this crowd: "Up next" where its counts will be. The counts keep their
-   * room, hidden, so the board never changes height.
-   */
-  .seats-counts {
-    position: relative;
-  }
-
-  .seats-counts[data-waiting="true"] > :not(.seats-next) {
-    visibility: hidden;
-  }
-
-  .seats-next {
-    position: absolute;
-    top: 0.375rem;
-    left: 0;
-    color: var(--secondary);
-    font-size: 0.9375rem;
-    line-height: 1.3;
-  }
-
-  /* The result in words, under the counts. */
-  .seats-outcome {
-    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
-    font-size: 1rem;
-    line-height: 1.4;
-    text-wrap: pretty;
-  }
-
-  /* Once both have run: what the two results show. */
-  .seats-summary {
-    margin-top: 0.375rem;
-    color: var(--ink);
-    font-size: 1rem;
-    font-weight: 500;
-    line-height: 1.4;
-    text-wrap: pretty;
-  }
-
-  /* Both lines keep their room while hidden, so nothing under them moves when they come and go. */
-  .seats-outcome:not([data-shown="true"]),
-  .seats-summary:not([data-shown="true"]) {
-    visibility: hidden;
-  }
-
-  /* The research result in a line, and beside it the way to the code and to the full chapter. */
-  .featured-research {
-    display: grid;
-    gap: 0.5rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .featured-result {
-    max-width: 46em;
-    margin-top: 0.25rem;
-    color: color-mix(in oklab, var(--ink) 88%, var(--ground));
-    font-size: 1rem;
-    line-height: 1.5;
-    text-wrap: pretty;
-  }
-
-  .featured-links {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 2rem;
-  }
-
-  .featured-links .text-link {
-    align-items: center;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    /* Live: the dot breathes. */
-    .seats-live strong::before {
-      animation: live-dot 1.8s ease-in-out infinite alternate;
-    }
-  }
-
-  @keyframes live-dot {
-    to {
-      opacity: 0.35;
-    }
-  }
-
-  @container (min-width: 36rem) {
-    .seats-strip {
-      grid-template-columns: repeat(40, 0.375rem);
-      max-width: 26rem;
-    }
-  }
-
-  /* Upright tablets and narrow windows: the picture from left to right, the controls in one row under it. */
   @media (min-width: 640px) {
-    .featured {
+    :root {
+      --t: 1px;
+    }
+  }
+
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    :root {
+      --t: var(--u);
+    }
+  }
+
+  .featured,
+  .more,
+  .experience,
+  .skills,
+  .contact {
+    /* Mono labels, small text and body text, none ever too small to read. */
+    --t-label: max(0.6875rem, 14 * var(--t));
+    --t-small: max(0.75rem, 16 * var(--t));
+    --t-body: max(0.8125rem, 18 * var(--t));
+    --gutter: 1.25rem;
+    position: relative;
+    padding: calc(var(--bar) + 2rem) var(--gutter) 3.5rem;
+  }
+
+  .page-heading {
+    font-size: clamp(2.5rem, 13.4vw, 5.25rem);
+    line-height: 0.9;
+    white-space: nowrap;
+  }
+
+  .page-heading::after {
+    content: "";
+    display: inline-block;
+    width: 0.165em;
+    height: 0.165em;
+    margin-inline-start: 0.035em;
+    background: var(--action);
+  }
+
+  .page-heading + *,
+  .eyebrow + .page-heading {
+    margin-top: 1rem;
+  }
+
+  @media (min-width: 640px) {
+    .featured,
+    .more,
+    .experience,
+    .skills,
+    .contact {
       --gutter: 2rem;
-      --rows-gap: 2rem;
-    }
-
-    /* Its full width even where its height is held back: the picture then spreads its parts. */
-    .seats-stage {
-      width: 100%;
-      aspect-ratio: 1.86;
-      max-height: min(36rem, 80svh);
-    }
-
-    .seats-status {
-      min-height: 1.45em;
-    }
-
-    .seats-side {
-      margin-top: 0;
     }
   }
 
   /*
-   * Wide screens: one screen. The name and the problem on one line across the top. Under them the
-   * picture on the left, about two thirds of the width, and the controls and the results beside
-   * it. The research result closes the screen, in the same two columns.
+   * From 1024px the profile icons stand at the foot of the left edge. A layout that is not the
+   * sheet keeps --rail clear for them, on both sides so it stays centred. The sheet's own margin
+   * is wider than that already.
    */
-  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
-    .featured {
-      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      grid-template-columns: minmax(0, 2.15fr) minmax(21rem, 1fr);
-      grid-template-areas:
-        "intro intro"
-        "main side"
-        "research research";
-      grid-template-rows: auto 1fr auto;
-      --rows-gap: clamp(0.875rem, 2.4svh, 1.5rem);
-      gap: var(--rows-gap) var(--columns-gap);
+  @media (min-width: 1024px) {
+    .featured,
+    .more,
+    .experience,
+    .skills,
+    .contact {
+      --gutter: calc(2rem + var(--rail));
+    }
+  }
+
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .featured,
+    .more,
+    .experience,
+    .skills,
+    .contact {
+      /* The sheet's own margin, and the room a screen wider than the sheet leaves beside it. */
+      --gutter: calc(78 * var(--u) + var(--page-side));
+      display: grid;
+      align-content: center;
       min-height: 100svh;
+      padding: var(--bar) var(--gutter) 0;
     }
 
-    /* The problem stands on the name's baseline, over the column of controls it leads into. */
-    .featured-intro {
-      grid-area: intro;
-      grid-template-columns: subgrid;
-      align-items: end;
-      align-items: last baseline;
-      gap: 0 3rem;
+    .page-heading {
+      font-size: calc(86 * var(--u));
     }
 
-    .featured-problem {
-      font-size: clamp(1.125rem, 2.5svh, 1.375rem);
-    }
-
-    .seats-main {
-      grid-area: main;
-    }
-
-    /*
-     * As tall as the screen leaves it: 27.375rem is what the section holds above and below the
-     * picture, with the heading's gap as wide as the other rows'. The rest of that gap comes off
-     * the picture. 1.625rem of it is .seats-now. Without it, 25rem left a screen 1905 by 955 six
-     * pixels short.
-     */
-    .seats-stage {
-      max-height: max(16rem, 100svh - 27.375rem - (var(--heading-gap) - var(--rows-gap)));
-      margin-top: 0.625rem;
-    }
-
-    .seats-status {
-      margin-top: 0.5rem;
-    }
-
-    /* The rules start level with the top of the picture: "Rule" level with the line over it. */
-    .seats-side {
-      grid-area: side;
-      gap: clamp(0.75rem, 2svh, 1.125rem);
-      padding-top: 1.75rem;
-    }
-
-    .seats-mode {
-      min-height: 2.25rem;
-    }
-
-    .featured-research {
-      grid-area: research;
-      grid-template-columns: subgrid;
-      align-items: end;
-      gap: 0 3rem;
-    }
-
-    .featured-result {
-      max-width: none;
+    .eyebrow + .page-heading {
+      margin-top: calc(17 * var(--u));
     }
   }
 }
 
 /*
- * More work. Three projects as tiles side by side, each a link to its chapter on the projects
- * page: its name, what it is in a line, a small animation of its own idea, and what it is built
- * with. They are not cards: no box, no fill, only a line over each, and the same rows across all
- * three so names, pictures and stacks stand level. Then the button to the projects page, and a
- * line on what he is building now. On wide screens the whole section is one screen.
+ * Featured project. FairShot by name beside the question it asks. Under a line, a live demo of
+ * its idea: on the left the picture, a crowd, a queue, a gate and forty slots, with what a run is
+ * doing said under it; on the right the two rules to choose from, how many slots each kind has,
+ * and Replay and Pause. Under another line the research result in three figures beside what it
+ * cost, and last the way to the code and to the projects page.
  *
- * The animations are drawn by TileScene as SVG, 400 wide and 320 tall, in the page's colours.
+ * The picture is a canvas, drawn by lib/seats/board.ts. It has no ground of its own: the dots sit
+ * on the page. Everything else is text. Below 750px the picture takes the full width and the four
+ * buttons stand under it, two and two.
  */
 @layer components {
-  .more {
-    --gutter: 1.25rem;
-    /* The space between the section's rows. The heading's own is --heading-gap. */
-    --rows-gap: 2rem;
-    container-type: inline-size;
+  .featured-sheet {
+    display: grid;
+    gap: 1.75rem;
+  }
+
+  .fs-headline {
+    margin-top: 1.25rem;
+    font-size: clamp(1.375rem, 5.6vw, 1.875rem);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* A small mono label: what a part of the demo is. */
+  .fs-label {
+    color: var(--soft);
+    font-size: var(--t-label);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.03em;
+  }
+
+  .fs-demo {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--rows-gap);
-    padding: var(--section-top) var(--gutter) var(--section-foot);
+    gap: 0.875rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
   }
 
-  .more-heading {
-    margin-bottom: calc(var(--heading-gap) - var(--rows-gap));
-    font-size: var(--section-heading);
-    line-height: 0.95;
+  /*
+   * On a phone the demo is one column, and its parts are set in the order they are used: the
+   * picture, what it is doing, the four buttons, then the counts.
+   */
+  .fs-live,
+  .fs-side,
+  .fs-stage {
+    display: contents;
   }
 
-  .tiles {
+  .fs-status {
+    order: 1;
+  }
+
+  .fs-toggle {
+    order: 2;
+  }
+
+  .fs-actions {
+    order: 3;
+  }
+
+  .fs-rule-text {
+    order: 4;
+  }
+
+  .fs-filled {
+    order: 5;
+  }
+
+  .fs-run {
+    order: 6;
+  }
+
+  .fs-live-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+  }
+
+  /* "Live demo", after a red dot that breathes while the demo runs. */
+  .fs-live-label {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    font-size: var(--t-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.03em;
+  }
+
+  .fs-live-label::before {
+    content: "";
+    width: 0.72em;
+    height: 0.72em;
+    border-radius: 50%;
+    background: var(--action);
+    box-shadow: 0 0 0.6em 0.1em color-mix(in srgb, var(--action) 45%, transparent);
+  }
+
+  .fs-live-note {
+    color: var(--soft);
+    font-size: var(--t-small);
+    line-height: 1.2;
+    word-spacing: 0.12em;
+  }
+
+  .fs-legend {
+    display: flex;
+    gap: 1.5rem;
+    margin-inline-start: auto;
+    font-size: var(--t-small);
+    line-height: 1.2;
+  }
+
+  .fs-legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+  }
+
+  .fs-legend li::before {
+    content: "";
+    width: 0.5em;
+    height: 0.5em;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  .fs-legend [data-kind="bots"]::before {
+    background: var(--action);
+  }
+
+  /* The picture: the canvas, and the names of its four parts over it. */
+  .fs-picture {
+    position: relative;
+    aspect-ratio: 960 / 309;
+    /* On a phone it runs from edge to edge, so its dots are as large as the screen allows. */
+    margin-inline: calc(-1 * var(--gutter));
+  }
+
+  .fs-picture canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .fs-zones li {
+    position: absolute;
+    top: 4.2%;
+    color: var(--soft);
+    font-size: max(0.5625rem, 13 * var(--t) * 0.72);
+    line-height: 1;
+    letter-spacing: 0.04em;
+    translate: -50% 0;
+  }
+
+  .fs-zones [data-zone="crowd"] {
+    left: 14.27%;
+  }
+
+  .fs-zones [data-zone="queue"] {
+    left: 51.67%;
+  }
+
+  .fs-zones [data-zone="gate"] {
+    left: 67.4%;
+  }
+
+  .fs-zones [data-zone="slots"] {
+    left: 86.25%;
+  }
+
+  /* The four buttons, two and two, right under the picture. */
+  .fs-side > .fs-label {
+    display: none;
+  }
+
+  .fs-toggle,
+  .fs-actions {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
   }
 
-  .tile {
-    padding-top: 1.125rem;
-    border-top: 1px solid var(--line);
+  .fs-actions {
+    margin-top: calc(2px - 0.875rem);
   }
 
-  .tile-link {
+  .fs-toggle button,
+  .fs-actions button {
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+    background: var(--panel-2);
+    color: var(--soft);
+    font-size: max(0.8125rem, 17 * var(--t));
+    font-weight: 600;
+    line-height: 1.15;
+    cursor: pointer;
+  }
+
+  .fs-actions button {
+    color: var(--ink);
+  }
+
+  /* The two rules are one box, and a lit half with a red foot stands under the one in use. */
+  .fs-toggle {
+    position: relative;
+    isolation: isolate;
+    gap: 0;
+    padding: 1px;
+    background: var(--panel-2);
+  }
+
+  .fs-toggle::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 1px 50% 1px 1px;
+    background: var(--lit);
+    box-shadow: inset 0 -2px var(--action);
+  }
+
+  .fs-toggle[data-mode="1"]::before {
+    translate: 100% 0;
+  }
+
+  .fs-toggle button {
+    background: transparent;
+  }
+
+  .fs-toggle button[aria-pressed="true"] {
+    color: var(--ink);
+  }
+
+  .fs-toggle button,
+  .fs-actions button {
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+
+  .fs-actions button:hover {
+    background: var(--lit);
+  }
+
+  .fs-actions .fs-replay:hover {
+    background: var(--action-hover);
+  }
+
+  .fs-actions .fs-replay {
+    background: var(--action);
+    color: var(--on-action);
+  }
+
+  .fs-rule-text {
+    color: var(--soft);
+    font-size: var(--t-body);
+    line-height: 1.3;
+  }
+
+  .fs-status {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: max(0.8125rem, 17 * var(--t));
+    line-height: 1.3;
+  }
+
+  .fs-status-count {
+    color: var(--gold);
+    font-size: max(0.8125rem, 16 * var(--t));
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .fs-filled {
     display: grid;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .fs-counts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .fs-counts div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+
+  .fs-counts dd {
+    min-width: 1.9em;
+    font-size: clamp(2.5rem, 12vw, 3.25rem);
+    line-height: 0.9;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fs-counts [data-kind="bots"] dd {
+    color: var(--action);
+  }
+
+  .fs-counts dt {
+    color: var(--soft);
+    font-size: var(--t-body);
+  }
+
+  .fs-bar {
+    display: grid;
+    grid-template-columns: repeat(40, 1fr);
+    gap: 0.64%;
+    height: 0.5625rem;
+  }
+
+  .fs-bar i {
+    background: color-mix(in srgb, var(--ink) 17%, var(--ground));
+  }
+
+  .fs-bar [data-kind="people"] {
+    background: var(--ink);
+  }
+
+  .fs-bar [data-kind="bots"] {
+    background: var(--action);
+  }
+
+  /* This run's share of slots. On a phone it stands under the counts, and is there from the start. */
+  .fs-run {
+    display: grid;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .fs-run-title {
+    font-size: max(1.25rem, 24 * var(--t));
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  .fs-run dl {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .fs-run dl div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
     gap: 0.5rem;
   }
 
-  /* The name carries the arrow that says the tile leads somewhere. */
-  .tile-name {
-    display: flex;
-    align-items: center;
-    gap: 0.45em;
-    font-size: clamp(1.75rem, 1.3rem + 2cqw, 2.25rem);
-    line-height: 1.05;
+  .fs-run dt {
+    color: var(--soft);
+    font-size: var(--t-body);
+    line-height: 1.2;
   }
 
-  .tile-arrow {
-    color: var(--action);
-    font-size: 0.62em;
+  .fs-run dd {
+    font-size: max(1rem, 19 * var(--t));
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
   }
 
-  .tile-link:hover .tile-name {
-    text-decoration: underline 0.07em var(--action);
-    text-underline-offset: 0.2em;
+  /* Small, so in the red that small text can be read in. */
+  .fs-run [data-kind="bots"] dd {
+    color: var(--number);
   }
 
-  .tile-link:hover .tile-arrow {
-    translate: 0.3rem 0;
+  .fs-run-bar {
+    grid-column: 1 / -1;
+    height: max(0.375rem, 8 * var(--t));
+    background: color-mix(in srgb, var(--ink) 13%, var(--ground));
   }
 
-  .tile-summary {
-    color: var(--secondary);
-    font-size: 1rem;
-    line-height: 1.4;
-    text-wrap: pretty;
-  }
-
-  .tile-stack {
-    font-size: 0.9375rem;
-  }
-
-  /* The animation. It keeps its shape, as wide as the tile where the tile's height allows. */
-  .tile-scene {
+  .fs-run-bar span {
     display: block;
-    width: 100%;
-    height: auto;
-    max-height: 20rem;
-    margin-block: 0.25rem;
+    height: 100%;
+    background: var(--ink);
   }
 
-  /* Its parts, in the page's colours. Words in it are sized against the 400 by 320 box it is drawn in. */
-  .scene-label {
-    fill: color-mix(in oklab, var(--ink) 86%, var(--ground));
-    font-size: 15px;
+  .fs-run [data-kind="bots"] .fs-run-bar span {
+    background: var(--action);
+  }
+
+  .fs-run-crowd {
+    color: var(--soft);
+    font-size: var(--t-small);
+    word-spacing: 0.12em;
+  }
+
+  /* The research result and its cost, side by side where there is room. */
+  .fs-research {
+    display: grid;
+    gap: 1.75rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .fs-research-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 2rem;
+    color: var(--soft);
+    font-size: max(0.8125rem, 17 * var(--t));
+    line-height: 1.3;
+  }
+
+  .fs-research .eyebrow {
+    font-weight: 600;
+  }
+
+  .fs-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 1.25rem 0;
+    margin-top: 1.25rem;
+  }
+
+  .fs-metrics div + div {
+    margin-inline-start: 0.625rem;
+    padding-inline-start: 0.625rem;
+    border-inline-start: 1px solid var(--rule);
+  }
+
+  .fs-metrics dd {
+    font-size: clamp(1.25rem, 6vw, 3.25rem);
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+
+  .fs-metrics [data-gold] dd {
+    color: var(--gold);
+  }
+
+  .fs-metrics dt {
+    margin-top: 0.5rem;
+    color: var(--soft);
+    font-size: max(0.75rem, 18 * var(--t));
+    line-height: 1.25;
+  }
+
+  .fs-trade-cost {
+    margin-top: 0.875rem;
+    font-size: max(1.0625rem, 23 * var(--t));
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .fs-trade-limit {
+    margin-top: 0.5rem;
+    color: var(--soft);
+    font-size: max(0.9375rem, 19 * var(--t));
+    line-height: 1.35;
+  }
+
+  .fs-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+    color: var(--soft);
+    font-size: var(--t-small);
+  }
+
+  .fs-foot p {
+    word-spacing: 0.3em;
+  }
+
+  .fs-foot ul {
+    display: flex;
+    gap: 2.25rem;
+    color: var(--ink);
+    font-size: max(0.875rem, 17 * var(--t));
     font-weight: 500;
   }
 
-  .scene-quiet {
-    fill: var(--muted);
+  .fs-foot a {
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+    min-height: 2.75rem;
   }
 
-  .scene-strong {
-    fill: var(--ink);
-    font-weight: 600;
+  .fs-foot a:hover,
+  .contact-links a:hover {
+    color: var(--gold);
   }
 
-  .scene-word {
-    fill: var(--ink);
-    font-size: 17px;
-    font-weight: 600;
+  @media (prefers-reduced-motion: no-preference) {
+    .fs-live-label::before {
+      animation: fs-breathe 1.57s ease-in-out infinite alternate;
+    }
+
+    .fs-demo[data-paused="true"] .fs-live-label::before {
+      animation-play-state: paused;
+    }
+
+    .fs-run-bar span {
+      transition: width 0.12s linear;
+    }
+
+    .fs-toggle::before {
+      transition: translate 0.2s ease-out;
+    }
   }
 
-  .scene-on-ink {
-    fill: var(--ground);
+  @keyframes fs-breathe {
+    from {
+      box-shadow: 0 0 0.4em 0 color-mix(in srgb, var(--action) 20%, transparent);
+    }
+
+    to {
+      box-shadow: 0 0 0.8em 0.22em color-mix(in srgb, var(--action) 60%, transparent);
+    }
   }
 
-  .scene-ink {
-    fill: var(--ink);
+  /* From 750px the picture is large enough to carry the run's share of slots where the crowd stood. */
+  @media (min-width: 750px) {
+    .fs-stage {
+      display: block;
+      position: relative;
+    }
+
+    .fs-status,
+    .fs-toggle,
+    .fs-actions,
+    .fs-rule-text,
+    .fs-filled,
+    .fs-run {
+      order: 0;
+    }
+
+    .fs-metrics div + div {
+      margin-inline-start: 1.5rem;
+      padding-inline-start: 1.5rem;
+    }
+
+    .fs-picture {
+      margin-inline: 0;
+    }
+
+    .fs-zones li {
+      font-size: max(0.625rem, 13 * var(--t));
+    }
+
+    .fs-run {
+      position: absolute;
+      top: 0;
+      left: 1.1%;
+      width: 33.6%;
+      height: 95.5%;
+      align-content: space-between;
+      gap: 0;
+      padding: 5.5% 0 2%;
+      border: 0;
+      opacity: 0;
+    }
+
+    .fs-run[data-shown="true"] {
+      opacity: 1;
+    }
+
+    /* It stands where the crowd was, so the crowd's name goes with the crowd. */
+    .fs-stage[data-open="true"] [data-zone="crowd"] {
+      opacity: 0;
+    }
+
+    .fs-run-title {
+      font-size: clamp(1rem, 2.6vw, 1.5rem);
+    }
+
+    .fs-actions {
+      gap: 0.75rem;
+      margin-top: 0;
+    }
   }
 
-  .scene-ring,
-  .scene-outline,
-  .scene-guide,
-  .scene-way,
-  .scene-stop,
-  .scene-mark,
-  .scene-over,
-  .scene-track,
-  .scene-arc,
-  .scene-head,
-  .scene-head-edge {
-    fill: none;
+  @media (min-width: 750px) and (prefers-reduced-motion: no-preference) {
+    .fs-run,
+    .fs-zones [data-zone="crowd"] {
+      transition: opacity 0.55s ease-in-out;
+    }
   }
 
-  .scene-ring {
-    stroke: color-mix(in oklab, var(--ink) 55%, var(--ground));
-    stroke-width: 1.5;
+  /* One screen, as designed. Every length is the sheet's. */
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .featured {
+      --gutter: calc(86 * var(--u) + var(--page-side));
+    }
+
+    .featured-sheet {
+      grid-template-rows: 163fr 401fr 207fr 63fr;
+      gap: 0;
+      height: calc(834 * var(--u));
+    }
+
+    .fs-head {
+      display: grid;
+      grid-template-columns: calc(690 * var(--u)) 1fr;
+      align-items: end;
+    }
+
+    .fs-head .page-heading {
+      margin-bottom: calc(18 * var(--u));
+      margin-inline-start: -0.085em;
+      font-size: calc(92 * var(--u));
+    }
+
+    .fs-headline {
+      margin: 0 0 calc(29 * var(--u));
+      font-size: calc(30 * var(--u));
+      line-height: 1.4;
+      text-wrap: nowrap;
+    }
+
+    .fs-headline span {
+      display: block;
+    }
+
+    .fs-demo {
+      grid-template-columns: calc(936 * var(--u)) calc(421 * var(--u));
+      gap: 0 calc(66 * var(--u));
+      padding: 0;
+    }
+
+    .fs-live,
+    .fs-side {
+      display: grid;
+      align-content: start;
+    }
+
+    .fs-live {
+      grid-template-rows: calc(54 * var(--u)) calc(309 * var(--u)) calc(38 * var(--u));
+    }
+
+    .fs-live-head {
+      flex-wrap: nowrap;
+      gap: 0;
+      padding-top: calc(10 * var(--u));
+    }
+
+    .fs-live-label {
+      gap: calc(12 * var(--u));
+      width: calc(127 * var(--u));
+      padding-inline-start: calc(1 * var(--u));
+    }
+
+    .fs-live-label::before {
+      width: calc(10 * var(--u));
+      height: calc(10 * var(--u));
+    }
+
+    .fs-legend {
+      gap: calc(46 * var(--u));
+      margin-inline-end: calc(16 * var(--u));
+    }
+
+    .fs-picture {
+      /* The canvas shows a little more than the column on either side, for the glows. */
+      width: calc(960 * var(--u));
+      height: calc(309 * var(--u));
+      margin-inline: calc(-10 * var(--u)) calc(-14 * var(--u));
+    }
+
+    /* The run's share of slots, placed where the design has it. */
+    .fs-run {
+      display: block;
+      left: calc(4 * var(--u));
+      width: calc(298 * var(--u));
+      height: calc(295 * var(--u));
+      padding: calc(15 * var(--u)) 0 0;
+    }
+
+    .fs-run-title {
+      margin-top: calc(23 * var(--u));
+      font-size: calc(24 * var(--u));
+    }
+
+    .fs-run dl {
+      gap: calc(35 * var(--u));
+      margin-top: calc(28 * var(--u));
+    }
+
+    .fs-run dl div {
+      gap: calc(11 * var(--u)) 0;
+    }
+
+    .fs-run-crowd {
+      margin-top: calc(35 * var(--u));
+    }
+
+    .fs-status {
+      align-items: center;
+      padding-inline-end: calc(10 * var(--u));
+      padding-bottom: calc(16 * var(--u));
+    }
+
+    /* The line between the picture and the rules. */
+    .fs-side {
+      position: relative;
+      grid-template-rows: calc(54 * var(--u)) calc(59 * var(--u)) calc(55 * var(--u)) auto;
+    }
+
+    .fs-side::before {
+      content: "";
+      position: absolute;
+      top: calc(23 * var(--u));
+      bottom: calc(28 * var(--u));
+      left: calc(-32 * var(--u));
+      width: 1px;
+      background: var(--rule);
+    }
+
+    .fs-side > .fs-label {
+      display: block;
+      align-self: center;
+      padding-top: calc(10 * var(--u));
+    }
+
+    .fs-toggle {
+      align-self: end;
+      height: calc(53 * var(--u));
+    }
+
+    .fs-toggle button {
+      min-height: 0;
+    }
+
+    .fs-rule-text {
+      align-self: center;
+      padding-bottom: calc(3 * var(--u));
+    }
+
+    .fs-filled {
+      gap: 0;
+      padding-top: calc(22 * var(--u));
+    }
+
+    .fs-counts {
+      grid-template-columns: calc(217 * var(--u)) 1fr;
+      margin-top: calc(21 * var(--u));
+    }
+
+    .fs-counts div {
+      gap: 0;
+    }
+
+    .fs-counts dd {
+      flex: none;
+      width: calc(98 * var(--u));
+      min-width: 0;
+      font-size: calc(54 * var(--u));
+    }
+
+    .fs-bar {
+      height: calc(9 * var(--u));
+      margin-top: calc(14 * var(--u));
+    }
+
+    .fs-actions {
+      gap: calc(13 * var(--u));
+      height: calc(43 * var(--u));
+      margin-top: calc(20 * var(--u));
+    }
+
+    .fs-actions button {
+      min-height: 0;
+    }
+
+    .fs-research {
+      grid-template-columns: calc(834 * var(--u)) 1fr;
+      gap: 0;
+      padding: 0;
+    }
+
+    .fs-research-head {
+      flex-wrap: nowrap;
+      gap: 0;
+      padding-top: calc(22 * var(--u));
+    }
+
+    .fs-research-head .eyebrow {
+      width: calc(219 * var(--u));
+    }
+
+    .fs-metrics {
+      grid-template-columns: calc(246 * var(--u)) calc(257 * var(--u)) auto;
+      gap: 0;
+      margin-top: calc(34 * var(--u));
+    }
+
+    .fs-metrics div + div {
+      margin-inline-start: 0;
+      padding-inline-start: calc(33 * var(--u));
+    }
+
+    .fs-metrics dd {
+      font-size: calc(54 * var(--u));
+      line-height: calc(54 * var(--u));
+    }
+
+    .fs-metrics dt {
+      margin-top: calc(13 * var(--u));
+    }
+
+    /* What it cost, past a line of its own. */
+    .fs-trade {
+      position: relative;
+      padding: calc(78 * var(--u)) 0 0 calc(37 * var(--u));
+    }
+
+    .fs-trade::before {
+      content: "";
+      position: absolute;
+      top: calc(77 * var(--u));
+      left: 0;
+      width: 1px;
+      height: calc(93 * var(--u));
+      background: var(--rule);
+    }
+
+    .fs-trade-cost {
+      margin-top: calc(11 * var(--u));
+    }
+
+    .fs-trade-limit {
+      margin-top: calc(9 * var(--u));
+    }
+
+    .fs-foot {
+      flex-wrap: nowrap;
+      padding: 0;
+    }
+
+    .fs-foot ul {
+      gap: calc(38 * var(--u));
+    }
+
+    .fs-foot a {
+      min-height: 0;
+    }
+  }
+}
+
+/*
+ * More work. Three projects side by side under the heading and the button to the projects page.
+ * Each has its name as a link, its place among the three, a line on what it does, a small live
+ * demo of its idea with one button under it, and what it is built with. Along the foot, what he is
+ * building now, and the one button that stops the demos.
+ *
+ * A demo's picture is a canvas, drawn by lib/more/boards.ts in the design's numbers: 444 wide and
+ * 290 tall. The words in it are the page's text, placed over it in shares of that box and sized in
+ * shares of its width, --p, so they stay where the drawing expects them at any size.
+ *
+ * Below 900px the projects stand one under another, and the button that stops the demos is at the
+ * top, beside the heading.
+ */
+@layer components {
+  .more-sheet {
+    position: relative;
+    display: grid;
+    gap: 2rem;
   }
 
-  .scene-outline {
-    stroke: color-mix(in oklab, var(--ink) 72%, var(--ground));
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .more-head {
+    display: contents;
   }
 
-  /* A way a request can take, and over it the way it took. */
-  .scene-guide {
-    stroke: var(--line);
-    stroke-width: 1.5;
-  }
-
-  .scene-way {
-    stroke: var(--ink);
-    stroke-width: 2;
-    stroke-dasharray: 1;
-  }
-
-  /* Stopped, or over: the page's red, as a line. */
-  .scene-stop,
-  .scene-over {
-    stroke: var(--action);
-    stroke-width: 2.5;
-    stroke-linecap: round;
-  }
-
-  .scene-mark {
-    stroke: var(--ink);
-    stroke-width: 2.25;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  /* The orbit: its track, the arcs on it, and the dot at the end of the running one. */
-  .scene-track {
-    stroke: var(--line);
-    stroke-width: 10;
-  }
-
-  .scene-arc {
-    stroke: var(--ink);
-    stroke-width: 10;
-    stroke-linecap: round;
-  }
-
-  .scene-arc-past {
-    stroke: color-mix(in oklab, var(--ink) 36%, var(--ground));
-  }
-
-  .scene-head,
-  .scene-head-edge {
-    stroke: var(--ink);
-    stroke-width: 20;
-    stroke-linecap: round;
-  }
-
-  .scene-head-edge {
-    stroke: var(--ground);
-    stroke-width: 32;
-  }
-
-  .scene-digits {
-    fill: var(--ink);
-    font-family: var(--font-display);
-    font-size: 54px;
-    font-stretch: 125%;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.03em;
-  }
-
-  .scene-basket {
-    stroke-width: 2;
-  }
-
-  /* The button to the projects page. Its arrow points the way it leads. */
+  /* The button to the projects page. Its arrow points the way it leads. On a phone it follows the projects. */
   .more-all {
+    order: 1;
     justify-self: start;
   }
 
@@ -2288,7 +2723,315 @@
     translate: 0.25rem 0;
   }
 
+  .more-list {
+    display: grid;
+    gap: 2.5rem;
+  }
+
+  .more-item {
+    display: grid;
+    width: 100%;
+    max-width: 30rem;
+    margin-inline: auto;
+    border-top: 1px solid var(--rule);
+  }
+
+  .more-item-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-top: 1.25rem;
+  }
+
+  .more-name {
+    font-size: clamp(1.75rem, 8vw, 2.25rem);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  .more-name a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+  }
+
+  /* The arrow is the one red mark on a project's name. */
+  .more-name svg {
+    width: 0.48em;
+    height: 0.48em;
+    margin-top: -0.3em;
+    color: var(--action);
+    stroke-width: 2;
+  }
+
+  .more-name a:hover {
+    color: var(--gold);
+  }
+
+  .more-number {
+    color: var(--quiet);
+    font-size: max(0.75rem, 15 * var(--t));
+  }
+
+  .more-summary,
+  .more-award {
+    grid-column: 1 / -1;
+  }
+
+  .more-summary {
+    margin-top: 0.75rem;
+    color: var(--soft);
+    font-size: var(--t-body);
+    line-height: 1.35;
+  }
+
+  .more-award {
+    margin-top: 0.25rem;
+    color: var(--gold);
+    font-size: var(--t-small);
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .demo {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .demo-picture {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 444 / 290;
+    container-type: inline-size;
+  }
+
+  .demo-picture canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* The words in a picture: each is placed by its middle. */
+  .demo-picture :is(p, ul, span, li) {
+    --p: calc(100cqw / 444);
+  }
+
+  .demo-picture > :is(p, ul),
+  .demo-duel span {
+    position: absolute;
+    translate: -50% -50%;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .demo-attempts {
+    top: 5.9%;
+    left: 50%;
+    color: var(--gold);
+    font-size: max(0.625rem, 14 * var(--p));
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .demo-attempts[data-done="true"] {
+    color: var(--soft);
+  }
+
+  .demo-call {
+    top: 88.3%;
+    left: 20.05%;
+    font-size: max(0.75rem, 19 * var(--p));
+    font-weight: 600;
+  }
+
+  .demo-call[data-side="1"] {
+    left: 79.95%;
+  }
+
+  .demo-call[data-state="allowed"] {
+    color: var(--gold);
+  }
+
+  .demo-call[data-state="blocked"] {
+    color: var(--number);
+  }
+
+  /* The duel's label, timer and activity, one over another at the middle of the rings. */
+  .demo-picture > .demo-duel {
+    position: static;
+    translate: none;
+  }
+
+  .demo-duel span {
+    left: 50%;
+  }
+
+  .demo-duel span:first-child {
+    top: 37.2%;
+    color: var(--gold);
+    font-size: max(0.5625rem, 14 * var(--p));
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .demo-duel .demo-clock {
+    top: 49.3%;
+    font-family: var(--font-display);
+    font-size: calc(35 * var(--p));
+    font-stretch: 125%;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .demo-duel span:last-child {
+    top: 62.6%;
+    color: var(--soft);
+    font-size: max(0.625rem, 15 * var(--p));
+  }
+
+  .demo-rivals {
+    top: 95.9%;
+    left: 50%;
+    display: flex;
+    gap: calc(34 * var(--p));
+    font-size: max(0.6875rem, 15 * var(--p));
+  }
+
+  .demo-rivals li {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+  }
+
+  .demo-rivals li::before {
+    content: "";
+    width: 0.56em;
+    height: 0.56em;
+    border-radius: 50%;
+    background: var(--action);
+  }
+
+  .demo-rivals li:last-child::before {
+    background: var(--gold);
+  }
+
+  .demo-budget {
+    top: 12.8%;
+    left: 20.6%;
+    color: var(--soft);
+    font-size: max(0.5625rem, 15 * var(--p));
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .demo-basket {
+    top: 92.6%;
+    left: 50%;
+    color: var(--gold);
+    font-size: max(0.75rem, 18 * var(--p));
+    font-weight: 600;
+  }
+
+  /* The button under a demo. */
+  .demo-action {
+    width: min(100%, 15rem);
+    min-height: 2.75rem;
+    border: 1px solid color-mix(in srgb, var(--ink) 30%, var(--ground));
+    border-radius: 5px;
+    background: var(--panel);
+    font-size: max(0.875rem, 16 * var(--t));
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .demo-action:hover {
+    border-color: var(--gold);
+    background: var(--panel-2);
+  }
+
+  .more-stack {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+    color: var(--soft);
+    font-size: var(--t-small);
+    line-height: 1.4;
+  }
+
+  .more-stack li:not(:last-child)::after {
+    content: "\00b7";
+    margin-inline: 1.15em;
+  }
+
   /* What he is building now: a note in a line, not a project. */
+  .more-building {
+    order: 2;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .more-building p {
+    display: grid;
+    gap: 0.5rem;
+    color: var(--soft);
+    font-size: var(--t-body);
+    line-height: 1.35;
+  }
+
+  .more-building strong {
+    color: var(--ink);
+    font-size: 1.25rem;
+  }
+
+  .more-building-by {
+    font-size: var(--t-small);
+  }
+
+  /* "Now building", after a red dot that breathes while the demos run. */
+  .more-building-label {
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+    color: var(--number);
+    font-size: var(--t-label);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .more-building-label::before {
+    content: "";
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    background: var(--action);
+    box-shadow: 0 0 0.7em 0.18em color-mix(in srgb, var(--action) 42%, transparent);
+  }
+
+  /* The one button that stops the demos. On a phone it is at the top, beside the heading. */
+  .demo-pause {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 4.5rem;
+    min-height: 2.75rem;
+    margin-top: -0.9rem;
+    color: var(--soft);
+    font-size: max(0.875rem, 16 * var(--t));
+    cursor: pointer;
+  }
+
+  .demo-pause:hover {
+    color: var(--ink);
+  }
+
+  /* The note the projects page closes with. It is the same words, set as that page sets them. */
   .more-now {
     display: grid;
     gap: 0.375rem;
@@ -2310,103 +3053,238 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .tile-arrow,
     .action-arrow-right {
       transition: translate 0.2s ease-out;
     }
-  }
 
-  @media (min-width: 640px) {
-    .more {
-      --gutter: 2rem;
-      --rows-gap: 2.5rem;
+    .more-building-label::before {
+      animation: more-breathe 1s ease-in-out infinite alternate;
     }
 
-    /* A tablet has room for the picture beside the words. */
-    .tile-link {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
-      grid-template-rows: auto auto 1fr;
-      column-gap: 2.5rem;
-    }
-
-    .tile-scene {
-      grid-area: 1 / 2 / 4 / 3;
-    }
-
-    .tile-stack {
-      align-self: start;
+    .more-building:has(.demo-pause[data-paused="true"]) .more-building-label::before {
+      animation-play-state: paused;
     }
   }
 
-  /*
-   * Wide screens: one screen. The heading and the button across the top, the three tiles under
-   * them, the note along the foot. Each tile is the same four rows, shared across all three.
-   */
+  @keyframes more-breathe {
+    from {
+      box-shadow: 0 0 0.6em 0.1em color-mix(in srgb, var(--action) 12%, transparent);
+    }
+
+    to {
+      box-shadow: 0 0 0.8em 0.24em color-mix(in srgb, var(--action) 72%, transparent);
+    }
+  }
+
   @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
-    .more {
-      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas:
-        "heading all"
-        "tiles tiles"
-        "now now";
-      grid-template-rows: auto 1fr auto;
-      --rows-gap: clamp(1rem, 3svh, 1.75rem);
-      gap: var(--rows-gap) 3rem;
-      min-height: 100svh;
-    }
-
-    /* The gap is the tiles' own here, as the button shares the heading's row. */
-    .more-heading {
-      grid-area: heading;
-      margin-bottom: 0;
-    }
-
-    .more-all {
-      grid-area: all;
-      align-self: end;
-      margin-bottom: 0.375rem;
-    }
-
-    /* The tiles start the heading's gap under it. Spare height goes under them, not into them. */
-    .tiles {
-      grid-area: tiles;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-template-rows: repeat(4, auto);
-      align-self: start;
-      margin-top: calc(var(--heading-gap) - var(--rows-gap));
-      gap: 0 var(--columns-gap);
-    }
-
-    .tile,
-    .tile-link {
-      display: grid;
-      grid-row: span 4;
-      grid-template-columns: none;
-      grid-template-rows: subgrid;
-      gap: 0;
-    }
-
-    .tile-name {
-      font-size: clamp(1.75rem, 4.2svh, 2.25rem);
-    }
-
-    .tile-summary {
-      margin-top: 0.5rem;
-    }
-
-    /* As wide as its tile, and never so tall that the section outgrows the screen. */
-    .tile-scene {
-      grid-area: auto;
-      max-height: max(12rem, 100svh - 32rem);
-      margin-block: clamp(0.5rem, 2.4svh, 1.5rem) clamp(0.5rem, 1.6svh, 1rem);
-    }
-
     .more-now {
       grid-area: now;
       grid-template-columns: auto minmax(0, 1fr);
       align-items: baseline;
       column-gap: 1.5rem;
+    }
+  }
+
+  /* A tablet held upright has room for a demo beside its project's words. */
+  @media (min-width: 640px) and (max-width: 899.98px) {
+    .more-item {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+      grid-template-areas:
+        "head demo"
+        "stack demo";
+      column-gap: 2rem;
+      max-width: none;
+    }
+
+    .more-item-head {
+      grid-area: head;
+      align-content: start;
+    }
+
+    .demo {
+      grid-area: demo;
+      margin-top: 1rem;
+    }
+
+    .more-stack {
+      grid-area: stack;
+      align-self: end;
+      margin-top: 1rem;
+    }
+  }
+
+  /* From 900px the three stand side by side, and the button to the projects page is beside the heading. */
+  @media (min-width: 900px) {
+    .more-head {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 2rem;
+    }
+
+    .more-all {
+      order: 0;
+    }
+
+    .more-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2rem;
+    }
+
+    .more-item {
+      grid-template-rows: subgrid;
+      grid-row: span 3;
+      max-width: none;
+      row-gap: 0;
+    }
+
+    .more-item-head {
+      align-content: start;
+    }
+
+    .more-name {
+      font-size: clamp(1.25rem, 2.4vw, 2.25rem);
+    }
+
+    .more-building {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.5rem;
+    }
+
+    .more-building p {
+      grid-template-columns: auto auto;
+      align-items: baseline;
+      justify-content: start;
+      gap: 0.5rem 1.5rem;
+    }
+
+    .more-building-text,
+    .more-building-by {
+      grid-column: 2;
+    }
+
+    .demo-pause {
+      position: static;
+      margin: 0;
+    }
+  }
+
+  /* One screen, as designed. Every length is the sheet's. */
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .more-sheet {
+      grid-template-rows: 171fr 569fr 94fr;
+      gap: 0;
+      height: calc(834 * var(--u));
+    }
+
+    .more-head .page-heading {
+      margin-bottom: calc(30 * var(--u));
+      margin-inline-start: -0.075em;
+    }
+
+    .more-all {
+      min-height: 0;
+      height: calc(53 * var(--u));
+      margin: 0 calc(-3 * var(--u)) calc(48 * var(--u)) 0;
+      font-size: calc(17 * var(--u));
+    }
+
+    .more-all > span {
+      padding-inline: calc(20 * var(--u));
+    }
+
+    .more-all > .action-end {
+      width: calc(48 * var(--u));
+    }
+
+    .more-list {
+      grid-template-columns: repeat(3, calc(444 * var(--u)));
+      gap: 0 calc(56 * var(--u));
+    }
+
+    .more-item {
+      grid-template-rows: calc(129 * var(--u)) calc(366 * var(--u)) 1fr;
+    }
+
+    .more-item-head {
+      padding-top: calc(31 * var(--u));
+    }
+
+    .more-name {
+      font-size: calc(36 * var(--u));
+      line-height: calc(40 * var(--u));
+    }
+
+    .more-number {
+      padding-inline-end: calc(3 * var(--u));
+    }
+
+    .more-summary {
+      margin-top: calc(7 * var(--u));
+      line-height: calc(25 * var(--u));
+    }
+
+    .more-award {
+      margin-top: calc(1 * var(--u));
+      line-height: calc(24 * var(--u));
+    }
+
+    .demo {
+      align-content: start;
+      gap: calc(8 * var(--u));
+      margin: 0;
+    }
+
+    .demo-action {
+      width: calc(238 * var(--u));
+      min-height: 0;
+      height: calc(41 * var(--u));
+    }
+
+    .more-stack {
+      flex-wrap: nowrap;
+      align-items: center;
+      margin: 0;
+      padding: 0 0 calc(13 * var(--u));
+    }
+
+    .more-building {
+      margin-inline: calc(-2 * var(--u));
+      padding: 0;
+    }
+
+    .more-building p {
+      grid-template-columns: calc(175 * var(--u)) calc(141 * var(--u)) calc(665 * var(--u)) auto;
+      gap: 0;
+    }
+
+    .more-building-text,
+    .more-building-by {
+      grid-column: auto;
+    }
+
+    .more-building-label {
+      gap: calc(13 * var(--u));
+      padding-inline-start: calc(5 * var(--u));
+    }
+
+    .more-building-label::before {
+      width: calc(8 * var(--u));
+      height: calc(8 * var(--u));
+    }
+
+    .more-building strong {
+      font-size: calc(19 * var(--u));
+    }
+
+    .demo-pause {
+      width: calc(104 * var(--u));
+      min-width: 0;
+      min-height: 0;
+      height: calc(54 * var(--u));
+      margin-inline-end: calc(-4 * var(--u));
     }
   }
 }
@@ -2483,8 +3361,7 @@
    * the text it names.
    */
   .work-label,
-  .chapter-facts dt,
-  .job-facts dt {
+  .chapter-facts dt {
     color: var(--secondary);
     font-size: 0.9375rem;
     font-weight: 500;
@@ -3280,1001 +4157,1312 @@
 }
 
 /*
- * Experience. One job at length: its name, three facts, and one change from it shown as two rows
- * of dots. Then the internships and the degrees, a few lines each.
+ * Experience. One job at length: its name, the role and its dates, three counts from it on the
+ * left and, on the right, one change from it as a picture. Under a line, the two internships and
+ * the two degrees in a few lines each.
  *
- * On wide screens everything hangs on two columns, one third and two thirds: the facts and the
- * internships in the first, the comparison and the degrees in the second. The skills section
- * below keeps the same two.
+ * The picture is a canvas, drawn by lib/query/board.ts in the design's numbers: 931 wide and 284
+ * tall. The times, "less time" and the marks of the scale are the page's text, placed over it in
+ * shares of that box and sized in shares of its width, --p. "Less time" fades in by --less, which
+ * the picture sets as the faster query finishes. The slider lies unseen over the scale, where the
+ * picture draws its cursor.
+ *
+ * Below 850px it reads as an article: the job, the change in a line, the picture with the slider
+ * and the button under it at full width, then the counts, the internships and the degrees.
  */
 @layer components {
-  .experience {
-    --gutter: 1.25rem;
-    container-type: inline-size;
-    padding: var(--section-top) var(--gutter) var(--section-foot);
-  }
-
-  .experience-heading {
-    margin-bottom: var(--heading-gap);
-    font-size: var(--section-heading);
-    line-height: 0.95;
-  }
-
-  .job {
+  .xp-sheet {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.25rem;
-    /* A link to the job stops a little above it, clear of the bar. */
-    scroll-margin-top: calc(var(--site-bar) + 1.5rem);
-  }
-
-  .job-name {
-    /* The width of its longer word in em, so on a phone that word fills a line. */
-    --fit: 9.1;
-    font-size: min(100cqw / var(--fit), 4.75rem);
-    line-height: 0.95;
-  }
-
-  /* The role, the place and the dates on one line, a dot between each. */
-  .job-terms {
-    margin-top: 0.875rem;
-    font-size: clamp(1.125rem, 0.9rem + 0.95cqw, 1.5rem);
-    line-height: 1.24;
-    letter-spacing: -0.014em;
-  }
-
-  /* The role is the fact. The place and the dates support it. */
-  .job-terms li + li {
-    color: var(--secondary);
-  }
-
-  /* Too narrow for all three: the dates take the second line, and no dot is left hanging before them. */
-  @container (width < 30rem) {
-    .job-terms li:last-child {
-      flex-basis: 100%;
-    }
-
-    .job-terms li:nth-last-child(2)::after {
-      display: none;
-    }
-  }
-
-  .job-facts {
-    display: grid;
-    align-content: start;
-    gap: 1.375rem;
-  }
-
-  .job-facts dd {
-    max-width: 24em;
-    margin-top: 0.3rem;
-    font-size: clamp(1.125rem, 1rem + 0.55cqw, 1.375rem);
-    font-weight: 500;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    text-wrap: pretty;
-  }
-
-  /*
-   * One query, before and after. Each row is its time in words, then that time as dots: one a
-   * minute, both rows on the same scale, so their lengths compare. QueryRace lights them in turn.
-   */
-  .query {
-    container-type: inline-size;
-    display: grid;
-    align-content: start;
     gap: 1.75rem;
-    min-width: 0;
   }
 
-  .query-row {
+  /* "Experience." is the longest heading, so on a phone it is set a little smaller than the others. */
+  .xp-head .page-heading {
+    font-size: clamp(2.25rem, 11.6vw, 5.25rem);
+  }
+
+  .xp-job {
     display: grid;
-    gap: 0.875rem;
-    color: var(--ink);
+    gap: 1.5rem;
   }
 
-  /* The longer time stands back, so the eye goes to the shorter one. */
-  .query-row[data-side="before"] {
-    color: color-mix(in oklab, var(--ink) 56%, var(--ground));
+  /* The wide face, set here and not by its class, whose margin would move the line under the name. */
+  .xp-company {
+    font-family: var(--font-display);
+    font-size: clamp(1.625rem, 7.2vw, 2.375rem);
+    font-stretch: 125%;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-indent: -0.06em;
   }
 
-  .query-time {
+  .xp-role {
     display: grid;
-    gap: 0.125rem;
-  }
-
-  .query-value {
-    display: block;
-    font-size: clamp(1.75rem, 1rem + 4.2cqw, 3.5rem);
-    line-height: 1;
-  }
-
-  .query-dots {
-    --dot: clamp(0.5rem, 2.7cqw, 1.375rem);
-    display: grid;
-    grid-template-columns: repeat(var(--minutes), var(--dot));
-    justify-content: space-between;
-  }
-
-  /* A minute the query does not take is a faint dot, and one it may take a half lit one. */
-  .query-dots i {
-    width: var(--dot);
-    height: var(--dot);
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.14;
-  }
-
-  .query-dots [data-lit="full"] {
-    opacity: 1;
-  }
-
-  .query-dots [data-lit="part"] {
-    opacity: 0.45;
-  }
-
-  /* After: the faster time is the key number, and its minutes are red dots. Before stays grey. */
-  .query-row[data-side="after"] .query-value {
-    color: var(--number);
-  }
-
-  .query-row[data-side="after"] [data-lit] {
-    background: var(--action);
-  }
-
-  .query-scale {
-    color: var(--secondary);
-    font-size: 0.875rem;
-    line-height: 1.45;
-  }
-
-  /* The internships and the degrees: two short lists, each under a line. */
-  .records {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.5rem;
-    margin-top: 3rem;
-  }
-
-  .record-group {
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .record-group ul {
-    display: grid;
-    gap: 1.125rem;
+    gap: 0.25rem;
     margin-top: 0.75rem;
   }
 
-  /* What and when on one line, and under them one more line at most. */
-  .record {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    column-gap: 1.5rem;
-  }
-
-  .record-name {
+  .xp-title {
+    font-size: max(1.0625rem, 22 * var(--t));
     font-weight: 600;
-    line-height: 1.3;
   }
 
-  .record-when {
-    color: var(--secondary);
-    font-size: 0.9375rem;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .record-text {
-    grid-column: 1 / -1;
-    margin-top: 0.125rem;
-    color: var(--secondary);
-    font-size: 1rem;
-    line-height: 1.45;
-  }
-
-  @media (min-width: 640px) {
-    .experience {
-      --gutter: 2rem;
-    }
-
-    .job {
-      gap: 2.75rem;
-    }
-
-    .job-facts {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      column-gap: 2.5rem;
-    }
-
-    .records {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 2.5rem;
-      margin-top: 4rem;
-    }
-  }
-
-  @media (min-width: 1100px) {
-    .experience {
-      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-    }
-
-    .job {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-      grid-template-areas:
-        "head head"
-        "facts query";
-      gap: 2.5rem 3rem;
-    }
-
-    .job-head {
-      grid-area: head;
-    }
-
-    .job-facts {
-      grid-area: facts;
-      grid-template-columns: none;
-      gap: 1.5rem;
-    }
-
-    .query {
-      grid-area: query;
-    }
-
-    .records {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-      column-gap: 3rem;
-    }
-
-    /* The two degrees side by side, under the comparison. */
-    .record-group:last-child ul {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 3rem;
-    }
-  }
-
-  /*
-   * One screen: the heading, the job with its name and terms on one line, and along the foot the
-   * internships and the degrees. Spare height goes between the job and that foot.
-   */
-  @media (min-aspect-ratio: 5/4) and (min-width: 1100px) {
-    .experience {
-      display: flex;
-      flex-direction: column;
-      min-height: 100svh;
-    }
-
-    /* The heading's gap under the heading, and the height left over under the job, before the foot. */
-    .job {
-      gap: clamp(1rem, 4.4svh, 2.5rem) 3rem;
-      margin-bottom: auto;
-    }
-
-    .job-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 0.25rem 2rem;
-    }
-
-    .job-name {
-      font-size: clamp(2.25rem, 6.2svh, 3.5rem);
-    }
-
-    .job-terms {
-      margin-top: 0;
-      font-size: clamp(1.125rem, 2.6svh, 1.5rem);
-    }
-
-    .job-facts {
-      gap: clamp(0.75rem, 3svh, 1.75rem);
-    }
-
-    .job-facts dd {
-      font-size: clamp(1.0625rem, 2.4svh, 1.375rem);
-    }
-
-    .query {
-      gap: clamp(0.75rem, 2.8svh, 1.625rem);
-    }
-
-    .query-row {
-      gap: clamp(0.5rem, 1.5svh, 0.875rem);
-    }
-
-    .query-value {
-      font-size: clamp(1.75rem, 5.6svh, 3.25rem);
-    }
-
-    .query-dots {
-      --dot: clamp(0.5rem, 2.3svh, 1.3125rem);
-    }
-
-    .records {
-      margin-top: 0;
-      padding-top: clamp(1rem, 3svh, 1.75rem);
-    }
-
-    .record-group {
-      padding-top: 1rem;
-    }
-
-    .record-group ul {
-      gap: 0.75rem;
-      margin-top: 0.5rem;
-    }
-  }
-}
-
-/*
- * Skills, as a map of what proves them. A row of chips names the job and the projects, each with
- * the number of skills it proves. Under it the five things he does, each skill a small card: its
- * icon, its name, and links to what proves it. Pointing at a skill or at a chip lights what it is
- * tied to and dims the rest, and on a wide screen draws a wire for each tie. On a wide screen the
- * five groups stand side by side and the section is less than one screen.
- *
- * ProofMap holds the behaviour and sets data-state on chips and cards: lit, dim or idle. A wire
- * runs in the gap beside a card's column, 12px from the card, so every gap wires run in is at
- * least 24px wide. Every icon is of one colour, muted until its card is lit and then the page's
- * red. No brand brings a colour of its own.
- *
- * Below 1100px, where the groups stand one under another, they fold. Each heading is a button,
- * ProofMap sets data-open on its group, and a closed group's list is hidden here, so the first
- * group is open and the rest closed before any script has run. Wires are still drawn from 769px
- * up, to the cards of the groups that are open. On a phone a line under the chips says what a tap
- * does, then gives the link to the project a tapped chip names.
- */
-@layer components {
-  .skills {
-    --gutter: 1.25rem;
-    container-type: inline-size;
-    padding: var(--section-top) var(--gutter) var(--section-foot);
-  }
-
-  /* The heading, and the line that belongs to it. */
-  .skills-top {
-    display: grid;
-    gap: 0.75rem;
-    margin-bottom: var(--heading-gap);
-  }
-
-  .skills-heading {
-    font-size: var(--section-heading);
-    line-height: 0.95;
-  }
-
-  .skills-note {
-    max-width: 30em;
-    color: var(--secondary);
-    font-size: 1rem;
-    line-height: 1.45;
-    text-wrap: balance;
-  }
-
-  /* The wires are laid over all of it. */
-  .proofmap {
-    position: relative;
-  }
-
-  /* The job and the projects. Filled, so they read as things to press. */
-  .proof-chips {
+  .xp-terms {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.75em;
+    color: var(--soft);
+    font-size: max(0.9375rem, 20 * var(--t));
   }
 
-  .proof-chip {
+  /* A small mono label: what a part of the job is. */
+  .xp-label {
     display: flex;
-    align-items: baseline;
-    gap: 0.35em;
-    padding: 0.4375rem 0.75rem;
-    background: color-mix(in oklab, var(--ink) 11%, var(--ground));
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.3;
-    white-space: nowrap;
+    gap: 1.1em;
+    color: var(--soft);
+    font-size: max(0.6875rem, 15 * var(--t));
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.02em;
   }
 
-  .proof-chip:hover {
-    background: color-mix(in oklab, var(--ink) 17%, var(--ground));
-  }
-
-  .proof-dot {
-    color: var(--muted);
-  }
-
-  .proof-count {
-    color: color-mix(in oklab, var(--ink) 80%, var(--ground));
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Lit: it proves the skill in focus, or it is in focus itself. */
-  .proof-chip[data-state="lit"] {
-    background: var(--action);
-    color: var(--on-action);
-  }
-
-  .proof-chip[data-state="lit"] :is(.proof-dot, .proof-count) {
-    color: inherit;
-  }
-
-  .proof-chip[data-state="dim"] {
-    opacity: 0.5;
-  }
-
-  /* On the light ground the same veil hides more, and a dimmed chip is still a link to read. Measured to match the dark theme. */
-  [data-theme="light"] .proof-chip[data-state="dim"] {
-    opacity: 0.67;
-  }
-
-  /*
-   * Under the chips: what a tap does, then the link that opens the project a tapped chip names.
-   * As tall as that link from the start, so nothing below moves when one takes the other's place.
-   * Shown on a narrow screen, where there is no pointer to hover with, and wherever a tap has lit a chip.
-   */
-  .proof-open {
-    display: none;
-    align-items: center;
-    min-height: 2.75rem;
-    margin-top: 0.25rem;
-    color: var(--muted);
-    font-size: 0.875rem;
-    line-height: 1.35;
-  }
-
-  .proofmap[data-pinned="true"] .proof-open {
-    display: flex;
-  }
-
-  @media (max-width: 768px), (hover: none) {
-    .proof-open {
-      display: flex;
-    }
-  }
-
-  .proof-open-link {
+  .xp-label span {
     display: inline-flex;
-    align-items: center;
-    gap: 0.5em;
-    min-height: 2.75rem;
-    color: var(--ink);
-    font-weight: 600;
-    text-decoration: underline 2px var(--action);
-    text-underline-offset: 0.4em;
+    gap: inherit;
   }
 
-  .proof-open-link svg {
-    color: var(--action);
+  .xp-systems {
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+    order: 2;
   }
 
-  /* Below 1100px: the groups are a folding list, one line between each and one under the last. */
-  .skill-groups {
-    position: relative;
+  .xp-systems dl {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: 0.5rem;
-    border-bottom: 1px solid var(--line);
+    gap: 1.25rem;
+    margin-top: 1.25rem;
   }
 
-  .skill-group {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    border-top: 1px solid var(--line);
-  }
-
-  .skill-verb {
-    font-size: clamp(1.5rem, 1.2rem + 1.6cqw, 2.25rem);
+  .xp-systems dt {
+    font-size: max(1.0625rem, 21 * var(--t));
+    font-weight: 500;
     line-height: 1;
   }
 
-  /* The heading as plain words, for 1100px and up. Below that the button after it stands in its place. */
-  .skill-verb-text {
+  /* The count itself: the large number of its line. */
+  .xp-systems strong {
+    margin-inline-end: 0.3em;
+    font-size: 2em;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .xp-systems dd {
+    margin-top: 0.5rem;
+    color: var(--soft);
+    font-size: max(0.9375rem, 17 * var(--t));
+    line-height: 1.35;
+  }
+
+  .query {
+    position: relative;
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+    --less: 0;
+  }
+
+  .query-label {
     display: none;
   }
 
-  /* The heading as a button that opens and closes its group: the whole line, with a filled square that turns. */
-  .skill-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    width: 100%;
-    min-height: 3.5rem;
-    text-align: start;
+  .query-summary {
+    color: var(--soft);
+    font-size: var(--t-body);
+    line-height: 1.4;
   }
 
-  .skill-toggle > :first-child {
-    margin-inline-end: auto;
-  }
-
-  .skill-chevron {
-    box-sizing: content-box;
-    width: 1rem;
-    height: 1rem;
-    padding: 0.4375rem;
-    background: color-mix(in oklab, var(--ink) 11%, var(--ground));
-  }
-
-  .skill-toggle:hover .skill-chevron {
-    background: color-mix(in oklab, var(--ink) 17%, var(--ground));
-  }
-
-  .skill-toggle[aria-expanded="true"] .skill-chevron {
-    rotate: 180deg;
-  }
-
-  /* How many skills of the group are lit, so a closed group still shows that it holds some. */
-  .skill-lit {
-    min-width: 1.5rem;
-    padding: 0.1875rem 0.375rem;
-    background: var(--action);
-    color: var(--on-action);
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.25;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-  }
-
-  .skill-list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.375rem;
-    padding-bottom: 1rem;
-  }
-
-  /* Closed. Only below 1100px, so side by side every group stands open whatever was closed before. */
-  @media (max-width: 1099px) {
-    .skill-group[data-open="false"] .skill-list {
-      display: none;
-    }
-  }
-
-  /* Where no script can run no button can open a group, so none is closed. */
-  @media (scripting: none) {
-    .skill-group[data-open="false"] .skill-list {
-      display: grid;
-    }
-
-    .skill-chevron {
-      display: none;
-    }
-  }
-
-  .skill {
-    display: grid;
-    min-width: 0;
-  }
-
-  /* A skill. On a phone its name and what proves it share a line where they fit. */
-  .skill-card {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem 0.5rem;
-    padding: 0.3125rem 0.5625rem;
-    border: 1px solid color-mix(in oklab, var(--ink) 13%, var(--ground));
-    border-radius: 0.1875rem;
-    background: color-mix(in oklab, var(--ink) 3.5%, transparent);
-  }
-
-  .skill[data-state="dim"] .skill-card {
-    opacity: 0.25;
-  }
-
-  [data-theme="light"] .skill[data-state="dim"] .skill-card {
-    opacity: 0.34;
-  }
-
-  /* Lit: the edge turns red and glows. */
-  .skill[data-state="lit"] .skill-card {
-    border-color: var(--action);
-    background: color-mix(in oklab, var(--action) 8%, var(--ground));
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--action) 28%, transparent),
-      0 0 1.25rem -0.375rem var(--action);
-  }
-
-  .skill-icons {
-    display: flex;
-    gap: 0.25rem;
-    font-size: 1.125rem;
-  }
-
-  /* Muted and of one colour until its card is lit. */
-  .skill-icon {
-    display: block;
-    color: var(--muted);
-  }
-
-  .skill-icon svg {
-    display: block;
-  }
-
-  /* Lit: the page's red, whatever the brand. An icon is a shape, not small text, so the red is clear enough. */
-  .skill[data-state="lit"] .skill-icon {
-    color: var(--action);
-  }
-
-  .skill-name {
-    margin-inline-end: auto;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    line-height: 1.35;
-  }
-
-  .skill-proofs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-
-  /* Small chips under a skill: what proves it. Each is a link, filled like the chips above, and 24px tall for a finger. */
-  .proof-link {
-    display: block;
-    padding: 0.25rem 0.4375rem;
-    background: color-mix(in oklab, var(--ink) 9%, var(--ground));
-    color: color-mix(in oklab, var(--ink) 84%, var(--ground));
-    font-size: 0.75rem;
-    font-weight: 500;
-    line-height: 1.35;
-    white-space: nowrap;
-  }
-
-  .proof-link:hover {
-    background: color-mix(in oklab, var(--ink) 18%, var(--ground));
+  .query-change {
+    margin-block: 0.75rem 0.375rem;
     color: var(--ink);
+    font-size: clamp(1.5rem, 7vw, 2rem);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
   }
 
-  .proof-link[data-lit="true"] {
-    background: var(--action);
-    color: var(--on-action);
+  .query-change em {
+    color: var(--action);
+    font-style: normal;
   }
 
-  /* The wires: thin, red, with a little light around them. They never take the pointer. */
-  .proof-wires {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
+  .query-picture {
+    position: relative;
+    aspect-ratio: 931 / 284;
+    margin-top: 0.75rem;
+    container-type: inline-size;
+  }
+
+  .query-picture canvas {
+    display: block;
     width: 100%;
     height: 100%;
-    overflow: visible;
-    fill: none;
-    stroke: var(--action);
-    stroke-width: 1.5;
-    pointer-events: none;
-    filter: drop-shadow(0 0 0.25rem color-mix(in oklab, var(--action) 85%, transparent));
   }
 
-  /* The line that sweeps the grid once, as the entrance ends. ProofMap moves it across. */
-  .skills-scan {
+  .query-picture :is(p, ol, li, span, strong) {
+    --p: calc(100cqw / 931);
+  }
+
+  /* A row's name and its time, over its dots. */
+  .query-row,
+  .query-less {
     position: absolute;
-    inset: 0;
-    overflow: clip;
-    pointer-events: none;
+    display: flex;
+    align-items: baseline;
+    line-height: 1;
+    white-space: nowrap;
+    translate: 0 -100%;
   }
 
-  .skills-scan i {
-    position: absolute;
-    inset: 0;
-    border-inline-start: 1px solid color-mix(in oklab, var(--action) 60%, transparent);
-    background: linear-gradient(to right, color-mix(in oklab, var(--action) 9%, transparent), transparent 2.5rem);
-    opacity: 0;
+  .query-row {
+    left: 2.47%;
+    gap: calc(24 * var(--p));
+    color: var(--soft);
+    font-size: max(0.6875rem, 20 * var(--p));
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .proof-chip,
-    .proof-link {
-      transition:
-        background-color 0.18s ease-out,
-        color 0.18s ease-out,
-        opacity 0.18s ease-out;
-    }
+  .query-row span {
+    min-width: calc(69 * var(--p));
+  }
 
-    .skill-card {
-      transition:
-        opacity 0.2s ease-out,
-        border-color 0.2s ease-out,
-        background-color 0.2s ease-out,
-        box-shadow 0.2s ease-out;
-    }
+  .query-row strong {
+    color: var(--ink);
+    font-size: max(0.875rem, 32 * var(--p));
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
 
-    .skill-icon {
-      transition: color 0.2s ease-out;
-    }
+  .query-row[data-row="before"] {
+    top: 15.6%;
+  }
 
-    .skill-chevron {
-      transition:
-        rotate 0.2s ease-out,
-        background-color 0.18s ease-out;
-    }
+  .query-row[data-row="after"] {
+    top: 56.8%;
+  }
+
+  /* On a phone this is small text, and takes the red that small text can be read in. */
+  .query-row[data-row="after"] strong {
+    color: var(--number);
   }
 
   @media (min-width: 640px) {
-    /* Contact centres its content in a screen of its own, so it brings the space between the two. */
-    .skills {
-      --gutter: 2rem;
-      padding-bottom: 2.5rem;
+    .query-row[data-row="after"] strong {
+      color: var(--action);
+    }
+  }
+
+  .query-less {
+    top: 55.8%;
+    right: 2.15%;
+    color: var(--gold);
+    font-size: max(0.75rem, 24 * var(--p));
+    font-weight: 600;
+    opacity: var(--less);
+  }
+
+  /* The marks of the scale: the first starts at its minute, the last ends at its, the rest are centred on theirs. */
+  .query-scale li {
+    position: absolute;
+    top: 90.3%;
+    color: var(--soft);
+    font-size: max(0.5625rem, 14 * var(--p));
+    line-height: 1;
+    white-space: nowrap;
+    translate: -50% 0;
+  }
+
+  .query-scale li:nth-child(1) {
+    left: 2.47%;
+    translate: 0 0;
+  }
+
+  .query-scale li:nth-child(2) {
+    left: 34.16%;
+  }
+
+  .query-scale li:nth-child(3) {
+    left: 65.84%;
+  }
+
+  .query-scale li:nth-child(4) {
+    right: 2.47%;
+    translate: 0 0;
+  }
+
+  /* On a narrow screen the slider is the browser's own, in red, and the button is a full line. */
+  .query-slider {
+    width: 100%;
+    height: 1.625rem;
+    accent-color: var(--action);
+    cursor: pointer;
+  }
+
+  .query-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75em;
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid color-mix(in srgb, var(--ink) 30%, var(--ground));
+    font-size: max(0.875rem, 16 * var(--t));
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .query-button svg {
+    width: 0.75em;
+    height: 0.875em;
+    fill: var(--action);
+  }
+
+  .query-button:hover {
+    border-color: var(--gold);
+  }
+
+  .xp-records {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .xp-records section {
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .xp-records ul {
+    display: grid;
+    gap: 1rem;
+    margin-top: 1.125rem;
+  }
+
+  .xp-record {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+  }
+
+  .xp-record-name {
+    font-size: max(1rem, 19 * var(--t));
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .xp-record-when {
+    color: var(--soft);
+    font-size: max(0.8125rem, 15 * var(--t));
+    white-space: nowrap;
+  }
+
+  .xp-record-text {
+    grid-column: 1 / -1;
+    color: var(--soft);
+    font-size: max(0.875rem, 16 * var(--t));
+    line-height: 1.35;
+  }
+
+  /* From 850px the counts stand beside the picture, and its controls are part of it. */
+  @media (min-width: 850px) {
+    .xp-job {
+      grid-template-columns: minmax(0, 469fr) minmax(0, 904fr);
+      gap: 0 4.5%;
     }
 
-    /* Each skill over what proves it, two to a row. */
-    .skill-list {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem 1.5rem;
+    .xp-job-head {
+      display: contents;
     }
 
-    .skill-card {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
+    .xp-company,
+    .xp-role {
+      align-self: end;
+      margin: 0;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .xp-company {
+      font-size: clamp(1.5rem, 2.7vw, 2.375rem);
+    }
+
+    .xp-role {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-inline-start: 1%;
+    }
+
+    .xp-systems {
+      order: 0;
+      border: 0;
+    }
+
+    .query {
       align-content: start;
-      gap: 0.375rem 0.5rem;
-      padding: 0.5625rem 0.6875rem;
+      padding-top: 1.5rem;
+      border: 0;
     }
 
-    .skill-name {
-      font-size: 1rem;
+    .query-label {
+      display: flex;
+      padding-inline-start: 0.66%;
     }
 
-    .skill-proofs {
-      grid-column: 1 / -1;
-    }
-
-    .proof-link {
-      padding-block: 0.125rem;
-    }
-  }
-
-  /* Wires are drawn from here up, so the cards of a group stand three to a row with gaps for them. */
-  @media (min-width: 769px) {
-    /* Room between the chips and the grid for the wires to swing across. */
-    .skill-groups {
-      margin-top: 2.25rem;
-    }
-
-    /* A little lower than on a phone, so at 1024 by 768 the folded section is one screen. Still 52px to press. */
-    .skill-toggle {
-      min-height: 3.25rem;
-    }
-
-    .skill-list {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  /*
-   * Wide screens: one screen, and less. The five things he does stand side by side, each a column
-   * under its own line. All five share their rows, so cards stand level across the columns even
-   * where one of them needs a second line.
-   */
-  @media (min-width: 1100px) {
-    .skills {
-      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-    }
-
-    .skills-top {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-    }
-
-    .skills-note {
-      padding-bottom: 0.375rem;
-    }
-
-    /* Nothing folds here: plain headings, no buttons, no line under the last group. */
-    .skill-groups {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      grid-template-rows: repeat(7, auto);
-      gap: clamp(0.3125rem, 0.95svh, 0.5625rem) clamp(1.5rem, 2.6cqw, 2.5rem);
-      margin-top: clamp(1.5rem, 4.6svh, 2.75rem);
-      border-bottom: 0;
-    }
-
-    .skill-verb-text {
-      display: inline;
-    }
-
-    .skill-toggle {
+    .query-summary {
       display: none;
     }
 
-    /* A heading and up to six cards, on the rows all five columns share. */
-    .skill-group,
-    .skill-list {
-      grid-template-columns: none;
-      grid-template-rows: subgrid;
-      gap: inherit;
+    .query-picture {
+      margin: 1rem -1.1% 0 -1.9%;
     }
 
-    .skill-group {
-      grid-row: span 7;
-      padding-top: clamp(0.625rem, 1.6svh, 0.9375rem);
+    /* Unseen over the scale, where a pointer or the arrow keys move the cursor the picture draws. */
+    .query-slider {
+      position: absolute;
+      right: 0.4%;
+      bottom: 4%;
+      left: 0.4%;
+      width: auto;
+      height: 16%;
+      margin: 0;
+      opacity: 0.01;
     }
 
-    .skill-list {
-      grid-row: 2 / span 6;
-      padding-bottom: 0;
+    .query-slider:focus-visible {
+      opacity: 1;
+      appearance: none;
+      background: transparent;
     }
 
-    /* Sized to its column, so the longest of the five stays on one line and every list starts level. */
-    .skill-verb {
-      padding-bottom: clamp(0.25rem, 0.9svh, 0.5rem);
-      font-size: min(1.625rem, 1.9cqw);
-      line-height: 1.05;
-      white-space: nowrap;
+    .query-slider:focus-visible::-webkit-slider-thumb {
+      appearance: none;
+      width: 1px;
+      height: 1px;
     }
 
-    .skill-card {
-      gap: clamp(0.1875rem, 0.6svh, 0.375rem) 0.5rem;
-      padding: clamp(0.3125rem, 1svh, 0.5625rem) 0.625rem;
+    .query-slider:focus-visible::-moz-range-thumb {
+      width: 1px;
+      height: 1px;
+      border: 0;
+      background: transparent;
     }
 
-    .skill-icons {
-      font-size: min(1.125rem, 1.3cqw);
+    .query-slider:focus-visible::-moz-range-track {
+      background: transparent;
     }
 
-    /* Sized to its column, so the longest name stays on one line beside its two icons. */
-    .skill-name {
-      font-size: min(1rem, 1.1cqw);
+    .query-button {
+      position: absolute;
+      top: 0.5rem;
+      right: 0;
+      width: auto;
+      min-width: 7.5rem;
+      border-color: transparent;
     }
 
-    .proof-link {
-      padding-inline: min(0.4375rem, 0.5cqw);
-      font-size: clamp(0.6875rem, 0.86cqw, 0.75rem);
+    .xp-records {
+      grid-template-columns: minmax(0, 450fr) minmax(0, 898fr);
+      gap: 0 6.8%;
+      border-top: 1px solid var(--rule);
+    }
+
+    .xp-records section {
+      border: 0;
+    }
+
+    .xp-education ul {
+      grid-template-columns: minmax(0, 450fr) minmax(0, 404fr);
+      gap: 0 4.9%;
+    }
+  }
+
+  /* One screen, as designed. Every length is the sheet's. */
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .xp-sheet {
+      grid-template-rows: 171fr 485fr 178fr;
+      gap: 0;
+      height: calc(834 * var(--u));
+    }
+
+    .xp-head {
+      align-self: end;
+    }
+
+    .xp-head .page-heading {
+      margin-bottom: calc(30 * var(--u));
+      margin-inline-start: -0.075em;
+      font-size: calc(86 * var(--u));
+    }
+
+    .xp-job {
+      grid-template-columns: calc(469 * var(--u)) calc(904 * var(--u));
+      grid-template-rows: calc(83 * var(--u)) 1fr;
+      gap: 0 calc(73 * var(--u));
+    }
+
+    .xp-company,
+    .xp-role {
+      align-self: stretch;
+      display: flex;
+      align-items: end;
+      padding-bottom: calc(29 * var(--u));
+    }
+
+    .xp-company {
+      font-size: calc(37 * var(--u));
+      line-height: calc(40 * var(--u));
+    }
+
+    .xp-role {
+      padding-inline: calc(15 * var(--u)) calc(2 * var(--u));
+      padding-bottom: calc(32 * var(--u));
+      line-height: calc(26 * var(--u));
+    }
+
+    .xp-terms {
+      gap: calc(17 * var(--u));
+    }
+
+    .xp-systems {
+      padding-top: calc(38 * var(--u));
+    }
+
+    .xp-systems dl {
+      gap: 0;
+      margin-top: calc(23 * var(--u));
+    }
+
+    .xp-systems div {
+      height: calc(103 * var(--u));
+    }
+
+    .xp-systems dt {
+      font-size: calc(22 * var(--u));
+      line-height: calc(46 * var(--u));
+    }
+
+    .xp-systems strong {
+      margin-inline: calc(-2 * var(--u)) calc(9 * var(--u));
+      font-size: calc(44 * var(--u));
+    }
+
+    .xp-systems dd {
+      margin-top: calc(-3 * var(--u));
+      font-size: calc(18 * var(--u));
+      line-height: calc(24 * var(--u));
+    }
+
+    .query {
+      display: block;
+      padding-top: calc(38 * var(--u));
+    }
+
+    .query-label {
+      padding-inline-start: calc(6 * var(--u));
+    }
+
+    .query-picture {
+      position: absolute;
+      top: calc(77 * var(--u));
+      left: calc(-17 * var(--u));
+      width: calc(931 * var(--u));
+      height: calc(284 * var(--u));
+      margin: 0;
+    }
+
+    .query-slider {
+      top: calc(301 * var(--u));
+      right: auto;
+      bottom: auto;
+      left: calc(4 * var(--u));
+      width: calc(896 * var(--u));
+      height: calc(45 * var(--u));
+    }
+
+    .query-button {
+      top: calc(22 * var(--u));
+      right: calc(6 * var(--u));
+      gap: calc(13 * var(--u));
+      width: calc(120 * var(--u));
+      min-width: 0;
+      min-height: 0;
+      height: calc(45 * var(--u));
+      font-size: calc(16 * var(--u));
+    }
+
+    .xp-records {
+      grid-template-columns: calc(450 * var(--u)) calc(898 * var(--u));
+      gap: 0 calc(98 * var(--u));
+    }
+
+    .xp-records section {
+      padding-top: calc(27 * var(--u));
+    }
+
+    .xp-records ul {
+      gap: calc(16 * var(--u)) calc(44 * var(--u));
+      margin-top: calc(20 * var(--u));
+    }
+
+    .xp-education ul {
+      grid-template-columns: calc(450 * var(--u)) calc(404 * var(--u));
+    }
+
+    .xp-record {
+      gap: calc(6 * var(--u)) calc(16 * var(--u));
+    }
+
+    .xp-record-name,
+    .xp-record-when,
+    .xp-record-text {
+      line-height: calc(24 * var(--u));
     }
   }
 }
 
 /*
- * Contact, the last screen. The question, the address and three links, and the portrait drawn once
- * more and smaller: over the text on a narrow screen, at its left edge on a phone and in the middle
- * on a tablet, and on a wide screen in the middle of the room to the right of the text. Together
- * with the line under it, the section is one screen tall.
+ * Skills, by where they were used. A row of tabs names the job and the projects, each with how
+ * many skills it used. Under them every skill stands in one of five columns, with the short names
+ * of the projects that used it. Choosing a tab lights its skills: a line runs from the tab along a
+ * bus, down beside each column and into each of them, and a row fills as the line reaches it, at
+ * --delay. The lines are a canvas, drawn by lib/skills/board.ts, which lies over the rows' grounds
+ * and under their words. Along the foot, the chosen project in a sentence and its count.
  *
- * The portrait is the hero's, in square pixels, smaller. PixelPortrait draws it in the middle of
- * .contact-frame, as large as whole pixels to a cell allow. --cols and --rows are the grid's, set
- * by the section.
- *
- * From tablets up its place is a square, --portrait a side. On phones a square that wide holds
- * cells of 2 pixels only, at which a square fills its cell and the gaps close. So there the place
- * is as wide as before and as tall as the picture is at the cell its width allows: 3 pixels.
+ * Below 900px there are no columns and no lines. The tabs wrap, and under them is the list of the
+ * chosen project's skills alone, column by column.
  */
 @layer components {
-  .contact {
-    --gutter: 1.25rem;
-    /* The side of the portrait's square. */
-    --portrait: min(78cqw, 20rem);
-    /* The side of one cell of the portrait, as PixelPortrait works it out: the most whole pixels that fit its place. */
-    --cell-fit: var(--portrait) / var(--cols);
-    --cell: calc(var(--cell-fit));
-    /* The width of the heading's longer line in em, measured from Archivo at this width and weight. */
-    --heading-fit: 9.5;
-    container-type: inline-size;
+  .sk-sheet {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .sk-note {
+    margin-top: 0.75rem;
+    color: var(--soft);
+    font-size: var(--t-body);
+    line-height: 1.4;
+  }
+
+  .sk-map {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: center;
-    gap: 0.5rem;
-    min-height: calc(100svh - var(--site-foot));
-    padding: calc(var(--site-bar) + 1rem) var(--gutter) 2.5rem;
-    overflow: clip;
+    isolation: isolate;
   }
 
-  @supports (width: round(down, 1px, 1px)) {
-    .contact {
-      --cell: round(down, var(--cell-fit), 1px);
-    }
+  .sk-lines {
+    display: none;
   }
 
-  /* Phones: the picture itself, at the text's left edge. Without round() its place is the full width, and it stands in the middle. */
-  .contact-frame {
-    position: relative;
-    width: var(--portrait);
-    height: calc(var(--cell) * var(--rows));
-  }
-
-  @supports (width: round(down, 1px, 1px)) {
-    .contact-frame {
-      width: calc(var(--cell) * var(--cols));
-    }
-  }
-
-  /* As in the hero: the canvas is shown at its own size, and takes no pointer of its own. */
-  .contact-frame canvas {
-    position: absolute;
-    image-rendering: pixelated;
-    pointer-events: none;
-  }
-
-  /* As in the hero: where no script runs the same squares are an SVG, sized as the canvas would be. */
-  .contact-frame svg {
-    position: absolute;
-    inset: 0;
-    width: calc(var(--cell) * var(--cols));
-    height: calc(var(--cell) * var(--rows));
-    margin: auto;
-  }
-
-  @media (scripting: none) {
-    .contact-frame canvas {
-      display: none;
-    }
-  }
-
-  .contact-text {
-    --text-gap: 1.5rem;
-    position: relative;
-    z-index: 1;
-    display: grid;
-    gap: var(--text-gap);
-  }
-
-  .contact-heading {
-    margin-bottom: calc(var(--heading-gap) - var(--text-gap));
-    font-size: min(100cqw / var(--heading-fit), 7.5rem);
-    line-height: 0.92;
-  }
-
-  /* Its two lines, as content/site.ts gives them. */
-  .contact-heading span {
-    display: block;
-    white-space: nowrap;
-  }
-
-  .contact-reach {
+  .sk-tabs {
     display: flex;
     flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .sk-tab {
+    display: flex;
     align-items: center;
-    gap: 1.125rem 2rem;
-  }
-
-  /* The address, as large as one line of the screen can hold it. */
-  .contact-email {
-    /* Its width in em. */
-    --fit: 14.15;
-    font-size: min(100cqw / var(--fit), 3.5rem);
-    line-height: 1.15;
-    white-space: nowrap;
-    text-decoration: underline 0.06em var(--action);
-    text-underline-offset: 0.2em;
-  }
-
-  .contact-email:hover {
-    text-decoration-thickness: 0.12em;
-  }
-
-  /* The button's two names lie one over the other, so it does not change width when it has worked. */
-  .copy-email {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    background: var(--panel-2);
+    color: var(--ink);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: start;
     cursor: pointer;
   }
 
-  .copy-email-names > span {
-    grid-area: 1 / 1;
+  .sk-tab[aria-pressed="true"] {
+    background: var(--action);
+    color: var(--on-action);
   }
 
-  .copy-email-names > [data-on="false"] {
-    opacity: 0;
+  .sk-tab:not([aria-pressed="true"]):hover {
+    background: var(--lit);
   }
 
-  .copy-email-failed {
-    flex-basis: 100%;
-    color: var(--muted);
-    font-size: 0.9375rem;
+  /* In the list, a tab's count follows its name after a dot. */
+  .sk-tab-count::before {
+    content: "\00b7";
+    margin-inline: 0.5em;
+  }
+
+  /* The chosen project: its count and its name in a line, and what he did there under it. */
+  .sk-foot {
+    display: flex;
+    flex-wrap: wrap;
+    order: 1;
+    margin-top: 1.5rem;
+    color: var(--gold);
+    font-size: 0.8125rem;
     line-height: 1.4;
+  }
+
+  .sk-foot-count {
+    order: -1;
+  }
+
+  .sk-foot-name::before {
+    content: "\00b7";
+    margin-inline: 0.5em;
+  }
+
+  .sk-foot-note {
+    flex-basis: 100%;
+    margin-top: 0.5rem;
+    color: var(--soft);
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  .sk-grid {
+    order: 2;
+  }
+
+  .sk-column[data-used="false"],
+  .sk-item[data-active="false"],
+  .sk-head p,
+  .sk-uses,
+  .sk-fill {
+    display: none;
+  }
+
+  .sk-head h3 {
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1.375rem;
+    line-height: 1.2;
+  }
+
+  .sk-row {
+    display: block;
+    width: 100%;
+    margin-bottom: 0.25rem;
+    padding: 0.625rem 0.875rem;
+    border-inline-start: 2px solid var(--action);
+    background: color-mix(in srgb, var(--action) 9%, var(--ground));
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: start;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .sk-row {
+      animation: sk-show 0.45s both;
+    }
+  }
+
+  @keyframes sk-show {
+    from {
+      opacity: 0.3;
+      translate: 0 5px;
+    }
+  }
+
+  /* From 900px: the tabs in a row, the skills in five columns under them, and the lines between. */
+  @media (min-width: 900px) {
+    .sk-top {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 2rem;
+    }
+
+    .sk-note {
+      margin: 0 0 0.5rem;
+    }
+
+    .sk-map {
+      --gap: 0.75rem;
+      --row: 3.5rem;
+    }
+
+    /* Over the whole map, and a gap wider on either side for the lines that run beside the outer columns. */
+    .sk-lines {
+      position: absolute;
+      z-index: 1;
+      top: 0;
+      left: calc(-1 * var(--gap));
+      display: block;
+      width: calc(100% + 2 * var(--gap));
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .sk-tabs,
+    .sk-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0 var(--gap);
+    }
+
+    .sk-tab {
+      justify-content: space-between;
+      gap: 0.5rem;
+      min-height: var(--row);
+      color: var(--soft);
+      font-size: 0.875rem;
+    }
+
+    .sk-tab-count {
+      color: var(--gold);
+      font-size: 0.8125rem;
+      font-weight: 500;
+    }
+
+    .sk-tab[aria-pressed="true"] .sk-tab-count {
+      color: inherit;
+    }
+
+    .sk-tab-count::before {
+      content: none;
+    }
+
+    .sk-grid {
+      order: 0;
+      margin-top: 3.25rem;
+    }
+
+    .sk-column[data-used="false"] {
+      display: block;
+    }
+
+    .sk-item[data-active="false"] {
+      display: list-item;
+    }
+
+    /* A column's name, and how many of its skills the chosen project used. Both go quiet when it used none. */
+    .sk-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-inline: 0.375rem 0.125rem;
+      color: var(--ink);
+    }
+
+    .sk-head h3 {
+      margin-block: 0;
+      font-size: clamp(0.875rem, 1.45vw, 1.25rem);
+      line-height: 1.3;
+    }
+
+    .sk-head p {
+      display: block;
+      color: var(--gold);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .sk-column[data-used="false"] .sk-head :is(h3, p) {
+      color: var(--quiet);
+    }
+
+    .sk-column ul {
+      display: grid;
+      gap: 0.4375rem;
+    }
+
+    /* A skill: its name after a dot, and under it the short names of where it was used. */
+    .sk-row {
+      position: relative;
+      display: grid;
+      align-content: center;
+      gap: 0.125rem;
+      min-height: var(--row);
+      margin: 0;
+      padding: 0.5rem 0.5rem 0.5rem 1.75rem;
+      border: 0;
+      background: var(--panel);
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.25;
+      animation: none;
+      cursor: pointer;
+    }
+
+    /* The ground of a lit row: red fading across it, with a red edge. */
+    .sk-fill {
+      position: absolute;
+      inset: 0;
+      display: block;
+      border-inline-start: 2.5px solid var(--action);
+      background: linear-gradient(90deg, color-mix(in srgb, var(--action) 21%, var(--ground)), color-mix(in srgb, var(--action) 9%, var(--ground)));
+      opacity: 0;
+    }
+
+    .sk-name,
+    .sk-uses {
+      position: relative;
+      z-index: 2;
+    }
+
+    .sk-name {
+      color: var(--soft);
+    }
+
+    .sk-name::before {
+      content: "";
+      position: absolute;
+      top: 0.45em;
+      left: -1em;
+      width: 0.42em;
+      height: 0.42em;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--soft) 48%, var(--ground));
+    }
+
+    .sk-uses {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 0.7em;
+      color: var(--quiet);
+      font-size: 0.6875rem;
+      font-weight: 400;
+      line-height: 1.4;
+    }
+
+    .sk-item[data-active="true"] .sk-fill {
+      opacity: 1;
+    }
+
+    .sk-item[data-active="true"] .sk-name {
+      color: var(--ink);
+    }
+
+    .sk-item[data-active="true"] .sk-name::before,
+    .sk-item[data-active="true"] [data-chosen="true"] {
+      background-color: var(--gold);
+    }
+
+    .sk-item[data-active="true"] [data-chosen="true"] {
+      background-color: transparent;
+      color: var(--gold);
+    }
+
+    .sk-row:hover .sk-name {
+      color: var(--ink);
+    }
+
+    .sk-foot {
+      display: grid;
+      grid-template-columns: minmax(12rem, 279fr) minmax(0, 1000fr) auto;
+      align-items: center;
+      gap: 1rem;
+      order: 0;
+      margin-top: 1.25rem;
+      padding-block: 1.5rem;
+      border-top: 1px solid var(--rule);
+      color: var(--ink);
+    }
+
+    .sk-foot-name {
+      display: flex;
+      align-items: center;
+      gap: 0.65em;
+      font-size: 1.125rem;
+      font-weight: 700;
+    }
+
+    .sk-foot-name::before {
+      content: "";
+      width: 0.48em;
+      height: 0.48em;
+      margin: 0;
+      border-radius: 50%;
+      background: var(--action);
+    }
+
+    .sk-foot-note {
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    .sk-foot-count {
+      order: 0;
+      color: var(--gold);
+      font-size: 0.875rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+  }
+
+  /* A lit row fills, and its words light, as the line reaches it. Until the map is first seen its rows wait unlit. */
+  @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+    .sk-map[data-run="go"] .sk-item[data-active="true"] .sk-fill {
+      animation: sk-fill 0.18s ease-in-out calc(var(--delay) - 0.03s) both;
+    }
+
+    .sk-map[data-run="go"] .sk-item[data-active="true"] .sk-name {
+      animation: sk-name 0.08s linear var(--delay) both;
+    }
+
+    .sk-map[data-run="go"] .sk-item[data-active="true"] .sk-name::before {
+      animation: sk-dot 0.08s linear var(--delay) both;
+    }
+
+    .sk-map[data-run="go"] .sk-item[data-active="true"] [data-chosen="true"] {
+      animation: sk-use 0.08s linear var(--delay) both;
+    }
+
+    .sk-map[data-run="wait"] .sk-item[data-active="true"] .sk-fill {
+      opacity: 0;
+    }
+
+    .sk-map[data-run="wait"] .sk-item[data-active="true"] .sk-name {
+      color: color-mix(in srgb, var(--soft) 94%, var(--ground));
+    }
+
+    .sk-map[data-run="wait"] .sk-item[data-active="true"] .sk-name::before {
+      background-color: color-mix(in srgb, var(--soft) 48%, var(--ground));
+    }
+
+    .sk-map[data-run="wait"] .sk-item[data-active="true"] [data-chosen="true"] {
+      color: inherit;
+    }
+  }
+
+  @keyframes sk-fill {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes sk-name {
+    from {
+      color: color-mix(in srgb, var(--soft) 94%, var(--ground));
+    }
+  }
+
+  @keyframes sk-dot {
+    from {
+      background-color: color-mix(in srgb, var(--soft) 48%, var(--ground));
+    }
+  }
+
+  @keyframes sk-use {
+    from {
+      color: color-mix(in srgb, var(--soft) 84%, var(--ground));
+    }
+  }
+
+  /* One screen, as designed. Every length is the sheet's. */
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .sk-sheet {
+      grid-template-rows: calc(168 * var(--u)) 1fr;
+      gap: 0;
+      height: calc(834 * var(--u));
+    }
+
+    .sk-top .page-heading {
+      margin-bottom: calc(26 * var(--u));
+      margin-inline-start: -0.075em;
+    }
+
+    .sk-note {
+      margin: 0 0 calc(39 * var(--u));
+      font-size: calc(22 * var(--u));
+      line-height: 1;
+    }
+
+    .sk-map {
+      --gap: calc(27 * var(--u));
+      --row: calc(58 * var(--u));
+      grid-template-rows: var(--row) 1fr calc(102 * var(--u));
+    }
+
+    .sk-tab {
+      min-height: 0;
+      padding: 0 calc(17 * var(--u)) 0 calc(16 * var(--u));
+      font-size: calc(19 * var(--u));
+    }
+
+    .sk-tab-count {
+      font-size: calc(15 * var(--u));
+    }
+
+    .sk-grid {
+      align-content: start;
+      margin-top: var(--row);
+    }
+
+    .sk-head {
+      align-items: center;
+      height: calc(26 * var(--u));
+      margin-bottom: calc(18 * var(--u));
+      padding-inline: calc(6 * var(--u)) calc(3 * var(--u));
+    }
+
+    .sk-head h3 {
+      font-size: calc(20 * var(--u));
+      line-height: 1;
+    }
+
+    .sk-head p {
+      font-size: max(0.625rem, 14 * var(--u));
+    }
+
+    .sk-column ul {
+      gap: calc(7 * var(--u));
+    }
+
+    .sk-row {
+      align-content: start;
+      gap: 0;
+      height: var(--row);
+      min-height: 0;
+      padding: calc(10 * var(--u)) calc(6 * var(--u)) 0 calc(29 * var(--u));
+      font-size: calc(18 * var(--u));
+      line-height: calc(24 * var(--u));
+      white-space: nowrap;
+    }
+
+    .sk-name::before {
+      top: calc(8.5 * var(--u));
+      left: calc(-16.5 * var(--u));
+      width: calc(7 * var(--u));
+      height: calc(7 * var(--u));
+    }
+
+    .sk-uses {
+      flex-wrap: nowrap;
+      gap: calc(11 * var(--u));
+      font-size: max(0.625rem, 13.5 * var(--u));
+      line-height: calc(20 * var(--u));
+    }
+
+    .sk-foot {
+      grid-template-columns: calc(279 * var(--u)) 1fr auto;
+      gap: 0;
+      margin: 0;
+      padding: 0 0 calc(8 * var(--u));
+    }
+
+    .sk-foot-name {
+      gap: calc(14 * var(--u));
+      padding-inline-start: calc(3 * var(--u));
+      font-size: calc(22 * var(--u));
+    }
+
+    .sk-foot-name::before {
+      width: calc(10 * var(--u));
+      height: calc(10 * var(--u));
+    }
+
+    .sk-foot-note {
+      font-size: calc(19 * var(--u));
+    }
+
+    .sk-foot-count {
+      font-size: calc(16 * var(--u));
+    }
+  }
+}
+
+/*
+ * Contact, the last screen. Two words, the second in the page's one serif, in gold. Under them the
+ * address with a red line under it and the button that copies it, then three links. To the right
+ * an envelope opens on his portrait, and along the foot is the page's last line: where he is, the
+ * button that stops the picture, and whose page it is.
+ *
+ * The picture is a canvas, drawn by lib/contact/board.ts in the design's numbers: 790 wide, from
+ * 810 across the sheet and 112 down it. Its light runs off the foot of the sheet, so on a wide
+ * screen the canvas reaches down behind the last line. Below 800px the picture comes first, full
+ * width, and everything under it is centred.
+ */
+@layer components {
+  .contact {
+    overflow: hidden;
+  }
+
+  .contact-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 1.5rem;
+    text-align: center;
+  }
+
+  .contact-sheet > .eyebrow {
+    justify-self: start;
+  }
+
+  /* On a narrow screen the picture runs from edge to edge, and its light fades out at its foot. */
+  .contact-picture {
+    width: calc(100% + 2 * var(--gutter));
+    max-width: 34rem;
+    aspect-ratio: 790 / 615;
+    margin-block: -1rem -1.5rem;
+    mask-image: linear-gradient(#000 91%, transparent);
+  }
+
+  .contact-picture canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .contact-text {
+    display: grid;
+    justify-items: center;
+    width: 100%;
+  }
+
+  /* "Let's" in the wide face, "talk." in the serif: the only serif on the site. */
+  .contact-heading {
+    font-size: clamp(2.5rem, 11vw, 5.5rem);
+    line-height: 0.95;
+    white-space: nowrap;
+  }
+
+  .contact-heading em {
+    color: var(--gold);
+    font-size: 1.28em;
+    font-style: italic;
+    font-weight: 500;
+    /* Larger than the word before it, and not to make the line any taller for that. */
+    line-height: 0;
+    letter-spacing: -0.035em;
+  }
+
+  .contact-reach {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+
+  .contact-email {
+    padding-bottom: 0.1em;
+    border-bottom: 2px solid var(--action);
+    font-size: clamp(1.25rem, 6vw, 2.625rem);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
+  }
+
+  .contact-email:hover {
+    color: var(--gold);
+  }
+
+  .copy-email {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    min-height: 3rem;
+    padding: 0 1.375rem;
+    background: var(--action);
+    color: var(--on-action);
+    font-size: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .copy-email:hover {
+    background: var(--action-hover);
+  }
+
+  .copy-email svg {
+    width: 1.1em;
+    height: 1.1em;
+  }
+
+  /* The button's two names lie in one cell, so it is as wide as the longer. */
+  .copy-email-names {
+    display: grid;
+  }
+
+  .copy-email-names span {
+    grid-area: 1 / 1;
+    text-align: start;
+  }
+
+  .copy-email-names span[data-on="false"] {
+    visibility: hidden;
   }
 
   .contact-links {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 1.75rem;
+    justify-content: center;
+    gap: 0.25rem 1.5rem;
+    margin-top: 1.25rem;
+    font-size: max(1rem, 20 * var(--t));
   }
 
-  .contact-links .text-link {
+  .contact-links a {
+    display: flex;
     align-items: center;
+    gap: 0.4em;
+    min-height: 2.75rem;
   }
 
-  /* The page's last line. */
+  .contact-links svg {
+    width: 0.62em;
+    height: 0.62em;
+    color: var(--action);
+    stroke-width: 2;
+  }
+
+  .contact-foot {
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    margin-top: 1rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+    color: var(--soft);
+    font-size: max(0.8125rem, 17.6 * var(--t));
+    line-height: 1.4;
+  }
+
+  .contact-foot p span {
+    margin-inline: 0.75em;
+  }
+
+  /* Below 800px the last line is where he is, and the button. */
+  .contact-foot p:last-child {
+    display: none;
+  }
+
+  /* The button that stops the picture: a pill, between the two halves of the last line. */
+  .contact-pause {
+    min-width: 4.5rem;
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--ink) 26%, var(--ground));
+    border-radius: 1.375rem;
+    color: var(--ink);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .contact-pause:hover {
+    border-color: var(--gold);
+  }
+
+  /*
+   * The line the projects page ends with: who, where, and the year. --rail keeps it clear of the
+   * profile icons, as it does that page's sections.
+   */
   .site-footer {
     --gutter: 1.25rem;
     display: flex;
@@ -4302,23 +5490,6 @@
   }
 
   @media (min-width: 640px) {
-    .contact {
-      --gutter: 2rem;
-      --portrait: min(52cqw, 24rem);
-      /* A square from here up, and the picture in the middle of it. */
-      --cell-fit: min(var(--portrait) / var(--cols), var(--portrait) / var(--rows));
-    }
-
-    .contact-frame {
-      width: var(--portrait);
-      height: var(--portrait);
-    }
-
-    /* The text has the full width here, so the room for the portrait is the band over it. It stands in the middle of that. */
-    .contact-portrait {
-      justify-self: center;
-    }
-
     .site-footer {
       --gutter: 2rem;
     }
@@ -4328,83 +5499,181 @@
     }
   }
 
-  /* Wide screens: the text on the left, and the portrait in the middle of the room to its right. */
   @media (min-aspect-ratio: 5/4) and (min-width: 900px) {
-    .contact {
+    .site-footer {
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-      --gap: clamp(2rem, 5cqw, 5rem);
-      --portrait: clamp(17rem, 31cqw, min(30rem, 62svh));
-      /* The heading is sized to the text's column: all of the width but the portrait and the gap. */
-      --heading-size: min((100cqw - var(--portrait) - var(--gap)) / var(--heading-fit), 7.5rem);
-      grid-template-columns: minmax(0, 1fr) var(--portrait);
-      gap: var(--gap);
-      padding-bottom: 3.5rem;
+    }
+  }
+
+  /* From 800px the words are on the left and the picture on the right, as designed. */
+  @media (min-width: 800px) {
+    .contact-sheet {
+      position: relative;
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
+      gap: 0;
+      min-height: min(46rem, 100svh - var(--bar) - 5rem);
+      align-content: space-between;
+      text-align: start;
     }
 
-    /*
-     * The room to the right of the text: across, from the end of the heading to the page's margin,
-     * and down, from the bar to the line over the footer. The portrait's square stands in the middle
-     * of it, and the picture in the middle of that. The heading's longer line ends 9.387em after
-     * the margin, measured: it starts a little before it, as wide headings do.
-     */
-    .contact-portrait {
+    .contact-sheet > .eyebrow {
+      justify-self: end;
+    }
+
+    .contact-picture {
       position: absolute;
-      top: var(--site-bar);
-      bottom: 0;
-      left: calc(var(--gutter) + var(--heading-size) * 9.387);
-      right: var(--gutter);
-      display: grid;
-      place-items: center;
-      justify-self: stretch;
+      z-index: -1;
+      top: 2rem;
+      right: calc(-1 * var(--gutter));
+      width: 54%;
+      max-width: none;
+      aspect-ratio: 790 / 788;
+      margin: 0;
+      mask-image: none;
     }
 
-    /* The text keeps the height the portrait's square gave its row, and its place at the foot of it. */
     .contact-text {
-      --text-gap: 2rem;
-      align-content: end;
-      min-height: var(--portrait);
-      padding-bottom: calc(var(--portrait) * 0.06);
-    }
-
-    @supports (width: round(down, 1px, 1px)) {
-      .contact-text {
-        padding-bottom: calc((var(--portrait) - var(--cell) * var(--rows)) / 2);
-      }
+      justify-items: start;
+      align-self: center;
+      padding-block: 2rem;
     }
 
     .contact-heading {
-      font-size: var(--heading-size);
+      font-size: clamp(3rem, 8.2vw, 7.875rem);
     }
 
-    /* The address is sized to that column too. It shares its line with the button, which with the space before it is under 14.5rem wide. */
+    .contact-reach {
+      grid-auto-flow: column;
+      align-items: center;
+      justify-items: start;
+      gap: 2vw;
+      margin-top: 3.2vw;
+    }
+
     .contact-email {
-      font-size: min((100cqw - var(--portrait) - var(--gap) - 14.5rem) / var(--fit), 3.5rem);
+      font-size: clamp(1.125rem, 2.55vw, 2.625rem);
     }
 
-    .site-footer {
-      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
+    .contact-links {
+      justify-content: start;
+      gap: 0 2vw;
+      margin-top: 1.8vw;
+    }
+
+    .contact-foot {
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      justify-items: start;
+      margin: 0;
+      padding-block: 1.5rem;
+    }
+
+    .contact-foot p:last-child {
+      display: block;
+      justify-self: end;
+    }
+  }
+
+  /* One screen, as designed. Every length is the sheet's. */
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .contact {
+      --gutter: calc(80 * var(--u) + var(--page-side));
+    }
+
+    .contact-sheet {
+      display: block;
+      height: calc(834 * var(--u));
+      min-height: 0;
+    }
+
+    .contact-sheet > .eyebrow {
+      position: absolute;
+      top: calc(27 * var(--u));
+      right: 0;
+      font-size: max(0.6875rem, 16 * var(--u));
+      letter-spacing: 0.06em;
+    }
+
+    /* From 810 across the sheet to its right edge, and from 112 down it to its foot. */
+    .contact-picture {
+      top: calc(46 * var(--u));
+      right: calc(-80 * var(--u));
+      width: calc(790 * var(--u));
+      height: calc(788 * var(--u));
+      aspect-ratio: auto;
+    }
+
+    .contact-text {
+      position: absolute;
+      top: calc(177 * var(--u));
+      left: 0;
+      padding: 0;
+    }
+
+    .contact-heading {
+      font-size: calc(126 * var(--u));
+      line-height: calc(137 * var(--u));
+    }
+
+    .contact-heading em {
+      font-size: calc(161 * var(--u));
+      letter-spacing: -0.035em;
+    }
+
+    .contact-reach {
+      gap: calc(32 * var(--u));
+      margin-top: calc(63 * var(--u));
+    }
+
+    .contact-email {
+      padding-bottom: calc(3 * var(--u));
+      font-size: calc(43 * var(--u));
+      line-height: calc(52 * var(--u));
+    }
+
+    .copy-email {
+      gap: calc(13 * var(--u));
+      min-height: 0;
+      height: calc(55 * var(--u));
+      padding: 0 calc(20 * var(--u));
+      font-size: calc(18 * var(--u));
+    }
+
+    .contact-links {
+      gap: calc(34 * var(--u));
+      margin-top: calc(44 * var(--u));
+      font-size: calc(21 * var(--u));
+    }
+
+    .contact-links a {
+      min-height: 0;
+      line-height: calc(34 * var(--u));
+    }
+
+    .contact-foot {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: auto;
+      height: calc(90 * var(--u));
+      padding: 0;
     }
   }
 }
 
 /*
- * Navigation. A slim bar fixed to the top of the screen, which SiteBar brings in once the hero
- * has gone, and the Cmd+K menu.
- *
- * The bar has no edge. It is the page's own colour behind its links and fades out just below
- * them, so whatever scrolls under it dims and goes, and the glow is never cut by a line.
+ * Navigation. A bar fixed to the top of the screen, which SiteBar brings in once the hero has
+ * gone: his name, the sections, the projects page and the resume, on the page's own colour over a
+ * hairline. The section being read is marked with a red line. Below 900px the links are a list
+ * that the Menu button opens. The Cmd+K menu is a dialog of its own.
  */
 /*
- * The sections below the hero keep --rail free on either side, so they stay centred. So do the
- * projects page and the page's last line, under .site-footer. "What I do"
- * does not: it is held still while it is on the screen, and its heading is well clear of the icons.
+ * The projects page keeps --rail free on either side, so it stays centred, and so does the page's
+ * last line under it. The home page's sections have margins of their own, wide enough for the icons.
  */
 @layer components {
-  .featured,
-  .more,
-  .experience,
-  .skills,
-  .contact,
   .work {
     margin-inline: var(--rail);
   }
@@ -4490,19 +5759,15 @@
 
 @layer components {
   .site-bar {
-    --gutter: 1.25rem;
+    /* The page's edge to his name, and to the last link, which ends where the sections' content does. */
+    --lead-in: 1.25rem;
+    --lead-out: 1.25rem;
     position: fixed;
     inset: 0 0 auto;
     z-index: 40;
-    padding-bottom: 1.25rem;
-    background: linear-gradient(
-      var(--ground) var(--site-bar),
-      color-mix(in oklab, var(--ground) 62%, transparent) calc(var(--site-bar) + 0.375rem),
-      color-mix(in oklab, var(--ground) 24%, transparent) calc(var(--site-bar) + 0.8125rem),
-      transparent
-    );
-    /* Only its links take the pointer. The fade under them lets it through. */
-    pointer-events: none;
+    background: var(--ground);
+    /* The hairline under it: the rule, held back, so it closes the bar without cutting the page. */
+    box-shadow: 0 1px color-mix(in srgb, var(--rule) 58%, transparent);
     visibility: hidden;
     opacity: 0;
     translate: 0 -0.75rem;
@@ -4516,93 +5781,117 @@
     translate: none;
   }
 
+  .site-bar :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+    box-shadow: none;
+  }
+
   .site-bar-row {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 1.5rem;
-    height: var(--site-bar);
-    padding-inline: var(--gutter);
-    pointer-events: auto;
+    height: var(--bar);
+    padding-inline: var(--lead-in) var(--lead-out);
   }
 
-  /* His name leads back to the top. Only where there is room for it. */
+  /* His name leads back to the top. */
   .site-bar-name {
-    display: none;
-    margin-inline-end: auto;
     font-family: var(--font-display);
-    font-size: 0.9375rem;
+    font-size: clamp(0.9375rem, 16 * var(--u), 1.125rem);
     font-stretch: 125%;
     font-weight: 700;
     letter-spacing: -0.02em;
-    line-height: var(--site-bar);
+    line-height: var(--bar);
     white-space: nowrap;
   }
 
-  /* On a phone the four links share the width of the screen. */
+  /* The row of links needs 900px. Below that they are in the list. */
   .site-bar-links {
-    display: flex;
-    flex: 1;
-    justify-content: space-between;
-    margin-inline: -0.5rem;
-  }
-
-  /* A link that needs more room than a phone has waits for a wider screen. */
-  .site-bar-links [data-room] {
     display: none;
+    gap: clamp(1.1rem, 2.8vw, 3.25rem);
   }
 
   .site-bar-link {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    height: var(--site-bar);
-    padding-inline: 0.5rem;
-    color: var(--muted);
-    font-size: 0.9375rem;
+    height: var(--bar);
+    color: var(--soft);
+    font-size: clamp(0.875rem, 15.5 * var(--u), 1.0625rem);
     font-weight: 500;
     white-space: nowrap;
   }
 
-  .site-bar-link:hover {
+  .site-bar-link:hover,
+  .site-bar-sheet-link:hover {
     color: var(--ink);
   }
 
-  /* The section being read: its name in full colour over the red line. */
+  /* The section being read: its name in full colour, and the red line under it, as wide as the name. */
+  .site-bar-link span {
+    position: relative;
+  }
+
   .site-bar-link[aria-current] {
     color: var(--ink);
-    text-decoration: underline 2px var(--action);
-    text-underline-offset: 0.45em;
   }
 
-  /* The menu opens from the keyboard, so its button shows only where a keyboard is likely. */
+  .site-bar-link[aria-current] span::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 calc(-0.72em - 1px);
+    height: 2px;
+    background: var(--action);
+  }
+
   .site-bar-menu {
-    display: none;
+    display: flex;
     align-items: center;
     gap: 0.625rem;
     height: 2.75rem;
-    color: var(--muted);
+    margin-inline-end: -0.5rem;
+    padding-inline: 0.5rem;
+    color: var(--ink);
     font-size: 0.9375rem;
-    font-weight: 500;
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
   }
 
-  .site-bar-menu:hover {
-    color: var(--ink);
+  /* Two short lines, which close to one while the list is open. */
+  .site-bar-menu-mark {
+    width: 1.125rem;
+    height: 0.5rem;
+    border-block: 2px solid var(--action);
   }
 
-  .site-bar-menu kbd,
-  .menu-keys kbd {
-    min-width: 1.5rem;
-    padding: 0.125rem 0.375rem;
-    border: 1px solid color-mix(in oklab, var(--ink) 24%, var(--ground));
-    border-radius: 0.25rem;
-    color: color-mix(in oklab, var(--ink) 82%, var(--ground));
-    font-family: inherit;
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.3;
-    text-align: center;
+  .site-bar-menu[aria-expanded="true"] .site-bar-menu-mark {
+    height: 0;
+    border-bottom: 0;
+  }
+
+  .site-bar-sheet {
+    padding: 0.25rem var(--lead-out) 1rem var(--lead-in);
+    border-top: 1px solid color-mix(in srgb, var(--rule) 58%, transparent);
+    background: var(--ground);
+  }
+
+  .site-bar-sheet-link {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    color: var(--soft);
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+
+  .site-bar-sheet-link[aria-current] {
+    color: var(--ink);
+    box-shadow: inset 2px 0 var(--action);
+    padding-inline-start: 0.75rem;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -4621,46 +5910,24 @@
 
   @media (min-width: 640px) {
     .site-bar {
-      --gutter: 2rem;
-    }
-
-    .site-bar-links {
-      flex: none;
-      gap: 0.75rem;
-      margin-inline-end: auto;
-    }
-
-    .site-bar-links [data-room="some"] {
-      display: block;
-    }
-
-    /* The pages and the file stand a little apart from the sections before them. */
-    .site-bar-links :not([data-kind="page"]) + [data-kind="page"] {
-      margin-inline-start: 0.75rem;
-    }
-
-    .site-bar-menu {
-      display: flex;
+      --lead-in: 2rem;
+      --lead-out: 2rem;
     }
   }
 
   @media (min-width: 900px) {
     .site-bar {
-      --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
-    }
-
-    .site-bar-name {
-      display: block;
+      --lead-in: max(1.5rem, 46 * var(--u) + var(--page-side));
+      --lead-out: max(1.5rem, 80 * var(--u) + var(--page-side));
     }
 
     .site-bar-links {
-      margin-inline-end: 0;
+      display: flex;
     }
-  }
 
-  @media (min-width: 1100px) {
-    .site-bar-links [data-room="most"] {
-      display: block;
+    .site-bar-menu,
+    .site-bar-sheet {
+      display: none;
     }
   }
 

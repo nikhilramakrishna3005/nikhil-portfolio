@@ -75,7 +75,7 @@ SEED = 3005
 # Theme colours, copied from app/globals.css.
 THEMES = {
     "dark": {"ground": (0x0A, 0x06, 0x07), "ink": (0xF3, 0xEC, 0xE8)},
-    "light": {"ground": (0xEB, 0xE4, 0xE4), "ink": (0x24, 0x09, 0x0D)},
+    "light": {"ground": (0xF2, 0xEB, 0xDC), "ink": (0x14, 0x43, 0x33)},
 }
 VIOLET = (0xB7, 0x9C, 0xFF)
 # How lens dots are drawn on the light theme (the WebGL shader should do the same).
@@ -131,7 +131,7 @@ LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (
                             "foot": {"group": "body", "from": 0.835, "to": 0.875, "share": 0.36},
                             "rim": {"group": "hair", "from": 0.4, "to": 0.52, "lift": 0.22},
                             "furniture": 0.66}},
-        "light": {"colour": {"dark": (0xE8, 0xA1, 0xE6), "light": (0xA4, 0x40, 0xB8)}, "at_rest": 0.86,
+        "light": {"colour": {"dark": (0xE9, 0xC3, 0x7B), "light": (0xF2, 0x46, 0x2E)}, "at_rest": 0.86,
                   "tint": 0.6, "lift": 0.3, "rim_tint": 0.5, "rim_lift": 0.6, "most": 0.85, "grow": 0.05,
                   "groups": {"face": (0.85, 0.4, 0.06, 0.5), "lenses": (0.8, 0.6, 0.06, 0.0),
                              "hands": (0.7, 0.4, 0.05, 0.6), "keyboard": (0.7, 0.4, 0.05, 0.0),
@@ -1906,7 +1906,8 @@ def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.nd
         peak = np.array(LIVE["peak"], dtype=np.float64) / 255.0
         t = smoothstep(0.5, 1.0, strength)[:, None]
         colour = ink * (1.0 - t) + peak * t
-    violet = np.array(VIOLET, dtype=np.float64) / 255.0
+    # On paper there is no violet: his lenses are ink like the rest of him.
+    violet = ink if theme == "light" else np.array(VIOLET, dtype=np.float64) / 255.0
     colour[lens] = violet
     if theme == "light":
         # Violet cannot get dark enough on a light ground to show the eyes, so lens dots

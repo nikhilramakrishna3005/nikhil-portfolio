@@ -40,12 +40,10 @@ describe("splitFigures", () => {
 });
 
 describe("the key numbers in content/site.ts", () => {
-  const { experience, featured, moreWork, projects } = site;
+  const { experience, featured, projects } = site;
   const result = featured.project.result;
   const marked = [
-    ...experience.main.facts.map((fact) => ({ text: fact.text, figures: fact.figures ?? [] })),
     { text: [result.benefit, result.cost].join(" "), figures: result.figures },
-    ...moreWork.tiles.map((tile) => ({ text: tile.summary, figures: tile.figures ?? [] })),
     { text: projects.more.note ?? "", figures: projects.more.noteFigures ?? [] },
   ];
 
@@ -54,9 +52,8 @@ describe("the key numbers in content/site.ts", () => {
   });
 
   test("a section marks five at most", () => {
-    const count = (list: { figures: readonly string[] }[]) => list.reduce((sum, item) => sum + item.figures.length, 0);
-    // Experience: the three facts, and the faster time of the query, which is marked by its row.
-    assert.ok(count(marked.slice(0, experience.main.facts.length)) + 1 <= 5);
+    // Experience: the three counts, and the faster time of the query with what it comes to.
+    assert.ok(experience.main.systems.stats.length + 2 <= 5);
     assert.ok(result.figures.length <= 5);
   });
 

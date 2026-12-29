@@ -1,27 +1,40 @@
-import { ProofMap } from "@/components/proof-map";
-import { ids, pages, site } from "@/content/site";
-import { buildMap } from "@/lib/skills/map";
+import { Eyebrow } from "@/components/eyebrow";
+import { SkillsMap } from "@/components/skills-map";
+import { ids, site } from "@/content/site";
+import { buildMap } from "@/lib/skills/routes";
 
 /**
- * Skills, as a map of what proves them. The job and the projects stand in a row of chips, each
- * with the number of skills it proves. Under them the skills are grouped by what he does with
- * them, each one a small card with links to what proves it: a project's chapter on the projects
- * page, or the job on this one. No levels. ProofMap ties the two rows together when one of them is
- * pointed at. Sizes and layouts are set in app/globals.css under "Skills".
+ * Skills, by where they were used. The job and the projects stand in a row of tabs, each with the
+ * number of skills it used. Under them the skills are grouped by what he does with them. Choosing
+ * a tab lights that project's skills and draws lines to them. No levels.
+ * Sizes and layouts are set in app/globals.css under "Skills".
  */
 export function Skills() {
-  const { heading, note, proofs, groups } = site.skills;
+  const { eyebrow, heading, note, tabs, projects, counted, share, groups } = site.skills;
+  const map = buildMap(
+    groups,
+    projects.map((project) => project.link),
+  );
 
   return (
     <section id={ids.skills} className="skills" aria-labelledby="skills-heading">
-      <div className="skills-top">
-        <h2 id="skills-heading" className="skills-heading font-wide">
-          {heading}
-        </h2>
-        <p className="skills-note">{note}</p>
-      </div>
+      <div className="sk-sheet">
+        <header className="sk-top">
+          <div>
+            <Eyebrow text={eyebrow} />
+            <h2 id="skills-heading" className="page-heading font-wide">
+              {heading}
+            </h2>
+          </div>
+          <p className="sk-note">{note}</p>
+        </header>
 
-      <ProofMap map={buildMap(groups, proofs.items)} page={pages.home} copy={proofs} />
+        <SkillsMap
+          map={map}
+          projects={projects.map((project) => ({ name: project.link.label, short: project.short, note: project.note }))}
+          copy={{ tabs, counted, share }}
+        />
+      </div>
     </section>
   );
 }
