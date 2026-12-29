@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import type { QueryCopy } from "@/content/site";
 import { usePicture } from "@/lib/canvas/use-picture";
 import { QueryBoard } from "@/lib/query/board";
-import { MINUTES } from "@/lib/query/runtime";
 
 type Props = { copy: QueryCopy };
 
@@ -13,15 +12,14 @@ type Props = { copy: QueryCopy };
  * minutes, the slower in fifteen and the faster in half that. The picture is a canvas, drawn by
  * lib/query/board.ts. The times and every label are the page's own text, set over it.
  *
- * It plays once when it is first seen and stops. The button pauses it, then offers to play it
- * again. The slider under the rows moves it by hand, with a pointer or the arrow keys. Where
- * motion is not welcome it stands finished.
+ * It runs by itself and has nothing to press: the rows fill, the faster stops at its time, what
+ * it saved comes in, the finished picture is held, then it fades and begins again. Where motion is
+ * not welcome it stands finished.
  *
  * Sizes and positions are set in app/globals.css under "Experience".
  */
 export function QueryRuntime({ copy }: Props) {
   const [board] = useState(() => new QueryBoard());
-  const ui = useSyncExternalStore(board.subscribe, board.snapshot, board.snapshot);
   const canvas = usePicture(board);
 
   return (
@@ -62,23 +60,6 @@ export function QueryRuntime({ copy }: Props) {
           ))}
         </ol>
       </div>
-
-      <input
-        type="range"
-        className="query-slider"
-        min={0}
-        max={MINUTES}
-        step={0.01}
-        defaultValue={0}
-        aria-label={copy.slider}
-        onInput={(event) => board.scrub(Number(event.currentTarget.value))}
-      />
-      <button type="button" className="query-button font-mono" data-state={ui.state} onClick={() => board.press()}>
-        <svg aria-hidden="true" viewBox="0 0 12 14">
-          {ui.state === "pause" ? <path d="M0 1h3v12H0zM6 1h3v12H6z" /> : <path d="M0 0l11 7L0 14z" />}
-        </svg>
-        {copy[ui.state]}
-      </button>
     </div>
   );
 }

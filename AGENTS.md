@@ -4,36 +4,80 @@ Premium portfolio for Nikhil Rama Krishna, Software Engineer: full-stack, strong
 
 ## Concept
 
-One persistent WebGL particle field behind the page. It forms his portrait, then him working at a desk, then breaks apart into the content.
+The hero draws his portrait in square pixels. As the page scrolls, those squares travel into a dotted scene of him working at his desk, in "What I do". One WebGL particle field carries them across both sections. The sections after that are designed sheets with small canvas pictures in them.
 
-Without WebGL, the page shows a still image drawn from the same dots.
+Without WebGL, the page shows still images drawn from the same dots.
+
+Every heading, paragraph, label, number, link and button is HTML. Only the animated pictures are canvas.
 
 ## Look
 
-- Near-black with a deep red glow, off-white text, red `#E5202E` for actions.
-- Violet `#B79CFF` is used only for his glasses lenses and focus states.
-- One expressive wide grotesque for headings, one quiet sans for text.
+There are two designed themes. Dark is the default, and the light theme is designed, not just inverted.
+
+Dark, red and gold:
+
+- Near-black `#0A0607` with a deep red glow, off-white text `#F3ECE8`, red `#E5202E` for actions.
+- Gold `#E9C37B` is the token `--gold`. It is allowed only where the designs mark something in gold: a section label, a key number or a count, the focus ring, a glow, and the light of his monitor. It is not a colour for headings or body text, and not a second action colour.
+- Key numbers are red, from `--number`, unless the design sets that one in gold.
+- Violet `#B79CFF` is used only for his glasses lenses and for the focus ring in the hero.
+
+Light, oat, forest and tomato:
+
+- Oat paper `#F2EBDC`, forest ink `#144333`, tomato `#F2462E` for actions.
+- No gold on paper: `--gold` is forest there, so what is gold on dark is forest on light. No violet either, apart from the hero's focus ring: his lenses are ink.
+- Glows are tomato laid over the paper, never added light.
+
+Both themes:
+
+- Fonts: Archivo at its wide width for headings (`font-wide`), Hanken Grotesk for text, JetBrains Mono for small labels and counts (`font-mono`), and Playfair Display italic for one word on the whole site, "talk." in Contact (`font-serif`). Do not add another.
 - Large type, generous space, precise alignment.
-- Dark is the default. The light theme is designed, not just inverted.
-- The glow is one continuous background behind the whole page. Never restart it per section or leave a hard edge between sections.
+- The page's glow is one background behind the whole page. Do not restart it per section or leave a hard edge between sections.
+
+## Page
+
+The home page, in order. Every section after the hero has a numbered label over its heading, in the mono font, written "01 / EXPERTISE". The numbers follow the order below, and the label is gold where marked and red elsewhere.
+
+- Hero: his name at the back, the portrait over it, and "Software Engineer" under his collar in the same square pixels, in red. Under that the tagline on a line of its own, then a thin divider, then one row with the actions: "View work", the resume, his profiles and the theme switch.
+- 01 / EXPERTISE, "What I do", gold label: the desk scene, with two panels of text beside it that take turns.
+- 02 / FEATURED PROJECT: FairShot, with its live demo, the research results and the trade-off.
+- 03 / SELECTED PROJECTS, "More work": DialGuard, TapAct and NutriCart AI, each with a small demo, and "Now building" under them.
+- 04 / CAREER, "Experience": Mercedes-Benz R&D at length, with the SQL runtime picture, then the internships and the degrees.
+- 05 / TECHNICAL SKILLS, "Skills": the projects as a row of tabs over every skill in five columns.
+- 06 / CONTACT, "Let's talk.", gold label: the address, the links, and the envelope picture.
+
+The full projects are on `/projects`.
+
+Navigation is a bar fixed to the top of the screen. It comes in once the hero has left the screen: his name, the sections, Projects and Resume, with a red line under the section being read. Below 900px the links are in a list that the Menu button opens. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
+
+On a wide screen each section from Featured on is one screen tall. Keep it so.
+
+## Pictures and controls
+
+The pictures run by themselves and have no visible controls. A demo or an animation loops for as long as it is on screen, with no Play, Pause, Replay or slider beside it.
+
+- The SQL runtime picture in Experience and the envelope in Contact loop with nothing to press.
+- Skills has nothing to press either. Pointing at a project's tab, or moving to it with the keyboard, shows that project's skills. Pointing at a skill shows only that skill and the tabs of the projects that used it. A tap does the same on a touch screen, and a tap beside them lets go. Left alone, it shows each project in turn, every 4 seconds.
+- In "What I do" the two panels take turns. Pointing at a panel holds it and pressing it keeps it. The panel has no button drawn on it.
+
+The exceptions, and the only ones:
+
+- FairShot's demo keeps its rule toggle, Replay and Pause.
+- Each More Work demo keeps its one action button.
+
+More Work also still has one Pause for its three demos, under the tiles. The brief that set this rule did not name it either way, so it is left as it is until Nikhil decides.
+
+Where motion is not welcome, each picture stands still on its finished frame, and nothing takes turns.
 
 ## Avoid
 
 - Identical rounded cards
-- Numbered eyebrow labels
 - Fake code windows
 - Skill percentage bars
+- Skill icons in brand colours
 - Gradient text
 - Custom cursor blobs
 - Long loading screens
 - Fade-up on every element
-
-Two exceptions, both intentional and both only in Skills:
-
-- Each skill sits in a small bordered card, so the proof wires have an edge to land on.
-- The section has a staggered entrance that plays once, the first time it is scrolled to.
-
-Do not carry either into another section. Skill icons stay one colour and turn red when lit; no brand colours.
 
 ## Facts
 
@@ -48,6 +92,8 @@ Never invent or add metrics. If a detail is not here, leave it out or ask.
 - MS Computer Science, George Washington University, Dec 2026. B.Tech Computer Science, CHRIST University, 2021.
 - FairShot: random-draw reservation queue. Java, Spring Boot, PostgreSQL, React. Research prototype, simulated users only. Repo: fairshot.
   - Approved results: when simulated customers are patient, 27.7% of simulated people got a booking, instead of 18.8% with first come, first served. These rates are for simulated people only; bots are measured separately. The median wait for a booking rose from 5 to 157 seconds. If customers leave within a minute, the queue fails.
+  - The same result as one more figure: a relative improvement of +47.3%. It is shown beside the two rates it comes from, never alone.
+  - The live demo on the home page is its own illustrative simulation, and is labelled so: 200 applicants, 160 people and 40 bots, for 40 slots. Its counts are not research results.
   - Always say it is a simulation, and always show the benefit and the cost together. Do not use other FairShot figures.
 - DialGuard: pre-call policy engine safe under simultaneous requests. Next.js, TypeScript, Neon PostgreSQL. dial-guard.vercel.app needs an access code. Repo: DialGuard.
 - TapAct: activity tracker with 1v1 duels and offline sync. Next.js, Supabase. tap-act.vercel.app. Repo: TapAct.
@@ -64,13 +110,15 @@ Never invent or add metrics. If a detail is not here, leave it out or ask.
 
 ## Project conventions
 
-- `app/` pages, `components/` sections and UI, `lib/` helpers, `lib/particles/` the particle engine, `content/site.ts` all copy and links, `scripts/` image processing, `public/` files the site serves.
-- `assets-src/` holds private originals: `nikhil-portrait.png` (the hero portrait is built from it), `portrait.png` (the earlier portrait, no longer used), `desk.png` and `resume.pdf`. Never edit, move, delete or commit them. `portrait.png` stays at 400px; do not upscale it with AI.
+- `app/` pages, `components/` sections and UI, `lib/` helpers, `lib/particles/` the particle engine, `lib/canvas/` what the canvas pictures share, `content/site.ts` all copy and links, `scripts/` image processing, `public/` files the site serves.
+- `assets-src/` holds private originals: `nikhil-portrait.png` and `portrait-pixels.json` (the hero portrait), `portrait.png` (the earlier portrait, no longer used), `desk.png`, `resume.pdf` and `reference/` (the section designs). Never edit, move, delete or commit them. `portrait.png` stays at 400px; do not upscale it with AI.
+- The desk scene's points, stills and cover in `public/particles/` are built by `scripts/build_particles.py` from `assets-src/desk.png`. Fix the script and rebuild; do not edit its output or patch the scene at runtime.
 - Copy and links come from `content/site.ts`, not from components.
 - Live domain: https://nikhil-ramakrishna-portfolio-phi.vercel.app, set as `url` in `content/site.ts`. An older site is live there. This project replaces it at launch, not before, so do not deploy to it until Nikhil says so.
-- Colors come from the tokens in `app/globals.css`. Tailwind's default palette is switched off.
-- `#E5202E` on either background is below 4.5:1, so use it for fills, underlines and large type, not small text. White on red passes.
-- Violet alone is too faint on the light background, so the light focus ring adds a dark outer line. Use the shared `:focus-visible` style.
+- Colors come from the tokens in `app/globals.css`, which are set once for each theme. Tailwind's default palette is switched off.
+- Red `#E5202E` on the dark ground and tomato `#F2462E` on the paper are both below 4.5:1, so use them for fills, underlines and large type, not small text. Small red text on dark takes `--number`, a step lighter. White on the red passes. White on tomato and small tomato text do not: flag such a case, and do not change the brand colours to fix it.
+- Use the shared `:focus-visible` styles. The hero's ring is violet, with a forest outer line on paper, where violet alone is too faint. The sections under the hero and the bar use `--ring`, which is gold on dark and forest on light.
+- A canvas picture is a `Board` from `lib/canvas/`, put on the page with `usePicture`. It reads its colours from the theme's tokens and stops when it is off screen.
 - Import GSAP and ScrollTrigger from `lib/motion.ts`, and put animation inside `gsap.matchMedia()` with `motionOK`.
 - Before finishing: `npm run lint`, `npm run typecheck`, `npm run build`.
 

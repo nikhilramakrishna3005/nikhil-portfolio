@@ -76,37 +76,37 @@
   "images": {
     "desk": {
       "file": "desk.bin",
-      "count": 20000,
+      "count": 18032,
       "width": 1536,
       "height": 1024,
       "sizeMax": 0.0044921875,
       "bounds": [
-        0.3132,
+        0.3127,
         0.0187,
-        0.8631,
-        0.9851
+        0.8627,
+        0.985
       ],
-      "bytes": 180032,
+      "bytes": 162320,
       "offsets": {
         "x": 32,
-        "y": 40032,
-        "size": 80032,
-        "brightness": 100032,
-        "ink": 120032,
-        "depth": 140032,
-        "group": 160032
+        "y": 36096,
+        "size": 72160,
+        "brightness": 90192,
+        "ink": 108224,
+        "depth": 126256,
+        "group": 144288
       },
       "groupCounts": {
         "face": 4348,
         "hair": 1999,
         "lenses": 653,
         "hands": 2066,
-        "body": 4614,
-        "chair": 1045,
-        "desk": 2986,
-        "keyboard": 934,
-        "phone": 320,
-        "monitor": 1035
+        "body": 4192,
+        "chair": 1012,
+        "desk": 2485,
+        "keyboard": 355,
+        "phone": 209,
+        "monitor": 713
       },
       "unseenOnDark": 228,
       "stills": {

@@ -1,8 +1,9 @@
 /**
  * The Skills section as a map: which skill was used in which project, the counts that follow from
- * that, and the arithmetic of the lines that run from the chosen project to its skills. Built from
- * the copy in content/site.ts, so nothing here names a skill or types in a count. Nothing here
- * draws or touches the page either, so Node can run its tests as is.
+ * that, what the map shows when the visitor points at a project or at a skill, and the arithmetic
+ * of the lines that run between the two. Built from the copy in content/site.ts, so nothing here
+ * names a skill or types in a count. Nothing here draws or touches the page either, so Node can
+ * run its tests as is.
  *
  * The design draws the lines 1600 wide. The numbers below are its own, and a page of another size
  * measures where its tabs, columns and rows stand and passes that in as a Layout.
@@ -55,9 +56,58 @@ export function usedIn(column: Column, project: number): number {
   return column.rows.filter((row) => row.uses.includes(project)).length;
 }
 
-/** Pressing a skill goes to the next project that used it, and round again after the last. */
-export function nextProject(uses: readonly number[], current: number): number {
-  return uses[(uses.indexOf(current) + 1) % uses.length];
+/* What the map shows. */
+
+/** Left alone, the map shows each project in turn for this many seconds. */
+export const CYCLE = 4;
+
+/** The project after this one in the row of tabs, and the first again after the last. */
+export const nextInLoop = (project: number, count: number) => (project + 1) % count;
+
+/** What the visitor points at, has moved to with the keyboard, or has tapped: a project's tab, a skill, or nothing. */
+export type Held = { project: number } | { column: number; row: number } | null;
+
+export const sameHeld = (a: Held, b: Held) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    ("project" in a ? "project" in b && a.project === b.project : "column" in b && a.column === b.column && a.row === b.row));
+
+/**
+ * What the map shows: one project with every skill it used, or one skill with the projects that
+ * used it and nothing else.
+ */
+export type Showing =
+  | { kind: "project"; project: number }
+  | { kind: "skill"; column: number; row: number; uses: readonly number[] };
+
+/** A held tab shows its project and a held skill shows itself. With nothing held, the loop's project shows. */
+export function showing(map: SkillMap, loop: number, held: Held): Showing {
+  if (held === null) return { kind: "project", project: loop };
+  if ("project" in held) return { kind: "project", project: held.project };
+  return { kind: "skill", column: held.column, row: held.row, uses: map.columns[held.column].rows[held.row].uses };
+}
+
+/** Whether a project's tab is lit: the one shown, or one of those that used the skill shown. */
+export function tabLit(shown: Showing, project: number): boolean {
+  return shown.kind === "project" ? shown.project === project : shown.uses.includes(project);
+}
+
+/** Whether a skill is lit: one the project shown used, or the skill shown and no other. */
+export function rowLit(map: SkillMap, shown: Showing, column: number, row: number): boolean {
+  return shown.kind === "project"
+    ? map.columns[column].rows[row].uses.includes(shown.project)
+    : shown.column === column && shown.row === row;
+}
+
+/** How many of a column's skills are lit. */
+export function litIn(map: SkillMap, shown: Showing, column: number): number {
+  return map.columns[column].rows.filter((_, row) => rowLit(map, shown, column, row)).length;
+}
+
+/** Names in a sentence: "A", "A and B", "A, B and C". `and` is the word between the last two, with its spaces. */
+export function listed(names: readonly string[], and: string): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")}${and}${names[names.length - 1]}`;
 }
 
 /* Where things stand. */
@@ -177,6 +227,51 @@ export function branch(layout: Layout, column: number, row: number, used: readon
     ],
     behind: from - node,
   };
+}
+
+/**
+ * From a skill back towards the tabs: out of its row, and up the rail past the column's dot to
+ * where the lines to the tabs part, just under the bus.
+ */
+export function stem(layout: Layout, column: number, row: number): Point[] {
+  const { rail, left, rows } = layout.columns[column];
+  return [
+    [left, rows[row]],
+    [rail, rows[row]],
+    [rail, layout.bus + 10 * layout.unit],
+  ];
+}
+
+/** From the top of a column's stem to a tab: round the cut corner, along the bus and up into the tab. */
+export function climb(layout: Layout, column: number, project: number): Point[] {
+  const x = layout.tabs[project];
+  const { rail } = layout.columns[column];
+  const bend = 10 * layout.unit;
+  const sign = Math.sign(x - rail) || 1;
+  return [
+    [rail, layout.bus + bend],
+    [rail + sign * bend, layout.bus],
+    [x, layout.bus],
+    [x, layout.tabBottom],
+  ];
+}
+
+/** How long a route is. */
+export function lengthOf(points: readonly Point[]): number {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  return length;
+}
+
+/** Seconds after a skill is shown at which its line passes the column's dot. */
+export function dotDelay(layout: Layout, column: number, row: number): number {
+  const { rail, left, node, rows } = layout.columns[column];
+  return (Math.abs(left - rail) + Math.abs(rows[row] - node)) / layout.unit / SPEED;
+}
+
+/** Seconds after a skill is shown at which its line reaches a tab that used it. */
+export function tabDelay(layout: Layout, column: number, row: number, project: number): number {
+  return (lengthOf(stem(layout, column, row)) + lengthOf(climb(layout, column, project))) / layout.unit / SPEED;
 }
 
 export type Drawn = {

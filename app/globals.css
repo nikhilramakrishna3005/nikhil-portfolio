@@ -4163,12 +4163,12 @@
  *
  * The picture is a canvas, drawn by lib/query/board.ts in the design's numbers: 931 wide and 284
  * tall. The times, "less time" and the marks of the scale are the page's text, placed over it in
- * shares of that box and sized in shares of its width, --p. "Less time" fades in by --less, which
- * the picture sets as the faster query finishes. The slider lies unseen over the scale, where the
- * picture draws its cursor.
+ * shares of that box and sized in shares of its width, --p. "Less time" fades in and out by
+ * --less, which the picture sets as the faster query finishes and again as the turn ends. The
+ * picture runs round by itself and has no controls.
  *
- * Below 850px it reads as an article: the job, the change in a line, the picture with the slider
- * and the button under it at full width, then the counts, the internships and the degrees.
+ * Below 850px it reads as an article: the job, the change in a line, the picture at full width,
+ * then the counts, the internships and the degrees.
  */
 @layer components {
   .xp-sheet {
@@ -4399,37 +4399,6 @@
     translate: 0 0;
   }
 
-  /* On a narrow screen the slider is the browser's own, in red, and the button is a full line. */
-  .query-slider {
-    width: 100%;
-    height: 1.625rem;
-    accent-color: var(--action);
-    cursor: pointer;
-  }
-
-  .query-button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75em;
-    width: 100%;
-    min-height: 2.75rem;
-    border: 1px solid color-mix(in srgb, var(--ink) 30%, var(--ground));
-    font-size: max(0.875rem, 16 * var(--t));
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .query-button svg {
-    width: 0.75em;
-    height: 0.875em;
-    fill: var(--action);
-  }
-
-  .query-button:hover {
-    border-color: var(--gold);
-  }
-
   .xp-records {
     display: grid;
     gap: 1.5rem;
@@ -4525,50 +4494,6 @@
 
     .query-picture {
       margin: 1rem -1.1% 0 -1.9%;
-    }
-
-    /* Unseen over the scale, where a pointer or the arrow keys move the cursor the picture draws. */
-    .query-slider {
-      position: absolute;
-      right: 0.4%;
-      bottom: 4%;
-      left: 0.4%;
-      width: auto;
-      height: 16%;
-      margin: 0;
-      opacity: 0.01;
-    }
-
-    .query-slider:focus-visible {
-      opacity: 1;
-      appearance: none;
-      background: transparent;
-    }
-
-    .query-slider:focus-visible::-webkit-slider-thumb {
-      appearance: none;
-      width: 1px;
-      height: 1px;
-    }
-
-    .query-slider:focus-visible::-moz-range-thumb {
-      width: 1px;
-      height: 1px;
-      border: 0;
-      background: transparent;
-    }
-
-    .query-slider:focus-visible::-moz-range-track {
-      background: transparent;
-    }
-
-    .query-button {
-      position: absolute;
-      top: 0.5rem;
-      right: 0;
-      width: auto;
-      min-width: 7.5rem;
-      border-color: transparent;
     }
 
     .xp-records {
@@ -4681,26 +4606,6 @@
       margin: 0;
     }
 
-    .query-slider {
-      top: calc(301 * var(--u));
-      right: auto;
-      bottom: auto;
-      left: calc(4 * var(--u));
-      width: calc(896 * var(--u));
-      height: calc(45 * var(--u));
-    }
-
-    .query-button {
-      top: calc(22 * var(--u));
-      right: calc(6 * var(--u));
-      gap: calc(13 * var(--u));
-      width: calc(120 * var(--u));
-      min-width: 0;
-      min-height: 0;
-      height: calc(45 * var(--u));
-      font-size: calc(16 * var(--u));
-    }
-
     .xp-records {
       grid-template-columns: calc(450 * var(--u)) calc(898 * var(--u));
       gap: 0 calc(98 * var(--u));
@@ -4734,13 +4639,19 @@
 /*
  * Skills, by where they were used. A row of tabs names the job and the projects, each with how
  * many skills it used. Under them every skill stands in one of five columns, with the short names
- * of the projects that used it. Choosing a tab lights its skills: a line runs from the tab along a
- * bus, down beside each column and into each of them, and a row fills as the line reaches it, at
- * --delay. The lines are a canvas, drawn by lib/skills/board.ts, which lies over the rows' grounds
- * and under their words. Along the foot, the chosen project in a sentence and its count.
+ * of the projects that used it. Nothing is pressed: the tabs and the skills are things to point
+ * at, or to move to with the keyboard, and left alone the map shows each project in turn.
+ *
+ * A project shown lights its skills: a line runs from its tab along a bus, down beside each column
+ * and into each of them, and a row fills as the line reaches it, at --delay. A skill shown lights
+ * itself and nothing else in the columns: its line runs the same way back, and each tab that used
+ * it lights as the line reaches it, at its own --delay. The lines are a canvas, drawn by
+ * lib/skills/board.ts, which lies over the rows' grounds and under their words. Along the foot,
+ * what is shown in a sentence, and its count.
  *
  * Below 900px there are no columns and no lines. The tabs wrap, and under them is the list of the
- * chosen project's skills alone, column by column.
+ * skills of the project whose turn it is, column by column. A skill held there stays lit and the
+ * rest of the list dims.
  */
 @layer components {
   .sk-sheet {
@@ -4771,7 +4682,9 @@
     gap: 0.375rem;
   }
 
+  /* A tab is where a project's lines begin. It is not a button: pointing at it is enough. */
   .sk-tab {
+    position: relative;
     display: flex;
     align-items: center;
     min-height: 2.75rem;
@@ -4782,16 +4695,27 @@
     font-weight: 600;
     line-height: 1.2;
     text-align: start;
-    cursor: pointer;
   }
 
-  .sk-tab[aria-pressed="true"] {
+  /* The ground of a lit tab: red, under its words. */
+  .sk-tab-fill {
+    position: absolute;
+    inset: 0;
     background: var(--action);
-    color: var(--on-action);
+    opacity: 0;
   }
 
-  .sk-tab:not([aria-pressed="true"]):hover {
-    background: var(--lit);
+  .sk-tab-name,
+  .sk-tab-count {
+    position: relative;
+  }
+
+  .sk-tab[data-lit="true"] .sk-tab-fill {
+    opacity: 1;
+  }
+
+  .sk-tab[data-lit="true"] :is(.sk-tab-name, .sk-tab-count) {
+    color: var(--on-action);
   }
 
   /* In the list, a tab's count follows its name after a dot. */
@@ -4832,8 +4756,8 @@
     order: 2;
   }
 
-  .sk-column[data-used="false"],
-  .sk-item[data-active="false"],
+  .sk-column[data-listed="false"],
+  .sk-item[data-listed="false"],
   .sk-head p,
   .sk-uses,
   .sk-fill {
@@ -4857,6 +4781,15 @@
     font-weight: 500;
     line-height: 1.4;
     text-align: start;
+  }
+
+  /* In the list, while one skill is held the others stay where they are and go quiet. */
+  @media (max-width: 899.98px) {
+    .sk-item[data-active="false"] .sk-row {
+      border-inline-start-color: var(--rule);
+      background: var(--panel);
+      color: var(--soft);
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -4923,9 +4856,6 @@
       font-weight: 500;
     }
 
-    .sk-tab[aria-pressed="true"] .sk-tab-count {
-      color: inherit;
-    }
 
     .sk-tab-count::before {
       content: none;
@@ -4936,11 +4866,11 @@
       margin-top: 3.25rem;
     }
 
-    .sk-column[data-used="false"] {
+    .sk-column[data-listed="false"] {
       display: block;
     }
 
-    .sk-item[data-active="false"] {
+    .sk-item[data-listed="false"] {
       display: list-item;
     }
 
@@ -4993,7 +4923,6 @@
       font-weight: 600;
       line-height: 1.25;
       animation: none;
-      cursor: pointer;
     }
 
     /* The ground of a lit row: red fading across it, with a red edge. */
@@ -5055,10 +4984,6 @@
       color: var(--gold);
     }
 
-    .sk-row:hover .sk-name {
-      color: var(--ink);
-    }
-
     .sk-foot {
       display: grid;
       grid-template-columns: minmax(12rem, 279fr) minmax(0, 1000fr) auto;
@@ -5102,9 +5027,16 @@
     }
   }
 
-  /* A lit row fills, and its words light, as the line reaches it. Until the map is first seen its rows wait unlit. */
+  /*
+   * A lit row fills, and its words light, as the line reaches it. A tab lights as a skill's line
+   * reaches it, and a project's own tab at once, at no delay. Until the map is first seen its rows
+   * wait unlit.
+   *
+   * Every one of these runs under two names, taken in turn by data-beat: a new name is what starts
+   * an animation again, so the fills play at each change without any element being made anew.
+   */
   @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
-    .sk-map[data-run="go"] .sk-item[data-active="true"] .sk-fill {
+    .sk-map[data-run="go"] :is(.sk-item[data-active="true"], .sk-tab[data-lit="true"]) :is(.sk-fill, .sk-tab-fill) {
       animation: sk-fill 0.18s ease-in-out calc(var(--delay) - 0.03s) both;
     }
 
@@ -5118,6 +5050,38 @@
 
     .sk-map[data-run="go"] .sk-item[data-active="true"] [data-chosen="true"] {
       animation: sk-use 0.08s linear var(--delay) both;
+    }
+
+    .sk-map[data-run="go"] .sk-tab[data-lit="true"] .sk-tab-name {
+      animation: sk-tab-name 0.08s linear var(--delay) both;
+    }
+
+    .sk-map[data-run="go"] .sk-tab[data-lit="true"] .sk-tab-count {
+      animation: sk-tab-count 0.08s linear var(--delay) both;
+    }
+
+    .sk-map[data-run="go"][data-beat="1"] :is(.sk-item[data-active="true"], .sk-tab[data-lit="true"]) :is(.sk-fill, .sk-tab-fill) {
+      animation-name: sk-fill-again;
+    }
+
+    .sk-map[data-run="go"][data-beat="1"] .sk-item[data-active="true"] .sk-name {
+      animation-name: sk-name-again;
+    }
+
+    .sk-map[data-run="go"][data-beat="1"] .sk-item[data-active="true"] .sk-name::before {
+      animation-name: sk-dot-again;
+    }
+
+    .sk-map[data-run="go"][data-beat="1"] .sk-item[data-active="true"] [data-chosen="true"] {
+      animation-name: sk-use-again;
+    }
+
+    .sk-map[data-run="go"][data-beat="1"] .sk-tab[data-lit="true"] .sk-tab-name {
+      animation-name: sk-tab-name-again;
+    }
+
+    .sk-map[data-run="go"][data-beat="1"] .sk-tab[data-lit="true"] .sk-tab-count {
+      animation-name: sk-tab-count-again;
     }
 
     .sk-map[data-run="wait"] .sk-item[data-active="true"] .sk-fill {
@@ -5143,7 +5107,19 @@
     }
   }
 
+  @keyframes sk-fill-again {
+    from {
+      opacity: 0;
+    }
+  }
+
   @keyframes sk-name {
+    from {
+      color: color-mix(in srgb, var(--soft) 94%, var(--ground));
+    }
+  }
+
+  @keyframes sk-name-again {
     from {
       color: color-mix(in srgb, var(--soft) 94%, var(--ground));
     }
@@ -5155,9 +5131,45 @@
     }
   }
 
+  @keyframes sk-dot-again {
+    from {
+      background-color: color-mix(in srgb, var(--soft) 48%, var(--ground));
+    }
+  }
+
   @keyframes sk-use {
     from {
       color: color-mix(in srgb, var(--soft) 84%, var(--ground));
+    }
+  }
+
+  @keyframes sk-use-again {
+    from {
+      color: color-mix(in srgb, var(--soft) 84%, var(--ground));
+    }
+  }
+
+  @keyframes sk-tab-name {
+    from {
+      color: var(--soft);
+    }
+  }
+
+  @keyframes sk-tab-name-again {
+    from {
+      color: var(--soft);
+    }
+  }
+
+  @keyframes sk-tab-count {
+    from {
+      color: var(--gold);
+    }
+  }
+
+  @keyframes sk-tab-count-again {
+    from {
+      color: var(--gold);
     }
   }
 
@@ -5277,8 +5289,8 @@
 /*
  * Contact, the last screen. Two words, the second in the page's one serif, in gold. Under them the
  * address with a red line under it and the button that copies it, then three links. To the right
- * an envelope opens on his portrait, and along the foot is the page's last line: where he is, the
- * button that stops the picture, and whose page it is.
+ * an envelope opens on his portrait, and along the foot is the page's last line: where he is, and
+ * whose page it is. The picture plays round by itself and has no controls.
  *
  * The picture is a canvas, drawn by lib/contact/board.ts in the design's numbers: 790 wide, from
  * 810 across the sheet and 112 down it. Its light runs off the foot of the sheet, so on a wide
@@ -5438,25 +5450,9 @@
     margin-inline: 0.75em;
   }
 
-  /* Below 800px the last line is where he is, and the button. */
+  /* Below 800px the last line is where he is. */
   .contact-foot p:last-child {
     display: none;
-  }
-
-  /* The button that stops the picture: a pill, between the two halves of the last line. */
-  .contact-pause {
-    min-width: 4.5rem;
-    min-height: 2.25rem;
-    padding: 0 0.875rem;
-    border: 1px solid color-mix(in srgb, var(--ink) 26%, var(--ground));
-    border-radius: 1.375rem;
-    color: var(--ink);
-    font-size: 0.875rem;
-    cursor: pointer;
-  }
-
-  .contact-pause:hover {
-    border-color: var(--gold);
   }
 
   /*
@@ -5562,7 +5558,7 @@
     }
 
     .contact-foot {
-      grid-template-columns: 1fr auto 1fr;
+      grid-template-columns: 1fr auto;
       align-items: center;
       justify-items: start;
       margin: 0;

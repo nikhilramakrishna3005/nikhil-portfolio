@@ -3,22 +3,21 @@ import { box, disk, Glows, line, type Ctx } from "@/lib/canvas/draw";
 import { blend, css, shade, stepOf, type RGB } from "@/lib/canvas/kit";
 import type { View } from "@/lib/canvas/stage";
 import {
+  arriveAt,
   COLUMNS,
   elapsedAt,
-  END,
   finishAt,
   lessAt,
   litAt,
+  LOOP,
   minuteOf,
   MINUTES,
   progressOf,
   ROWS,
   shimmer,
-  stateAt,
+  shownAt,
   STILL,
   TALL,
-  timeAt,
-  type State,
 } from "./runtime";
 
 /**
@@ -27,7 +26,9 @@ import {
  * cursor. lib/query/runtime.ts has the arithmetic. The words and the numbers are the page's own
  * text, which components/query-runtime.tsx sets over the picture.
  *
- * It plays once and stops. The button then offers to play it again, and the slider moves it by hand.
+ * It runs by itself, round and round: both rows fill, the faster stops halfway, what it saved
+ * comes in, the finished picture is held, then it fades and begins again. There is nothing to
+ * press. Where motion is not welcome it stands finished.
  */
 
 /** The part of the design's sheet the canvas shows. */
@@ -46,76 +47,46 @@ const DOT = stepOf("#332e2f");
 const DOT_FIRST = stepOf("#494041");
 const TICK = stepOf("#756965");
 
-export type QueryUI = { state: State };
-
-export class QueryBoard extends Board<QueryUI> {
+export class QueryBoard extends Board<object> {
   private time = 0;
-  private paused = false;
+  /** True where motion is not welcome: the clock stands at the finished picture. */
+  private still = false;
   private glows = new Glows();
   /** What never moves, painted once for the current size and theme: the unlit dots and the scale. */
   private back: HTMLCanvasElement | null = null;
   private scale = 1;
-  /** The slider, which follows the clock, and the box "less time" fades in within. */
-  private slider: HTMLInputElement | null = null;
+  /** The box "less time" fades in and out within. */
   private frame: HTMLElement | null = null;
   private less = -1;
 
   constructor() {
-    super({ state: "pause" });
+    super({});
   }
 
   protected begin(reduced: boolean) {
     this.time = reduced ? STILL : 0;
-    this.paused = reduced;
+    this.still = reduced;
     this.frame = this.canvas?.closest<HTMLElement>(".query") ?? null;
-    this.slider = this.frame?.querySelector<HTMLInputElement>("input[type=range]") ?? null;
     this.less = -1;
     this.sync();
   }
 
   end() {
+    this.frame?.style.removeProperty("--less");
     super.end();
     this.frame = null;
-    this.slider = null;
-  }
-
-  /** The button: plays it again once it is over, otherwise stops it or lets it go on. */
-  press() {
-    if (this.time >= END) {
-      this.time = 0;
-      this.paused = false;
-    } else {
-      this.paused = !this.paused;
-    }
-    this.sync();
-    this.refresh();
-  }
-
-  /** The slider: holds the picture at this many minutes. */
-  scrub(minutes: number) {
-    this.paused = true;
-    this.time = timeAt(minutes);
-    this.sync(false);
-    this.refresh();
   }
 
   tick(dt: number): boolean {
-    if (this.paused) return false;
-    this.time += dt;
-    if (this.time >= END) this.paused = true;
+    if (this.still) return false;
+    this.time = (this.time + dt) % LOOP;
     this.sync();
     return true;
   }
 
-  /** Says in the page's terms where the clock now stands. `slide` is false when the slider itself moved it. */
-  private sync(slide = true) {
-    const elapsed = elapsedAt(this.time);
-    this.set({ state: stateAt(this.time, this.paused) });
-    if (this.slider) {
-      if (slide) this.slider.value = elapsed.toFixed(2);
-      this.slider.setAttribute("aria-valuetext", `${elapsed.toFixed(1)} min`);
-    }
-    const less = Math.round(lessAt(elapsed) * 100) / 100;
+  /** Tells the page how far "less time" is in: it comes as the faster query finishes, and goes with the rest. */
+  private sync() {
+    const less = Math.round(lessAt(elapsedAt(this.time)) * shownAt(this.time) * 100) / 100;
     if (less !== this.less) {
       this.less = less;
       this.frame?.style.setProperty("--less", String(less));
@@ -152,6 +123,8 @@ export class QueryBoard extends Board<QueryUI> {
     const { time } = this;
     const k = this.scale;
     const elapsed = elapsedAt(time);
+    // All that is lit goes together at the end of a turn, so the next begins from what is left: the unlit dots.
+    const shown = shownAt(time);
     c.save();
     c.scale(k, k);
     c.translate(-PICTURE.x, -PICTURE.y);
@@ -169,7 +142,7 @@ export class QueryBoard extends Board<QueryUI> {
         if (lit <= 0) break;
         const x = SCALE_X + minuteOf(j) * MINUTE;
         for (let up = -half; up <= half; up++) {
-          c.globalAlpha = lit * shimmer(j, up, time);
+          c.globalAlpha = lit * shown * shimmer(j, up, time);
           c.beginPath();
           c.arc(x, y + STEP * up, 2.37, 0, Math.PI * 2);
           c.fill();
@@ -185,16 +158,19 @@ export class QueryBoard extends Board<QueryUI> {
       const finish = row ? finishAt(elapsed) : 0;
       if (finish > 0) {
         // Where the faster query finished.
-        c.globalAlpha = finish;
+        c.globalAlpha = finish * shown;
         this.glows.draw(c, x, y, 56, tones.glowRed, 0.42);
         line(c, x, y - 26, x, y + 26, tones.gold, 2);
         c.globalAlpha = 1;
       }
     });
 
+    // The cursor leaves with the rest and comes back in at the start, before the count begins.
     const cursor = SCALE_X + elapsed * MINUTE;
+    c.globalAlpha = shown * arriveAt(time);
     line(c, SCALE_X, SCALE_Y, cursor, SCALE_Y, tones.gold, 1.7);
     disk(c, cursor, SCALE_Y, 5, tones.gold);
+    c.globalAlpha = 1;
     c.restore();
   }
 }

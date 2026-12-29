@@ -28,10 +28,21 @@ Only tone is changed. Features are never redrawn, and any resizing is ordinary
 bicubic interpolation.
 
 The scene is a stipple: its dots are spread by weighted relaxation and are close to one
-size, and tone is carried mostly by their strength. Two things are drawn as lines instead.
-The furniture's edges are fitted with straight lines, and their dots are set along those at
-one spacing. His body's outline is followed from the mask and smoothed, and dotted at that
-same spacing with dots of that same size; the stipple and its shading stay inside it.
+size, and tone is carried mostly by their strength. Every outline is drawn as a line instead:
+one row of dots of one size at one spacing.
+
+The furniture is measured from the photo as straight-sided shapes, listed from near to far in
+DESK["shapes"], and each shape's edges are moved onto the photo's own edges. A shape's outline
+is drawn where the shape is seen, so an edge is drawn once, by the thing in front. The chair's
+shell and his body are followed from the mask and smoothed. A line that stops at another is
+carried on to it. Then the dots are set: one exactly on every corner and every loose end, the
+rest spread evenly between, and no two dots of different lines left crowding each other.
+
+The stipple fills what the lines enclose and keeps a margin from them. It is as dense as it
+was when it reached the edges, so the margin takes dots away: `--count` is the budget the
+shares are worked out from, and the scene ends up with fewer points than that. His face, hair,
+lenses and hands are placed first, from the same random numbers as ever, and do not move when
+the furniture is measured again.
 
 The hero's portrait is not made here. The page draws it in square pixels from
 lib/portrait/portrait-pixels.json, and those squares become this scene's points as it scrolls.
@@ -151,7 +162,8 @@ LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (
 COVER = {"base": 0.55, "power": 1.0, "fill": 0.82}
 SIZED_GROUPS = ["face", "hair", "hands", "body"]
 
-# Kinds of point, used only while building.
+# Kinds of point, used only while building: stipple sized by tone, a lens's, a dot of his own
+# outline, stipple of one size, a dot of the furniture's outline.
 K_MAIN, K_LENS, K_LINE, K_FLAT, K_EDGE = range(5)
 
 # --------------------------------------------------------------------------
@@ -240,64 +252,124 @@ DESK = {
     # Share of all points: head, then hands with keyboard. The rest gets what is left.
     "share_head": 0.35,
     "share_hands": 0.15,
-    "edge_share_rest": 0.34,     # of the rest, how much is spent on the furniture's outlines
-    "line_share_rest": 0.10,     # and on the body's rim and the shoes' seams
-    "edge_share_hands": 0.12,    # of hands + keyboard, spent on the keyboard outline
+    # Of the rest, the share that fills his clothes and the furniture, and of hands + keyboard the
+    # share that fills those. They set how closely the fill is dotted. What they leave over was once
+    # spent on stippled edges and is not spent now: a line takes as many dots as its length asks.
+    "fill_share_rest": 0.56,
+    "fill_share_hands": 0.88,
+    # How strong a dot of a line is: the furniture's on each theme, the lines inside his shoes, and
+    # his outline from where it faces away from the light to where it faces it.
     "edge_tone": {"dark": 0.58, "light": 0.86},
-    "edge_dot": 2.1,
     "seam_tone": 0.62,
-    "line_dot": 2.1,
     "line_tone": (0.80, 0.97),
     "line_light": 1.2,
     "tone_blur": (0.6, 1.6),
     "cover": {"lenses": 0.95, "chair": 0.55, "desk": 0.55, "keyboard": 0.7, "phone": 0.7, "monitor": 0.5},
-    # The furniture's edges are not stippled. Straight lines are fitted to them, and their dots are
-    # set along those lines at one spacing. Lengths are in source pixels.
-    #   groups      whose edges are redrawn. Where two of them meet, the edge belongs to the earlier one.
-    #   apart       things that keep their own outline: an edge against one of them is theirs
-    #   curved      inside this polygon the chair keeps its curve: its outline is smoothed, not straightened
-    #   outline     groups drawn by their outline alone. The grain inside the wooden legs is no line.
-    #   tolerance   an edge pixel this near a line is on it
-    #   gap         a line carries on over this much missing edge
-    #   shortest    no line is shorter than this
-    #   against     nor, where it runs along him and not along open ground, than this: where he is in
-    #               front of the furniture the edge between them is his outline, and a short straight
-    #               piece of that is no edge of a desk
-    #   corner      two lines that would cross this near their ends are joined there
-    #   smooth      how far along its outline the chair's curve is averaged, and nicks in it
-    #               narrower than this are closed first
-    #   clear       fill dots give way to a line that passes this near their rim
-    #   fringe      the mask is a pixel or two wider than the furniture, and that fringe is labelled
-    #               body. The rim-light dots it was given are not on him: they lie along the chair's
-    #               legs and the desk. Those within `fringe` of a line, where the body's label is
-    #               thinner than `thin`, go into the line as well.
-    # The dots of the lines are one size, that of the outline dots they replace.
-    "straight": {
-        "groups": ["monitor", "desk", "chair"],
-        "apart": ["keyboard", "phone"],
-        "curved": "chair_shell",
-        "outline": ["chair"],
-        "tolerance": 1.0, "gap": 2.5, "shortest": 7.0, "against": 40.0, "corner": 9.0, "smooth": 3.0, "clear": 0.6,
-        "fringe": 2.5, "thin": 6.0,
-    },
-    # The outline of his body, his clothes and shoes, is not stippled either. It is followed from the
-    # mask, smoothed, and dotted like the furniture's lines: at their spacing, with dots of their size.
+    # The furniture, measured from the photo: each piece as the straight-sided shape it shows, the
+    # nearest first, so a piece covers those after it. Its outline is dotted along the shape and its
+    # fill stays inside it. A corner need only be within a few pixels of the photo: every edge is
+    # moved onto the photo's own edge (see fit_shapes). A corner two shapes share is written the
+    # same in both.
+    #   group       the group its dots belong to
+    #   over_body   it passes in front of him, so the edge between them is its edge. Without this
+    #               he is in front of it, and the edge is his outline
+    #   under       "shoes": his shoes stand in front of it
+    #   region      "shell": the chair's shell is curved. It is found by its colour, as before, and
+    #               its outline is followed and smoothed
+    #   stroke      a line with nothing inside it
+    #   seams       edges inside the shape, between two of its faces
+    # A face too thin to hold two lines apart is left as part of its shape: the monitor's rim, the
+    # keyboard's front, the two faces of a desk leg.
+    "shapes": [
+        {"name": "phone", "group": "phone", "over_body": True,
+         "points": [(1041, 399), (1081, 397), (1049, 490.5), (1008, 494.5)]},
+        # The keyboard's right end stops a pixel or two short of the phone, too little to show the
+        # desk between them. It is carried on under the phone, so its long edges end on the phone's.
+        {"name": "keyboard", "group": "keyboard", "over_body": True,
+         "points": [(774, 481), (962, 460.5), (1019, 468.6), (1019, 475.1), (855, 494), (774, 488)]},
+        # The plate the phone stands on is five pixels thick. Its near edge is drawn.
+        {"name": "phone plate", "group": "phone", "stroke": True,
+         "points": [(972, 497.5), (1032, 501), (1073, 497)]},
+        # The stand's upright. The plate it ends in lies flat on the desk, a few pixels from the desk's
+        # far edge, and is left to the desk.
+        {"name": "monitor stand", "group": "monitor", "over_body": True,
+         "points": [(1058, 322), (1121, 322), (1151, 477), (1147, 483), (1096, 488), (1074, 338), (1058, 333)]},
+        {"name": "monitor", "group": "monitor", "over_body": True,
+         "points": [(940.2, 158.2), (1212.8, 138.4), (1194.7, 394.7), (924.3, 418.2)]},
+        # The desk's top is a slab: the two faces of its edge that are seen, then its upper face.
+        {"name": "desk edge", "group": "desk", "over_body": True,
+         "points": [(587, 501), (897.5, 525), (1325.6, 469.6), (1325.6, 483.6), (897.5, 540), (587, 518)],
+         "seams": [[(897.5, 525), (897.5, 540)]]},
+        {"name": "desk top", "group": "desk", "over_body": True,
+         "points": [(587, 501), (1026, 455), (1325.6, 469.6), (897.5, 525)]},
+        # Each foot of the desk is a bar. Its near faces come first: the leg stands on the bar's upper
+        # face and ends where that face meets them.
+        {"name": "left foot, near faces", "group": "desk", "under": "shoes",
+         "points": [(621, 957), (872, 992), (896, 985), (896, 1001), (872, 1008), (621, 972)],
+         "seams": [[(872, 992), (872, 1008)]]},
+        {"name": "right foot, near faces", "group": "desk", "under": "shoes",
+         "points": [(985, 884), (1214, 913.6), (1235.6, 908), (1235.6, 922), (1214, 927.6), (985, 897)],
+         "seams": [[(1214, 913.6), (1214, 927.6)]]},
+        {"name": "left leg", "group": "desk", "over_body": True,
+         "points": [(727, 520), (763, 520), (763, 985), (727, 985)]},
+        {"name": "right leg", "group": "desk", "over_body": True,
+         "points": [(1082, 505), (1114.6, 505), (1114.6, 905), (1082, 905)]},
+        {"name": "left foot, upper face", "group": "desk", "under": "shoes",
+         "points": [(621, 957), (646, 951), (896, 985), (872, 992)]},
+        {"name": "right foot, upper face", "group": "desk", "under": "shoes",
+         "points": [(985, 884), (1004, 878), (1235.6, 908), (1214, 913.6)]},
+        {"name": "chair shell", "group": "chair", "region": "shell"},
+        # The wooden legs run up under the shell, which covers their tops.
+        {"name": "chair leg, right", "group": "chair",
+         "points": [(659.3, 685), (688, 685), (712, 951), (696, 950)]},
+        {"name": "chair leg, front", "group": "chair",
+         "points": [(570, 676), (604.5, 676), (501, 934), (481, 931)]},
+        {"name": "chair leg, back", "group": "chair",
+         "points": [(649, 685), (667, 685), (648, 897), (632, 896)]},
+    ],
+    # The lines inside his shoes: where the nearer shoe stands in front of the other, and where each
+    # upper meets its sole. Each is a smooth curve through its points.
+    "shoe_lines": [
+        [(884, 890), (900, 900), (920, 916), (938, 930), (954, 942), (964, 953)],
+        [(799, 938), (820, 946), (860, 955), (900, 959), (940, 958), (964, 953)],
+        [(954, 938), (1000, 941), (1030, 938), (1044, 932)],
+    ],
+    # How the outlines are dotted. Every outline is one line of dots at one spacing: the furniture's
+    # along its shapes, his body's along the smoothed edge of the mask. Lengths are in source pixels.
+    #   spacing   from one dot to the next along a line. A dot stands on every corner and every end,
+    #             and the dots between two of those are spread evenly, so a stretch may be a little
+    #             closer or wider than this
+    #   dot       how large a dot of a line is
+    #   fit       how far an edge of a shape may be moved to lie on the photo's edge
+    #   reach     a loose end is carried on this far to meet the line it stops at
+    #   trim      or cut back this far
+    #   margin    no fill dot's centre is nearer a line than this many spacings
+    #   gap       and no fill dot is so large that less than this many spacings stay clear beside the line
+    #   clear     a line stops this many spacings short of his face, hair and hands, which have no line
+    #   smooth    how far along its outline the chair's curve is averaged; nicks narrower are closed first
+    #   shortest  no piece of line is shorter than this
+    #   island    nor is a straight piece of an edge that shows between two things in front of it, as
+    #             the keyboard's far edge does between his fingers, unless it is longer than this
+    #   corner    an outline that seems to stop this close to its own corner, on both sides, has the corner
+    #   even      a dot is set exactly where another line stops at this one only if the steps on either
+    #             side of it stay within this share of the spacing; otherwise the line keeps its even dots
+    #   apart     no two dots of different lines are left nearer than this many spacings
+    "lines": {"spacing": 2.85, "dot": 2.07, "fit": 4.0, "reach": 5.0, "trim": 3.0, "margin": 1.25, "gap": 0.5,
+              "clear": 1.0, "smooth": 3.0, "shortest": 7.0, "island": 18.0, "corner": 3.0, "even": 0.13,
+              "apart": 0.72},
+    # The outline of his body, his clothes and shoes, is followed from the mask and smoothed.
     # Lengths are in source pixels.
     #   own         his other parts, which are left as they are: where the body meets one there is no line
     #   skin        nor around this polygon, where the body's label is bare skin that runs into his jaw
-    #   kept        things with a stippled outline of their own, which stays where they meet him
-    #   front       furniture that passes in front of him. The edge between them is the furniture's,
-    #               so his outline stops `near` short of it and of its lines
-    #   behind      furniture he sits in front of. Its edge along him is his outline, and the dots
-    #               that drew it there, within `near`, are the first to go into his line
+    #   behind      furniture he sits in front of. Its edge along him is his outline
     #   thin        the body's label narrower than this is the fringe of the mask around the furniture
     #   least       and a piece of it smaller than this, in square pixels, is no part of him
     #   smooth      how far along itself the outline is averaged; nicks narrower than this are closed first
     #   coarse      the same against the furniture behind him. That border is not the mask's edge: it
     #               is where two groups were told apart by their tone, and it wavers by a few pixels
+    #   near        his outline is followed to within this of anything that passes in front of him,
+    #               and from there is carried on to its line
     #   shortest    no piece of outline is shorter than this
-    #   rim         the uneven dots that marked the edge before lie within this of the mask's edge
-    #   clear       no dot of his is left with its rim this near the outline: it gives way or moves in
     #   lit         the back of his sleeve is lit along its edge and is as light there as the chair it
     #               rests against, so the chair's label takes a strip of it up to 12 pixels wide.
     #               Inside this polygon what is labelled chair is his sleeve, as far as the outline goes.
@@ -307,15 +379,13 @@ DESK = {
     #               this polygon what is labelled body is the chair. Its right side is the edge of his
     #               back and hip, along the dark line where they meet the shell, measured from the photo.
     "outline": {
-        "own": ["face", "hair", "lenses", "hands"], "skin": "neck", "kept": ["keyboard", "phone"],
-        "front": ["desk", "monitor"], "behind": ["chair"],
+        "own": ["face", "hair", "lenses", "hands"], "skin": "neck", "behind": ["chair"],
         "lit": [(539, 380), (570, 380), (570, 524), (540, 524), (543, 500), (543, 460), (545, 445), (547, 430),
                 (545, 410), (541, 395)],
         "shade": [(515, 520), (540, 520), (538, 528), (537, 536), (538, 544), (541, 552), (541, 566), (543, 572),
                   (548, 580), (550, 588), (552, 598), (554, 608), (557, 616), (560, 624), (564, 632), (566, 640),
                   (515, 640)],
-        "thin": 6.0, "least": 1000.0, "smooth": 4.0, "coarse": 12.0, "near": 2.0, "shortest": 7.0, "rim": 1.5,
-        "clear": 0.6,
+        "thin": 6.0, "least": 1000.0, "smooth": 4.0, "coarse": 12.0, "near": 2.0, "shortest": 20.0,
     },
     "cell_max": 6.0,
     "cell_caps": {"hair": 1.8, "face": 2.4, "hands": 2.4, "body": 4.6},
@@ -889,32 +959,24 @@ def detail_map(tone: np.ndarray, mask: np.ndarray, S: int, top: float | None = N
     return blur(np.clip(mag / top, 0.0, 1.0), 0.8 * S)
 
 
-def edge_sites(labels: np.ndarray, norm: np.ndarray, groups: list[str], S: int) -> np.ndarray:
-    """Outline pixels of the given groups, plus strong lines inside them."""
-    w = np.zeros(labels.shape, dtype=np.float32)
-    img = (np.clip(blur(norm, 0.5 * S), 0, 1) * 255).astype(np.uint8)
-    canny = cv2.Canny(img, 40, 100) > 0
-    for group in groups:
-        sel = labels == G[group]
-        if not sel.any():
-            continue
-        w[sel & ~erode(sel, 1)] = 1.0
-        inner = canny & erode(sel, 2 * S)
-        w[inner] = np.maximum(w[inner], 0.7)
-    return w
+def place_figure(labels: np.ndarray, parts: dict, tone: dict,
+                 cfg: dict, count: int, rng: np.random.Generator) -> tuple[dict, float, np.ndarray]:
+    """The points of his head and his hands, in source pixels, with the kind of each. Also returns
+    how closely the keyboard under his hands was dotted, in dots per pixel of the working grid,
+    and where its dots stood.
 
-
-def place_points(labels: np.ndarray, parts: dict, tone: dict,
-                 cfg: dict, count: int, rng: np.random.Generator) -> dict:
-    """The desk scene's points. Returns x, y in source pixels, the kind of each point, and for
-    line points the strength they are drawn with."""
+    These are placed exactly as they were before the outlines were drawn from clean geometry, from
+    the same random numbers, so no point of his face, hair, lenses or hands has moved. His hands
+    are still placed in one pass with the keyboard under them. The keyboard's own dots from that
+    pass are not used: it is filled afresh, inside its outline, by place_fill. They are handed on
+    only so the dots at the edge of his hands are sized by the neighbours they had."""
     S = cfg["scale"]
     W = cfg["weight"]
     shape = labels.shape
-    solid, skin, hair, cloth, neck = (parts[k] for k in ("solid", "skin", "hair", "cloth", "neck"))
+    solid, hair = parts["solid"], parts["hair"]
     is_ = {g: labels == G[g] for g in GROUPS}
     lens = is_["lenses"]
-    B, norm, rim, facing = tone["dark"], tone["norm"], tone["rim"], tone["facing"]
+    B, rim = tone["dark"], tone["rim"]
     det = detail_map(B, labels != NONE, S, cfg.get("detail_top"))
 
     eyes = dilate(poly(shape, cfg["lens_rois"], S), int(cfg["eyes_grow"] * S))
@@ -939,55 +1001,67 @@ def place_points(labels: np.ndarray, parts: dict, tone: dict,
 
     lens_w = np.where(erode(lens, 1), cfg["lens_weight"] * (1.0 + cfg["detail"] * det), 0.0).astype(np.float32)
 
-    xs, ys, kinds, lines = [], [], [], []
-
-    def add(weight: np.ndarray, n: int, kind: int = -1, line: np.ndarray | None = None, iters: int = 12) -> None:
-        p = stipple(weight, n, S, rng, iters)
-        xs.append(p[:, 0])
-        ys.append(p[:, 1])
-        kinds.append(np.full(len(p), kind))
-        lines.append(sample(line, p[:, 0], p[:, 1], S) if line is not None else np.zeros(len(p), dtype=np.float32))
-
     n_head = int(round(count * cfg["share_head"]))
     n_hands = int(round(count * cfg["share_hands"]))
-    n_rest = count - n_head - n_hands
     n_lens = int(round(n_head * cfg["lens_share"]))
-    add(lens_w, n_lens, K_LENS)
-    add(head, n_head - n_lens, K_MAIN, iters=cfg.get("head_passes", 12))
+    in_lens = stipple(lens_w, n_lens, S, rng)
+    on_head = stipple(head, n_head - n_lens, S, rng, cfg.get("head_passes", 12))
 
     hw = np.zeros(shape, dtype=np.float32)
     hw[is_["hands"]] = (W["hands"] * (cfg["flat"][0] + cfg["flat"][1] * det))[is_["hands"]]
     hw[is_["keyboard"]] = W["keyboard"]
-    n_kedge = int(round(n_hands * cfg["edge_share_hands"]))
-    add(hw, n_hands - n_kedge)
-    add(edge_sites(labels, norm, ["keyboard"], S), n_kedge, K_EDGE)
+    both = stipple(hw, int(round(n_hands * cfg["fill_share_hands"])), S, rng)
+    px = np.clip((both[:, 0] * S).astype(int), 0, shape[1] - 1)
+    py = np.clip((both[:, 1] * S).astype(int), 0, shape[0] - 1)
+    on_hands = both[is_["hands"][py, px]]
 
-    rw = np.zeros(shape, dtype=np.float32)
-    cloth_tf = td["cloth"][0] + (1 - td["cloth"][0]) * norm
-    rw[cloth] = (W["body"] * (0.7 + det) * cloth_tf)[cloth]
-    shoes = cloth & poly(shape, cfg["shoe_region"], S) & (tone["lum"] > 0.5)
-    rw[shoes] = W["shoes"] * (1.0 + det[shoes])
-    rw[neck] = W["neck"] * (1.0 + det[neck])
-    rw[is_["chair"]] = W["chair"]
-    rw[is_["desk"]] = np.where(norm < 0.35, W["desk_dark"], W["desk"])[is_["desk"]]
-    rw[is_["monitor"]] = W["monitor"]
-    rw[is_["phone"]] = W["phone"]
-    n_edge = int(round(n_rest * cfg["edge_share_rest"]))
-    n_line = int(round(n_rest * cfg["line_share_rest"]))
-    add(rw, n_rest - n_edge - n_line)
+    xy = np.concatenate([in_lens, on_head, on_hands])
+    kind = np.concatenate([np.full(len(in_lens), K_LENS), np.full(len(on_head), K_MAIN), np.full(len(on_hands), K_MAIN)])
+    density = (len(both) - len(on_hands)) / max(int(is_["keyboard"].sum()), 1)
+    return {"x": xy[:, 0], "y": xy[:, 1], "kind": kind}, density, both[~is_["hands"][py, px]]
 
-    # Furniture keeps its outlines.
-    add(edge_sites(labels, norm, ["chair", "desk", "monitor", "phone"], S), n_edge, K_EDGE)
 
-    # The body's outline is its rim light; the shoes also get their seams and soles.
-    body_outline = is_["body"] & ~erode(solid, 1)
-    bw = edge_sites(labels, tone["lum"], ["body"], S) * dilate(shoes, 2 * S) * 0.6
-    bw[body_outline] = 1.0
-    line_b = np.where(dilate(body_outline, S), rim_tone(facing, cfg), cfg["seam_tone"])
-    add(bw.astype(np.float32), n_line, K_LINE, line_b.astype(np.float32))
+def place_fill(first: np.ndarray, labels: np.ndarray, parts: dict, tone: dict, lines: dict,
+               cfg: dict, count: int, keyboard_density: float, rng: np.random.Generator) -> dict:
+    """The fill of his clothes and of the furniture: points in source pixels, inside the lines.
 
-    return {"x": np.concatenate(xs), "y": np.concatenate(ys), "kind": np.concatenate(kinds),
-            "line": np.concatenate(lines)}
+    No point is nearer a line than the margin, none of his lies outside his outline, and none of
+    the chair's inside it. Everything is dotted as closely as it was when the fill reached to the
+    edges: the dots there were for the groups as `first` had them are spread over the weight those
+    had, and the same rate is kept here. So the margin takes dots away. It does not crowd the rest."""
+    S = cfg["scale"]
+    W, td, t = cfg["weight"], cfg["tone_density"], cfg["lines"]
+    shape = labels.shape
+    neck, norm = parts["neck"], tone["norm"]
+    det = detail_map(tone["dark"], first != NONE, S, cfg.get("detail_top"))
+    in_shoes = poly(shape, cfg["shoe_region"], S) & (tone["lum"] > 0.5)
+
+    def weigh(groups: np.ndarray) -> np.ndarray:
+        is_ = {g: groups == G[g] for g in GROUPS}
+        cloth = is_["body"] & ~neck
+        rw = np.zeros(shape, dtype=np.float32)
+        cloth_tf = td["cloth"][0] + (1 - td["cloth"][0]) * norm
+        rw[cloth] = (W["body"] * (0.7 + det) * cloth_tf)[cloth]
+        shoes = cloth & in_shoes
+        rw[shoes] = W["shoes"] * (1.0 + det[shoes])
+        skin = neck & is_["body"]
+        rw[skin] = W["neck"] * (1.0 + det[skin])
+        rw[is_["chair"]] = W["chair"]
+        rw[is_["desk"]] = np.where(norm < 0.35, W["desk_dark"], W["desk"])[is_["desk"]]
+        rw[is_["monitor"]] = W["monitor"]
+        rw[is_["phone"]] = W["phone"]
+        return rw
+
+    n_rest = count - int(round(count * cfg["share_head"])) - int(round(count * cfg["share_hands"]))
+    rate = n_rest * cfg["fill_share_rest"] / float(weigh(first).sum())       # dots for each unit of weight
+    rw = weigh(labels)
+    rw[labels == G["keyboard"]] = keyboard_density / rate
+    figure = lines["figure"]
+    allowed = lines["distance"] >= t["margin"] * t["spacing"]
+    allowed &= np.where(labels == G["body"], figure, True) & np.where(labels == G["chair"], ~figure, True)
+    rw[~allowed] = 0.0
+    p = stipple(rw, int(round(float(rw.sum()) * rate)), S, rng)
+    return {"x": p[:, 0], "y": p[:, 1], "kind": np.full(len(p), -1)}
 
 
 def hilbert(x: np.ndarray, y: np.ndarray, bits: int = 12) -> np.ndarray:
@@ -1037,11 +1111,16 @@ def q8(v: np.ndarray) -> np.ndarray:
 
 
 def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
-                  size_hw: tuple[int, int]) -> dict:
-    """The desk scene's points as they are stored: group, strength on both themes, size, depth."""
+                  size_hw: tuple[int, int], lines: dict, first: np.ndarray, under: np.ndarray) -> dict:
+    """The stippled points as they are stored: group, strength on both themes, size, depth. The
+    dots of the lines are added after, by add_lines.
+
+    His face, hair, lenses and hands are sized and given their depth as they were before the
+    outlines were redrawn: by the groups of the first pass, `first`, and with the keyboard dots
+    that stood under his hands, `under`, still counted among their neighbours."""
     S = cfg["scale"]
     h, w = size_hw
-    x, y, kind, line = pts["x"], pts["y"], pts["kind"].copy(), pts["line"]
+    x, y, kind = pts["x"], pts["y"], pts["kind"].copy()
     dark, light = tone["dark"], tone["light"]
 
     px = np.clip((x * S).astype(int), 0, labels.shape[1] - 1)
@@ -1052,8 +1131,6 @@ def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
     sized_group = np.isin(group, [G[g] for g in SIZED_GROUPS])
     # Fill points take their kind from the group they landed in.
     kind[kind == -1] = np.where(sized_group[kind == -1], K_MAIN, K_FLAT)
-    # An outline point of the body is a line of rim light; other outlines stay as they were.
-    kind[(kind == K_EDGE) & sized_group] = K_LINE
     is_lens = kind == K_LENS
     if (is_lens != (group == G["lenses"])).any():
         sys.exit("A point is on the wrong side of a lens edge.")
@@ -1087,29 +1164,19 @@ def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
     group[is_lens & ~violet] = G["face"]
     bd = np.where(is_lens & violet, np.clip(bd * (1.0 + t["violet_lift"]), 0, 1), bd)
 
-    # Spacing: how far each dot is from its three nearest neighbours.
+    # Spacing: how far each dot is from its three nearest neighbours, the dots of the lines among them.
     xy = np.stack([x, y], axis=1)
-    dist, _ = cKDTree(xy).query(xy, k=4, workers=-1)
+    his = np.isin(group, [G[g] for g in ("face", "hair", "lenses", "hands")]) | is_lens
+    dist, _ = cKDTree(np.concatenate([xy, lines["dots"]["xy"]])).query(xy, k=4, workers=-1)
     spacing = dist[:, 1:].mean(axis=1)
-
-    # Lines.
-    is_line = kind == K_LINE
-    bd = np.where(is_line, line, bd)
-    edge = kind == K_EDGE
-    et = cfg.get("edge_tone")
-    if edge.any():
-        bd = np.where(edge, np.maximum(bd, et["dark"]), bd)
-        bl = np.where(edge, np.maximum(bl, et["light"]), bl)
+    dist, _ = cKDTree(np.concatenate([xy, lines["dots"]["xy"], under])).query(xy[his], k=4, workers=-1)
+    spacing[his] = dist[:, 1:].mean(axis=1)
 
     # Skin, hair and cloth: from the tone wanted to the dot strength that shows it.
-    by_tone = np.isin(group, [G[g] for g in SIZED_GROUPS]) & ~is_line
-    by_tone |= is_lens
+    by_tone = np.isin(group, [G[g] for g in SIZED_GROUPS]) | is_lens
     bd = np.where(by_tone, strength_for(bd, "dark"), bd)
     bl = np.where(by_tone, strength_for(bl, "light"), bl)
     bd, bl = q8(bd), q8(bl)
-    if is_line.any():
-        # A line dot has a set width on the dark theme and is a little wider on the light one.
-        bl = np.where(is_line, q8(uncover(np.minimum(cover(bd) * cfg["line_light"], 0.97))), bl)
 
     sized = np.isin(group, [G[g] for g in SIZED_GROUPS])
     cell = np.clip(spacing, 0.3, cfg["cell_max"])
@@ -1119,234 +1186,214 @@ def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
     for g, cap in cfg.get("cell_caps", {}).items():
         cell = np.where((group == G[g]) & ~hidden, np.minimum(cell, cap), cell)
     cell = np.where(hidden, np.minimum(cell, cfg.get("hidden_cap", cfg["cell_max"])), cell)
-    cell = np.where(is_line, cfg["line_dot"] / (COVER["fill"] * cover(bd)), cell)
     diam = cell * COVER["fill"] * cover(bd)       # dark theme
     diam_light = cell * COVER["fill"] * cover(bl)
     # Groups with an even dot size.
     flat_cover = np.array([cfg["cover"].get(g, 0.95) for g in GROUPS])[group]
     even = np.clip(spacing * flat_cover, 0.6, cfg["max_dot"])
-    if edge.any():
-        even = np.where(edge, np.minimum(np.maximum(spacing * 0.95, 1.0), cfg["edge_dot"]), even)
     # Violet reflection dots shrink with their tone like the face dots around them.
     even = np.where(is_lens, cell * COVER["fill"] * cover(bd), even)
     diam = np.where(sized, diam, even)
     diam_light = np.where(sized, diam_light, even)
 
-    depth = sample(depth_map(labels, tone["dark"], S), x, y, S)
+    # Beside a line a fill dot is no larger than leaves the gap clear between its rim and the line's dots.
+    ln = cfg["lines"]
+    every = np.concatenate([path["points"] for path in lines["paths"]])
+    away, _ = cKDTree(every).query(xy, workers=-1)
+    room = 2.0 * (away - ln["dot"] / 2.0 - ln["gap"] * ln["spacing"])
+    held = ~his & (np.maximum(diam, diam_light) > room)
+    shrink = np.where(held, np.maximum(room, 0.6) / np.maximum(np.maximum(diam, diam_light), 1e-9), 1.0)
+    diam, diam_light = diam * shrink, diam_light * shrink
 
-    # Lenses first, then by group, and along a Hilbert curve inside each group.
-    rank = np.array([ORDER.index(g) for g in GROUPS])[group]
-    order = np.lexsort((hilbert(x / w, y / h), rank))
-    return {
-        "x": x[order], "y": y[order], "diam": diam[order], "diam_light": diam_light[order],
-        "dark": bd[order], "light": bl[order], "depth": depth[order], "group": group[order],
-        "kind": kind[order], "in_lens": is_lens[order], "w": w, "h": h,
+    depth = np.where(his, sample(depth_map(first, tone["dark"], S), x, y, S), sample(depth_map(labels, tone["dark"], S), x, y, S))
+    return {"x": x, "y": y, "diam": diam, "diam_light": diam_light, "dark": bd, "light": bl, "depth": depth,
+            "group": group, "kind": kind, "in_lens": is_lens, "w": w, "h": h}
+
+
+def add_lines(P: dict, lines: dict, labels: np.ndarray, tone: dict, cfg: dict) -> dict:
+    """Adds the dots of the lines and puts every point in the order of the file.
+
+    A line's dots are all one size. The furniture's are one strength as well. Those of his outline
+    have the strength the rim light has there, strongest where the outline faces the light from
+    above, and are a little wider on the light theme, as his line always was."""
+    S, ln, et = cfg["scale"], cfg["lines"], cfg["edge_tone"]
+    xy, of = lines["dots"]["xy"], lines["dots"]["path"]
+    n = len(xy)
+    paths = lines["paths"]
+    his = np.array([paths[k]["kind"] == K_LINE for k in of])
+    set_tone = np.array([paths[k]["tone"] if paths[k]["tone"] is not None else np.nan for k in of], dtype=np.float64)
+    rim = sample(rim_tone(tone["facing"], cfg), xy[:, 0], xy[:, 1], S)
+    dark = q8(np.where(his, np.where(np.isnan(set_tone), rim, set_tone), et["dark"]))
+    light = q8(np.where(his, uncover(np.minimum(cover(dark) * cfg["line_light"], 0.97)), et["light"]))
+    add = {
+        "x": xy[:, 0], "y": xy[:, 1], "diam": np.full(n, ln["dot"]),
+        "diam_light": np.where(his, ln["dot"] * cover(light) / cover(dark), ln["dot"]),
+        "dark": dark, "light": light,
+        "depth": sample(depth_map(labels, tone["dark"], S), xy[:, 0], xy[:, 1], S),
+        "group": np.array([G[paths[k]["group"]] for k in of]),
+        "kind": np.array([paths[k]["kind"] for k in of]), "in_lens": np.zeros(n, dtype=bool),
     }
+    out = {k: np.concatenate([P[k], add[k].astype(P[k].dtype)]) for k in add}
+    # Lenses first, then by group, and along a Hilbert curve inside each group.
+    rank = np.array([ORDER.index(g) for g in GROUPS])[out["group"]]
+    order = np.lexsort((hilbert(out["x"] / P["w"], out["y"] / P["h"]), rank))
+    out = {k: v[order] for k, v in out.items()}
+    out["w"], out["h"] = P["w"], P["h"]
+    return out
 
 
 # --------------------------------------------------------------------------
-# Furniture: straight edges
+# Outlines: clean geometry
 # --------------------------------------------------------------------------
+#
+# Every outline is a line of dots at one spacing, with a dot on each corner and each end. The
+# furniture's lines run along the shapes measured in cfg["shapes"]. The chair's shell and his body
+# are curved, and theirs run along the smoothed edge of what the mask shows of them. A line is
+# drawn only where its thing is seen: where something stands in front, the edge between the two is
+# the nearer thing's, and the line behind stops exactly at it. Fill dots keep clear of every line.
 
-def fit_lines(edge: np.ndarray, tol: float, gap: float, shortest: float, rng: np.random.Generator) -> list[np.ndarray]:
-    """Straight lines through the pixels of `edge`, longest first. Each is its two ends, x then y,
-    in pixels of the grid. All lengths are in those pixels.
+def crossing(a: np.ndarray, b: np.ndarray):
+    """Where the lines through two pairs of points cross, or None if they are nearly parallel."""
+    da, db = a[1] - a[0], b[1] - b[0]
+    den = da[0] * db[1] - da[1] * db[0]
+    if abs(den) < 0.17 * np.hypot(*da) * np.hypot(*db):      # nearer than 10 degrees to parallel
+        return None
+    t = ((b[0][0] - a[0][0]) * db[1] - (b[0][1] - a[0][1]) * db[0]) / den
+    return a[0] + da * t
 
-    A line is the longest unbroken run of edge pixels that lie within `tol` of one straight line,
-    fitted to them by least squares. It is taken out and the next is looked for, until none is as
-    long as `shortest`. What is left over is the edge's curves and its noise, and is not drawn."""
-    ys, xs = np.nonzero(edge)
-    pts = np.stack([xs, ys], axis=1).astype(np.float64) + 0.5
-    if len(pts) < 2:
-        return []
-    tree = cKDTree(pts)
-    left = np.ones(len(pts), dtype=bool)
 
-    def run(origin: np.ndarray, d: np.ndarray, idx: np.ndarray) -> np.ndarray:
-        """The unbroken run, among the points `idx`, along the line through `origin` in direction `d`."""
-        rel = pts[idx] - origin
-        on = np.abs(rel[:, 1] * d[0] - rel[:, 0] * d[1]) <= tol
-        cand = idx[on]
-        if len(cand) < 2:
-            return cand
-        t = rel[on] @ d
-        order = np.argsort(t)
-        ts = t[order]
-        k = int(np.clip(np.searchsorted(ts, 0.0), 1, len(ts) - 1))
-        if min(abs(ts[k]), abs(ts[k - 1])) > gap:
-            return cand[:0]
-        breaks = np.nonzero(np.diff(ts) > gap)[0]          # a break lies after each of these
-        before = breaks[breaks < k - 1] if abs(ts[k - 1]) <= gap else breaks[breaks < k]
-        lo = int(before.max()) + 1 if len(before) else 0
-        after = breaks[breaks >= (k - 1 if abs(ts[k - 1]) <= gap else k)]
-        hi = int(after.min()) if len(after) else len(ts) - 1
-        return cand[order[lo:hi + 1]]
+def fit_edge(image: np.ndarray, a: np.ndarray, b: np.ndarray, reach: float, rng: np.random.Generator):
+    """The photo's own edge along the line from `a` to `b`, as its two ends, or None if there is none.
 
-    def fit(members: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        c = pts[members].mean(axis=0)
-        _, _, vt = np.linalg.svd(pts[members] - c, full_matrices=False)
-        return c, vt[0]
-
-    def grow(seed: int, idx: np.ndarray):
-        """The line through one edge pixel: its direction from the pixels around it, then fitted twice to its run."""
-        near = [j for j in tree.query_ball_point(pts[seed], 6.0 * tol + 4.0) if left[j]]
-        if len(near) < 4:
-            return None
-        c, d = fit(np.array(near))
-        members = run(pts[seed], d, idx)
-        for _ in range(2):
-            if len(members) < 4:
-                return None
-            c, d = fit(members)
-            origin = pts[members[np.argmin(np.abs((pts[members] - c) @ d))]]
-            members = run(origin, d, idx)
-        if len(members) < 4:
-            return None
-        c, d = fit(members)
-        t = (pts[members] - c) @ d
-        return float(t.max() - t.min()), members, c, d, float(t.min()), float(t.max())
-
-    lines = []
-    misses = 0
-    while left.sum() >= 4:
-        idx = np.nonzero(left)[0]
-        # A few hundred pixels at a time are tried as the start of a line. Near the end every one is.
-        seeds = idx if len(idx) <= 400 or misses else rng.choice(idx, size=400, replace=False)
-        best = None
-        for seed in seeds:
-            got = grow(int(seed), idx)
-            if got and (best is None or got[0] > best[0]):
-                best = got
-        if best is None or best[0] < shortest:
-            if misses or len(idx) <= 400:
-                break
-            misses += 1
+    Across the line, at many places along it, the place is found where the photo changes most, and
+    the nearer the line the more a change counts. The straight line most of those places agree on is
+    the edge. Where something covers the edge the places found are scattered and are left out."""
+    d = b - a
+    length = float(np.hypot(*d))
+    if length < 12.0:
+        return None
+    d = d / length
+    n = np.array([-d[1], d[0]])
+    ts = np.linspace(0.12, 0.88, max(int(0.76 * length), 8)) * length
+    offs = np.arange(-reach, reach + 0.125, 0.25)
+    px = a[0] + ts[:, None] * d[0] + offs[None, :] * n[0]
+    py = a[1] + ts[:, None] * d[1] + offs[None, :] * n[1]
+    one = lambda x, y: sample(image, x.ravel(), y.ravel(), 1.0).reshape(x.shape)
+    step = np.abs(one(px + 0.5 * n[0], py + 0.5 * n[1]) - one(px - 0.5 * n[0], py - 0.5 * n[1]))
+    step = step * np.exp(-np.square(offs / reach))[None, :]
+    strong = step.max(axis=1) >= 0.012
+    t, o = ts[strong], offs[step.argmax(axis=1)[strong]]
+    need = max(6, int(0.45 * len(ts)))
+    if len(t) < need:
+        return None
+    best = None
+    for _ in range(300):
+        i, j = rng.choice(len(t), size=2, replace=False)
+        if abs(t[j] - t[i]) < 0.25 * length:
             continue
-        misses = 0
-        _, members, c, d, t0, t1 = best
-        lines.append(np.array([c + d * t0, c + d * t1]))
-        left[members] = False
-        # What is left beside the line is its own fringe, and would only make a second line of it.
-        rel = pts[idx] - c
-        along = rel @ d
-        beside = (np.abs(rel[:, 1] * d[0] - rel[:, 0] * d[1]) <= tol + 1.0) & (along >= t0 - 1.0) & (along <= t1 + 1.0)
-        left[idx[beside]] = False
-    return lines
+        slope = (o[j] - o[i]) / (t[j] - t[i])
+        agree = np.abs(o - (o[i] + slope * (t - t[i]))) <= 0.5
+        if best is None or agree.sum() > best.sum():
+            best = agree
+    if best is None or best.sum() < need:
+        return None
+    slope, start = np.polyfit(t[best], o[best], 1)
+    ends = start + slope * np.array([0.0, length])
+    if np.abs(ends).max() > reach:
+        return None
+    return np.array([a + n * ends[0], b + n * ends[1]])
 
 
-def join_lines(lines: list[np.ndarray], reach: float, shortest: float) -> tuple[list[np.ndarray], list[list[bool]]]:
-    """Joins lines into clean corners. Two lines that would cross within `reach` of an end of each
-    are both taken to that point. A line that would run into the side of another within `reach` of
-    its end is taken to it. Then one of two lines that lie along each other is dropped, and any line
-    left shorter than `shortest`. Returns the lines and, for each end, whether it stops at another line."""
-    lines = [line.copy() for line in lines]
-    n = len(lines)
-    met = [[False, False] for _ in range(n)]
-
-    def crossing(a: np.ndarray, b: np.ndarray):
-        da, db = a[1] - a[0], b[1] - b[0]
-        den = da[0] * db[1] - da[1] * db[0]
-        if abs(den) < 0.26 * np.hypot(*da) * np.hypot(*db):      # nearer than 15 degrees to parallel
-            return None
-        t = ((b[0][0] - a[0][0]) * db[1] - (b[0][1] - a[0][1]) * db[0]) / den
-        return a[0] + da * t
-
-    # Corners: the nearest pairs first, and each end once.
-    pairs = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            x = crossing(lines[i], lines[j])
-            if x is None:
-                continue
-            di = np.hypot(*(lines[i] - x).T)
-            dj = np.hypot(*(lines[j] - x).T)
-            ei, ej = int(np.argmin(di)), int(np.argmin(dj))
-            if di[ei] <= reach and dj[ej] <= reach:
-                pairs.append((di[ei] + dj[ej], i, ei, j, ej, x))
-    corner = [[False, False] for _ in range(n)]
-    for _, i, ei, j, ej, x in sorted(pairs, key=lambda pair: pair[0]):
-        if corner[i][ei] or corner[j][ej]:
-            continue
-        lines[i][ei] = x
-        lines[j][ej] = x
-        corner[i][ei] = corner[j][ej] = True
-    # An end that stops at the side of another line.
-    for i in range(n):
-        for e in (0, 1):
-            if corner[i][e]:
-                continue
-            best = None
-            for j in range(n):
-                if j == i:
-                    continue
-                x = crossing(lines[i], lines[j])
-                if x is None:
-                    continue
-                dj = lines[j][1] - lines[j][0]
-                along = (x - lines[j][0]) @ dj / (dj @ dj)
-                far = float(np.hypot(*(lines[i][e] - x)))
-                if 0.0 <= along <= 1.0 and far <= 0.7 * reach and (best is None or far < best[0]):
-                    best = (far, x)
-            if best:
-                lines[i][e] = best[1]
-                met[i][e] = True
-    # Two lines along each other, as the two sides of one thin stroke give: the longer stays.
-    length = [float(np.hypot(*(line[1] - line[0]))) for line in lines]
-    keep = [l >= shortest for l in length]
-    for i in sorted(range(n), key=lambda k: -length[k]):
-        if not keep[i]:
-            continue
-        d = (lines[i][1] - lines[i][0]) / length[i]
-        for j in range(n):
-            if j == i or not keep[j] or length[j] > length[i]:
-                continue
-            rel = lines[j] - lines[i][0]
-            off = np.abs(rel[:, 1] * d[0] - rel[:, 0] * d[1])
-            along = np.sort(rel @ d)
-            shared = min(along[1], length[i]) - max(along[0], 0.0)
-            if off.max() <= 0.3 * reach and shared >= 0.6 * length[j]:
-                keep[j] = False
-    return [lines[i] for i in range(n) if keep[i]], [met[i] for i in range(n) if keep[i]]
-
-
-def chain_lines(lines: list[np.ndarray], met: list[list[bool]]) -> list[dict]:
-    """Lines that share an end become one path through their corners. Each path is its points, whether
-    it closes on itself, and for each of its two ends whether it stops at another line."""
+def fit_shapes(cfg: dict, rgb_src: np.ndarray, quiet: bool = False) -> list[dict]:
+    """The furniture's shapes with their straight edges moved onto the photo's own edges, and their
+    corners set where those edges cross. An edge the photo does not show clearly, because it is
+    short or mostly covered, stays where it was measured. A corner written the same in two shapes
+    is the same corner in both."""
+    reach = cfg["lines"]["fit"]
+    # The photo with its dark end lifted, so the black desk legs stand off the black ground.
+    image = blur(np.power(np.clip(luma(rgb_src), 0.0, 1.0), 0.45), 0.7)
+    rng = np.random.default_rng(SEED + 23)
+    shared: dict[tuple, np.ndarray] = {}
     key = lambda point: (round(float(point[0]), 3), round(float(point[1]), 3))
-    ends: dict[tuple, list[tuple[int, int]]] = {}
-    for i, line in enumerate(lines):
-        for e in (0, 1):
-            ends.setdefault(key(line[e]), []).append((i, e))
-    used = [False] * len(lines)
-    paths = []
+    shapes = []
+    for piece in cfg["shapes"]:
+        piece = dict(piece)
+        if "points" in piece:
+            hint = np.asarray(piece["points"], dtype=np.float64)
+            n = len(hint)
+            sides = [(i, i + 1) for i in range(n - 1)] + ([] if piece.get("stroke") else [(n - 1, 0)])
+            lines, fitted = [], 0
+            for i, j in sides:
+                both = key(hint[i]) in shared and key(hint[j]) in shared      # an edge of a shape already fitted
+                found = None if both else fit_edge(image, hint[i], hint[j], reach, rng)
+                fitted += found is not None
+                lines.append(found if found is not None else np.array([hint[i], hint[j]]))
+            points = hint.copy()
+            for v in range(n):
+                if key(hint[v]) in shared:
+                    points[v] = shared[key(hint[v])]
+                    continue
+                into = [line for line, (i, j) in zip(lines, sides) if j == v]
+                out = [line for line, (i, j) in zip(lines, sides) if i == v]
+                if into and out:
+                    at = crossing(into[0], out[0])
+                    if at is not None and np.hypot(*(at - hint[v])) <= 1.5 * reach:
+                        points[v] = at
+                elif into:
+                    points[v] = into[0][1]
+                elif out:
+                    points[v] = out[0][0]
+            moved = np.hypot(*(points - hint).T)
+            for v in range(n):
+                shared.setdefault(key(hint[v]), points[v])
+            piece["points"] = points
+            piece["seams"] = [np.array([shared.get(key(p), np.asarray(p, dtype=np.float64)) for p in seam])
+                              for seam in piece.get("seams", [])]
+            if not quiet:
+                print(f"    {piece['name']:<24} {fitted} of {len(sides)} edges fitted to the photo, corners moved "
+                      f"{moved.mean():.2f} px on average, {moved.max():.2f} px at most")
+        shapes.append(piece)
+    return shapes
 
-    def walk(i: int, e: int) -> tuple[list[np.ndarray], bool, bool]:
-        """From end `e` of line `i` onward through corners of two. Returns the points, whether it came back, and how it stopped."""
-        points = [lines[i][e], lines[i][1 - e]]
-        used[i] = True
-        at, end = i, 1 - e
-        while True:
-            others = [o for o in ends[key(lines[at][end])] if o[0] != at]
-            if len(others) != 1 or len(ends[key(lines[at][end])]) != 2:
-                return points, False, met[at][end]
-            nxt, ne = others[0]
-            if used[nxt]:
-                return points, nxt == i, False
-            used[nxt] = True
-            points.append(lines[nxt][1 - ne])
-            at, end = nxt, 1 - ne
 
-    # Paths with a free end first, from that end. What is left are closed loops.
-    for i in range(len(lines)):
-        for e in (0, 1):
-            if not used[i] and len(ends[key(lines[i][e])]) != 2:
-                points, _, stops = walk(i, e)
-                paths.append({"points": np.array(points), "closed": False, "met": [met[i][e], stops]})
-    for i in range(len(lines)):
-        if not used[i]:
-            points, closed, _ = walk(i, 0)
-            paths.append({"points": np.array(points[:-1] if closed else points), "closed": closed, "met": [False, False]})
-    return paths
+def chair_shell(rgb: np.ndarray, cfg: dict) -> np.ndarray:
+    """The chair's shell, by its colour: smooth and light, where the knitted jumper next to it is
+    darker once its texture is averaged out."""
+    S = cfg["scale"]
+    sat = rgb.max(axis=2) - rgb.min(axis=2)
+    shell = poly(rgb.shape[:2], cfg["chair_shell"], S) & (blur(luma(rgb), 3.0 * S) > 0.45) & (sat < 0.14)
+    return fill_holes(close_(drop_small(shell, 200 * S * S), 3 * S), max_area=400 * S * S)
+
+
+def white_shoes(rgb: np.ndarray, cfg: dict) -> np.ndarray:
+    """His shoes, which stand in front of the desk's feet."""
+    S = cfg["scale"]
+    return drop_small(open_(poly(rgb.shape[:2], cfg["shoe_region"], S) & (luma(rgb) > 0.55), 3 * S), 1500 * S * S)
+
+
+def shape_groups(labels: np.ndarray, rgb: np.ndarray, solid: np.ndarray, shapes: list[dict], cfg: dict):
+    """The groups again, with the furniture cut to its measured shapes, and for each pixel the shape
+    it shows: its place in `shapes`, or NONE. His face, hair, lenses and hands are as build_groups
+    found them. What no shape claims is his body, or the pixel or two of fringe the mask leaves
+    around the furniture."""
+    S = cfg["scale"]
+    his = np.isin(labels, [G[g] for g in ("lenses", "face", "hair", "hands")])
+    groups = np.where(his, labels, NONE).astype(np.uint8)
+    owner = np.full(labels.shape, NONE, dtype=np.uint8)
+    shoes = dilate(white_shoes(rgb, cfg), S)
+    for i, piece in enumerate(shapes):
+        where = chair_shell(rgb, cfg) if piece.get("region") == "shell" else None
+        if where is None:
+            if piece.get("stroke"):
+                continue
+            where = poly(labels.shape, [tuple(p) for p in piece["points"]], S)
+        if piece.get("under") == "shoes":
+            where = where & ~shoes
+        take = where & solid & (groups == NONE)
+        groups[take] = G[piece["group"]]
+        owner[take] = i
+    groups[solid & (groups == NONE)] = G["body"]
+    return groups, owner
 
 
 def smooth_outlines(region: np.ndarray, zone: np.ndarray, sigma: float, shortest: float,
@@ -1379,7 +1426,7 @@ def smooth_outlines(region: np.ndarray, zone: np.ndarray, sigma: float, shortest
         if not inside.any():
             continue
         if inside.all():
-            paths.append({"points": smooth, "closed": True, "met": [False, False]})
+            paths.append({"points": smooth, "closed": True})
             continue
         # Start where the outline is outside the zone, so no run inside it is cut in two.
         start = int(np.argmin(inside))
@@ -1388,350 +1435,475 @@ def smooth_outlines(region: np.ndarray, zone: np.ndarray, sigma: float, shortest
         edges = np.flatnonzero(np.diff(np.concatenate([[False], inside, [False]]).astype(np.int8)))
         for a, b in zip(edges[::2], edges[1::2]):
             if b - a >= shortest:
-                paths.append({"points": smooth[a:b], "closed": False, "met": [False, False]})
+                paths.append({"points": smooth[a:b], "closed": False})
     if whole is not None:
         # Even-odd: an outline inside another is a hole in it.
         cv2.fillPoly(whole, [np.round(loop * 16).astype(np.int32) for loop in loops], 1, lineType=cv2.LINE_8, shift=4)
     return paths
 
 
-def path_length(path: dict) -> tuple[np.ndarray, float]:
-    """How far along the path each of its points is, and how long it is."""
-    points = path["points"]
-    if path["closed"]:
-        points = np.concatenate([points, points[:1]])
-    steps = np.hypot(*np.diff(points, axis=0).T)
-    return np.concatenate([[0.0], np.cumsum(steps)]), float(steps.sum())
+# Along a line there is a point every quarter of a source pixel.
+FINE = 0.25
 
 
-def dots_on(path: dict, spacing: float, count_only: bool = False):
-    """Dots along a path, `spacing` apart, measured along it. A closed path takes the whole number
-    of dots nearest to that. An open one has them centred between its ends, and they keep half a
-    space clear of an end that stops at another line, whose own dots are there."""
-    marks, total = path_length(path)
-    if path["closed"]:
-        n = max(int(round(total / spacing)), 3)
-        at = (np.arange(n) + 0.5) * total / n
-    else:
-        m0, m1 = (0.5 * spacing if met else 0.0 for met in path["met"])
-        room = total - m0 - m1
-        if room < 0:
-            return 0 if count_only else np.zeros((0, 2))
-        n = int(np.floor(room / spacing + 1e-9)) + 1
-        at = m0 + (room - (n - 1) * spacing) / 2.0 + np.arange(n) * spacing
-    if count_only:
-        return n
-    points = path["points"]
-    if path["closed"]:
-        points = np.concatenate([points, points[:1]])
-    return np.stack([np.interp(at, marks, points[:, 0]), np.interp(at, marks, points[:, 1])], axis=1)
+def densify(points: np.ndarray, closed: bool) -> tuple[np.ndarray, list[int]]:
+    """The line through `points` with a point every FINE or less, and where its corners are among them."""
+    points = np.asarray(points, dtype=np.float64)
+    ring = np.concatenate([points, points[:1]]) if closed else points
+    out, corners, count = [], [], 0
+    for a, b in zip(ring[:-1], ring[1:]):
+        n = max(int(np.ceil(np.hypot(*(b - a)) / FINE)), 1)
+        corners.append(count)
+        out.append(a + (b - a) * (np.arange(n) / n)[:, None])
+        count += n
+    if not closed:
+        corners.append(count)
+        out.append(ring[-1:])
+    return np.concatenate(out), corners
 
 
-def furniture_paths(labels: np.ndarray, tone: dict, cfg: dict) -> list[dict]:
-    """The clean edges of the furniture, as paths on the working grid, each with its group."""
-    S, t = cfg["scale"], cfg["straight"]
-    shape = labels.shape
-    curved = poly(shape, cfg[t["curved"]], S)
-    rng = np.random.default_rng(SEED + 11)
+def at(raster: np.ndarray, xy: np.ndarray, S: int) -> np.ndarray:
+    """What a map over the working grid holds at positions given in source pixels."""
+    ix = np.clip((xy[:, 0] * S).astype(int), 0, raster.shape[1] - 1)
+    iy = np.clip((xy[:, 1] * S).astype(int), 0, raster.shape[0] - 1)
+    return raster[iy, ix]
+
+
+def stretches(seen: np.ndarray, closed: bool, gap: int, least: int):
+    """The stretches of a line that are seen, each as its first point and how many follow. On a
+    closed line a stretch may run past the last point to the first. A break shorter than `gap`
+    points is closed, and a stretch shorter than `least` is dropped. None if a closed line is seen
+    all the way round."""
+    n = len(seen)
+    if seen.all():
+        return None if closed else [(0, n)]
+    if not seen.any():
+        return []
+    runs = lambda mask: list(zip(*[iter(np.flatnonzero(np.diff(np.concatenate([[False], mask, [False]]).astype(np.int8))))] * 2))
+    shift, work = 0, seen.copy()
+    if closed:
+        # Start in the middle of the longest break, so no stretch is cut in two.
+        longest = max(runs(np.concatenate([~work, ~work])), key=lambda run: run[1] - run[0])
+        shift = int((longest[0] + (longest[1] - longest[0]) // 2) % n)
+        work = np.roll(work, -shift)
+    for a, b in runs(~work):
+        if a > 0 and b < n and b - a < gap:
+            work[a:b] = True
+    return [(int((a + shift) % n), int(b - a)) for a, b in runs(work) if b - a >= least]
+
+
+def new_path(points: np.ndarray, closed: bool, group: str, kind: int, corners=(), name: str = "", tone=None,
+             curved: bool = False) -> dict:
+    """A line to be dotted: its points FINE apart, its corners, the places other lines stop at it
+    (filled in by join_ends), for each of its two ends whether it stops at another line, and
+    whether it is a followed curve and not a measured straight edge."""
+    return {"points": np.asarray(points, dtype=np.float64), "closed": closed, "group": group, "kind": kind,
+            "corners": [np.asarray(c, dtype=np.float64) for c in corners], "joins": [], "met": [False, False],
+            "name": name, "tone": tone, "curved": curved}
+
+
+def shape_paths(shapes: list[dict], owner: np.ndarray, figure: np.ndarray, his: np.ndarray, near_him: np.ndarray,
+                cfg: dict) -> list[dict]:
+    """The outlines of the straight-sided shapes, where they are seen.
+
+    A stretch of a shape's edge is drawn if the shape itself is seen just inside it, and what lies
+    just outside is the open ground or something further away. If what lies outside is nearer, the
+    edge is that thing's and it draws it. Against him the edge belongs to whichever is in front.
+    Nothing is drawn within `near_him`, close to his face, hair and hands, `his`, except a corner
+    they leave in sight."""
+    S, t = cfg["scale"], cfg["lines"]
+    gap, least = int(round(1.0 / FINE)), int(round(t["shortest"] / FINE))
     paths = []
-    owned = np.isin(labels, [G[g] for g in t["apart"]])
-    # Him, grown by a pixel of the photo: an edge pixel in here runs along his outline.
-    figure = dilate(np.isin(labels, [G[g] for g in ("body", "hands", "face", "hair", "lenses")]), S)
-    for group in t["groups"]:
-        sel = labels == G[group]
-        sites = edge_sites(labels, tone["norm"], [group], S)
-        outline = sites >= 1.0
-        edge = outline if group in t["outline"] else sites > 0
-        # An edge against something that has its own outline, or against furniture already drawn, is that thing's.
-        edge = edge & ~dilate(owned, 1)
-        zone = curved if group == "chair" else np.zeros(shape, dtype=bool)
-        lines = fit_lines(edge & ~zone, t["tolerance"] * S, t["gap"] * S, t["shortest"] * S, rng)
-
-        def along_him(line: np.ndarray) -> bool:
-            """Whether most of a line lies along his outline."""
-            n = max(int(np.hypot(*(line[1] - line[0]))), 2)
-            at = np.linspace(line[0], line[1], n).astype(int)
-            return bool(figure[np.clip(at[:, 1], 0, shape[0] - 1), np.clip(at[:, 0], 0, shape[1] - 1)].mean() > 0.5)
-
-        lines = [line for line in lines if np.hypot(*(line[1] - line[0])) >= t["against"] * S or not along_him(line)]
-        lines, met = join_lines(lines, t["corner"] * S, t["shortest"] * S)
-        found = chain_lines(lines, met)
-        if zone.any():
-            found += smooth_outlines(sel, zone & ~dilate(owned, 1), t["smooth"] * S, t["shortest"] * S)
-        for path in found:
-            path["group"] = group
-        paths += found
-        owned |= sel
+    for i, piece in enumerate(shapes):
+        if "points" not in piece:
+            continue
+        group, name = piece["group"], piece["name"]
+        if piece.get("stroke"):
+            dense, corners = densify(piece["points"], False)
+            under = at(owner, dense, S)
+            seen = (under != NONE) & (under > i) & ~at(near_him, dense, S)
+            for first, count in stretches(seen, False, gap, least):
+                inner = [dense[c] for c in corners if first < c < first + count - 1]
+                paths.append(new_path(dense[first:first + count], False, group, K_EDGE, inner, name))
+            continue
+        dense, corners = densify(piece["points"], True)
+        x, y = piece["points"][:, 0], piece["points"][:, 1]
+        turn = np.sign(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+        ahead = np.roll(dense, -1, axis=0) - dense
+        ahead /= np.maximum(np.hypot(ahead[:, 0], ahead[:, 1]), 1e-9)[:, None]
+        inward = turn * np.stack([-ahead[:, 1], ahead[:, 0]], axis=1)
+        # The mask may stop a pixel or two short of a measured edge, so the shape is looked for twice.
+        own = (at(owner, dense + 1.0 * inward, S) == i) | (at(owner, dense + 2.5 * inward, S) == i)
+        beyond = at(owner, dense - 1.0 * inward, S)
+        him = at(figure, dense - 1.0 * inward, S)
+        open_ground = (beyond == NONE) & (~him | bool(piece.get("over_body")))
+        hidden = ((beyond != NONE) & (beyond < i)) | (him & ~bool(piece.get("over_body"))) | at(his, dense, S)
+        seen = own & (((beyond != NONE) & (beyond > i)) | open_ground) & ~hidden & ~at(near_him, dense, S)
+        # Right at a corner the look inward leaves the shape, and the edge seems to stop a pixel or
+        # two short of it on both sides. If nothing stands in front there, the corner is seen.
+        span, n = int(round(t["corner"] / FINE)), len(dense)
+        for c in corners:
+            before = [k for k in range(1, span + 1) if seen[(c - k) % n]]
+            after = [k for k in range(1, span + 1) if seen[(c + k) % n]]
+            if before and after:
+                between = (c + np.arange(-before[0], after[0] + 1)) % n
+                if not hidden[between].any():
+                    seen[between] = True
+        found = stretches(seen, True, gap, least)
+        if found is None:
+            paths.append(new_path(dense, True, group, K_EDGE, [dense[c] for c in corners], name))
+        else:
+            for first, count in found:
+                idx = (first + np.arange(count)) % len(dense)
+                inside = set(idx[1:-1].tolist())
+                inner = [dense[c] for c in corners if c in inside]
+                if inner or count * FINE >= t["island"]:
+                    paths.append(new_path(dense[idx], False, group, K_EDGE, inner, name))
+        for seam in piece.get("seams", []):
+            dense, corners = densify(seam, False)
+            seen = (at(owner, dense, S) == i) & ~at(near_him, dense, S)
+            for first, count in stretches(seen, False, gap, least):
+                inner = [dense[c] for c in corners if first < c < first + count - 1]
+                paths.append(new_path(dense[first:first + count], False, group, K_EDGE, inner, name + ", seam"))
     return paths
 
 
-def straighten_furniture(P: dict, labels: np.ndarray, tone: dict, cfg: dict, debug: bool = False) -> dict:
-    """Redraws the furniture's edges from clean geometry. The dots that stippled its outlines are
-    taken away, and as many are set along the fitted lines, at one spacing. Fill dots that would
-    touch a line give way to it too, and so do the rim-light dots that lay on the furniture's
-    edges and not on him. Every other point is left exactly as it was: nothing on his face, hair,
-    hands or body, and nothing of the keyboard or the phone, moves or changes."""
-    S, t = cfg["scale"], cfg["straight"]
-    paths = furniture_paths(labels, tone, cfg)
-    furniture = np.isin(P["group"], [G[g] for g in t["groups"]])
-    old = furniture & (P["kind"] == K_EDGE)
-
-    # Fill dots whose rim comes within `clear` of a line, nearest first.
-    dense = np.concatenate([dots_on(path, 0.5) for path in paths]) / S
-    near, _ = cKDTree(dense).query(np.stack([P["x"], P["y"]], axis=1))
-    gives = np.flatnonzero(furniture & (P["kind"] == K_FLAT) & (near - P["diam"] / 2.0 <= t["clear"]))
-    gives = gives[np.argsort(near[gives], kind="stable")]
-    # Rim-light dots on the fringe of the mask around the furniture.
-    is_body = labels == G["body"]
-    px = np.clip((P["x"] * S).astype(int), 0, labels.shape[1] - 1)
-    py = np.clip((P["y"] * S).astype(int), 0, labels.shape[0] - 1)
-    figure = open_(is_body, int(round(t["thin"] * S / 2.0)))
-    fringe = (P["group"] == G["body"]) & (P["kind"] == K_LINE) & ~figure[py, px] & (near <= t["fringe"])
-    old_size = float(np.sqrt(np.square(P["diam"][old]).mean()))
-    old = old | fringe
-
-    # The one spacing at which the lines take the dots there are to give: found by halving.
-    budget = int(old.sum()) + len(gives)
-    count = lambda spacing: sum(dots_on(path, spacing * S, count_only=True) for path in paths)
-    lo, hi = 0.2, 40.0
-    if not count(lo) > budget >= count(hi):
-        sys.exit("The furniture's lines cannot take the dots of its old outlines.")
-    for _ in range(60):
-        mid = (lo + hi) / 2.0
-        lo, hi = (mid, hi) if count(mid) > budget else (lo, mid)
-    spacing = hi
-    placed = [dots_on(path, spacing * S) / S for path in paths]
-    n = sum(len(xy) for xy in placed)
-    # The count falls in steps as the spacing grows. What one step leaves over stays as fill: the
-    # dots furthest from a line among those that were to give way.
-    gives = gives[:n - int(old.sum())]
-    drop = old.copy()
-    drop[gives] = True
-    assert n == int(drop.sum())
-
-    xy = np.concatenate(placed)
-    group = np.concatenate([np.full(len(dots), G[path["group"]]) for dots, path in zip(placed, paths)]).astype(P["group"].dtype)
-    et = cfg["edge_tone"]
-    # As large as the outline dots that went, taken together: the root of their mean square.
-    diam = np.full(n, old_size)
-    add = {
-        "x": xy[:, 0], "y": xy[:, 1], "diam": diam, "diam_light": diam,
-        "dark": np.full(n, q8(np.float64(et["dark"]))), "light": np.full(n, q8(np.float64(et["light"]))),
-        "depth": sample(depth_map(labels, tone["dark"], S), xy[:, 0], xy[:, 1], S),
-        "group": group, "kind": np.full(n, K_EDGE), "in_lens": np.zeros(n, dtype=bool),
-    }
-    out = {k: np.concatenate([P[k][~drop], add[k].astype(P[k].dtype)]) for k in add}
-    # The same order as before: by group, and along a Hilbert curve inside each. A stable sort,
-    # so points that were not touched keep their places among themselves.
-    rank = np.array([ORDER.index(g) for g in GROUPS])[out["group"]]
-    order = np.lexsort((hilbert(out["x"] / P["w"], out["y"] / P["h"]), rank))
-    out = {k: v[order] for k, v in out.items()}
-    out["w"], out["h"] = P["w"], P["h"]
-    # What his outline is drawn with as well: see outline_body.
-    out["line"] = {"spacing": spacing, "dot": old_size}
-    if out["diam"].max() != P["diam"].max():
-        sys.exit("The largest dot changed, so stored sizes would be scaled differently.")
-
-    lengths = [path_length(path)[1] / S for path in paths]
-    print(f"  furniture: {len(paths)} paths, {sum(lengths):.0f} px of edge, {n} dots {spacing:.3f} px apart and "
-          f"{diam[0]:.2f} px across; replaced {int(old.sum()) - int(fringe.sum())} outline dots, {len(gives)} fill dots "
-          f"and {int(fringe.sum())} rim-light dots that lay on the furniture")
-    if debug:
-        save_furniture(paths, labels, out, cfg, np.stack([P["x"][fringe], P["y"][fringe]], axis=1))
-    return out
+def refine(points: np.ndarray, closed: bool) -> np.ndarray:
+    """A followed outline with a point every FINE or less."""
+    return densify(points, closed)[0]
 
 
-def save_furniture(paths: list[dict], labels: np.ndarray, P: dict, cfg: dict, fringe: np.ndarray) -> None:
-    """The fitted edges over the groups, and the new dots, for checking by eye. In magenta, the
-    rim-light dots that were taken off the furniture's edges."""
-    S = cfg["scale"]
-    k = 2
-    img = np.zeros(labels.shape + (3,), dtype=np.uint8)
-    for g, c in (("chair", (60, 40, 20)), ("desk", (20, 40, 70)), ("monitor", (25, 60, 35)), ("body", (40, 40, 40)),
-                 ("hands", (70, 50, 40)), ("keyboard", (60, 20, 60)), ("phone", (20, 60, 60)), ("face", (70, 60, 50)),
-                 ("hair", (30, 30, 30)), ("lenses", (50, 40, 80))):
-        img[labels == G[g]] = c
-    img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST)
-    for path in paths:
-        points = np.round(path["points"] * k * 16).astype(np.int32)
-        cv2.polylines(img, [points], path["closed"], (255, 80, 80), 1, lineType=cv2.LINE_AA, shift=4)
-    furniture = np.isin(P["group"], [G[g] for g in cfg["straight"]["groups"]])
-    for x, y, d, kind in zip(P["x"][furniture], P["y"][furniture], P["diam"][furniture], P["kind"][furniture]):
-        colour = (255, 220, 80) if kind == K_EDGE else (235, 235, 235)
-        cv2.circle(img, (int(round(x * S * k * 16)), int(round(y * S * k * 16))), int(round(d * S * k * 8)), colour, -1,
-                   lineType=cv2.LINE_AA, shift=4)
-    for x, y in fringe:
-        cv2.circle(img, (int(round(x * S * k * 16)), int(round(y * S * k * 16))), int(round(S * k * 8)), (255, 0, 255), 1,
-                   lineType=cv2.LINE_AA, shift=4)
-    Image.fromarray(img).save(PREVIEW_DIR / "desk-furniture.png")
-
-
-# --------------------------------------------------------------------------
-# His body: one clean outline
-# --------------------------------------------------------------------------
-
-def stamp(shape: tuple[int, int], x: np.ndarray, y: np.ndarray, radius: float, S: int) -> np.ndarray:
-    """Discs of `radius` around points, both in source pixels, drawn on the working grid."""
-    m = np.zeros(shape, dtype=np.uint8)
-    r = int(round(radius * S * 16))
-    for cx, cy in zip(np.round(x * S * 16).astype(np.int64), np.round(y * S * 16).astype(np.int64)):
-        cv2.circle(m, (int(cx), int(cy)), r, 1, -1, lineType=cv2.LINE_8, shift=4)
-    return m.astype(bool)
-
-
-def body_paths(P: dict, labels: np.ndarray, cfg: dict) -> tuple[list[dict], np.ndarray]:
-    """The outline of his body as smooth paths on the working grid, and what they enclose.
+def body_region(labels: np.ndarray, owner: np.ndarray, shapes: list[dict], cfg: dict):
+    """His body as one region, and its outline as smooth paths in source pixels.
 
     The body is its label without the fringe the mask leaves around the furniture. Its outline is
     followed all the way round: against the open ground, and against the chair he sits in front of.
     It is left out where he meets his own face, hair or hands, which are drawn as they were, and
-    where the desk or the monitor passes in front of him: that edge is theirs."""
+    where the desk, the monitor, the keyboard or the phone passes in front of him: that edge is
+    theirs, and his outline is carried on to it by join_ends.
+
+    Two places need telling. The back of his sleeve is lit along its edge and is as light there as
+    the chair it rests against, so the chair's label takes a strip of it up to 12 pixels wide:
+    inside `lit`, what is labelled chair is his sleeve. Below that the opposite: the inside of the
+    chair's shell is in shadow, as dark as his clothes, and the body's label takes a strip of it up
+    to 17 pixels wide: inside `shade`, what is labelled body is the chair. The polygons' sides
+    along him are measured from the photo."""
     S, t = cfg["scale"], cfg["outline"]
     shape = labels.shape
     figure = drop_small(open_(labels == G["body"], int(round(t["thin"] * S / 2.0))), int(t["least"] * S * S))
     lit, shade = poly(shape, t["lit"], S), poly(shape, t["shade"], S)
-    figure = (figure | (lit & np.isin(labels, [G[g] for g in t["behind"]]))) & ~shade
+    behind = np.isin(labels, [G[g] for g in t["behind"]])
+    figure = (figure | (lit & behind)) & ~shade
     reach = int(round(t["near"] * S))
-    taken = dilate(np.isin(labels, [G[g] for g in t["own"] + t["kept"] + t["front"]]), reach)
+    over = [i for i, piece in enumerate(shapes) if piece.get("over_body")]
+    taken = dilate(np.isin(labels, [G[g] for g in t["own"]]) | np.isin(owner, over), reach)
     taken |= dilate(poly(shape, cfg[t["skin"]], S), reach)
-    front = np.isin(P["group"], [G[g] for g in t["front"]]) & (P["kind"] == K_EDGE)
-    taken |= stamp(shape, P["x"][front], P["y"][front], t["near"], S)
-    rough = dilate(np.isin(labels, [G[g] for g in t["behind"]]) | lit | shade, reach)
+    rough = dilate(behind | lit | shade, reach)
     whole = np.zeros(shape, dtype=np.uint8)
-    paths = smooth_outlines(figure, ~taken, t["smooth"] * S, t["shortest"] * S, rough, t["coarse"] * S, whole)
+    found = smooth_outlines(figure, ~taken, t["smooth"] * S, t["shortest"] * S, rough, t["coarse"] * S, whole)
+    paths = [new_path(refine(path["points"] / S, path["closed"]), path["closed"], "body", K_LINE, name="body", curved=True)
+             for path in found]
+    return whole.astype(bool), paths
+
+
+def shell_paths(owner: np.ndarray, labels: np.ndarray, figure: np.ndarray, shapes: list[dict], cfg: dict) -> list[dict]:
+    """The outline of the chair's shell, smoothed, where nothing stands in front of it: not along
+    him, and not behind the desk. Against its own wooden legs, which run up under it, it is drawn."""
+    S, t = cfg["scale"], cfg["lines"]
+    paths = []
+    for i, piece in enumerate(shapes):
+        if piece.get("region") != "shell":
+            continue
+        region = (owner == i) & ~figure
+        nearer = np.isin(labels, [G[g] for g in ("lenses", "face", "hair", "hands")]) | (owner < i) | figure
+        zone = ~dilate(nearer, int(round(cfg["outline"]["near"] * S)))
+        for path in smooth_outlines(region, zone, t["smooth"] * S, t["shortest"] * S):
+            paths.append(new_path(refine(path["points"] / S, path["closed"]), path["closed"], piece["group"], K_EDGE,
+                                  name=piece["name"], curved=True))
+    return paths
+
+
+def shoe_paths(labels: np.ndarray, owner: np.ndarray, figure: np.ndarray, cfg: dict) -> list[dict]:
+    """The lines inside his shoes, as smooth curves."""
+    S, t = cfg["scale"], cfg["lines"]
+    least = int(round(t["shortest"] / FINE))
+    paths = []
+    for line in cfg["shoe_lines"]:
+        dense, _ = densify(np.asarray(line, dtype=np.float64), False)
+        ends = dense[[0, -1]].copy()
+        dense = gaussian_filter1d(dense, 4.0 / FINE, axis=0, mode="nearest")
+        dense[[0, -1]] = ends
+        seen = at(figure, dense, S) & (at(labels, dense, S) == G["body"])
+        for first, count in stretches(seen, False, int(round(1.0 / FINE)), least):
+            paths.append(new_path(refine(dense[first:first + count], False), False, "body", K_LINE, name="shoe",
+                                  tone=cfg["seam_tone"], curved=True))
+    return paths
+
+
+def join_ends(paths: list[dict], cfg: dict) -> int:
+    """Takes every loose end of a line to the line it stops at, so the two meet in a point.
+
+    An end is carried straight on, or cut straight back, to the first place where it crosses
+    another line. A curve that would pass the other line by, running beside it, turns to the
+    nearest place on it instead; a straight edge never turns. That place is noted on the other
+    line, which may set a dot there, and the end is marked as met: its own last dot would be that
+    same one. Returns how many ends were joined."""
+    t = cfg["lines"]
+    every = np.concatenate([path["points"] for path in paths])
+    which = np.concatenate([np.full(len(path["points"]), k) for k, path in enumerate(paths)])
+    tree = cKDTree(every)
+    ts = np.arange(-t["trim"], t["reach"] + FINE / 2.0, FINE)
+    ts = ts[np.argsort(np.abs(ts), kind="stable")]
+    found = []
+    for k, path in enumerate(paths):
+        points = path["points"]
+        if path["closed"] or len(points) < 10:
+            continue
+        for end in (0, 1):
+            tip = points[0] if end == 0 else points[-1]
+            back = points[8] if end == 0 else points[-9]
+            way = tip - back
+            way = way / max(float(np.hypot(*way)), 1e-9)
+            for step in ts:
+                place = tip + step * way
+                near = [j for j in tree.query_ball_point(place, 0.4) if which[j] != k]
+                if near:
+                    j = min(near, key=lambda j: float(np.hypot(*(every[j] - place))))
+                    found.append((k, end, float(step), every[j].copy(), int(which[j])))
+                    break
+            else:
+                if path["curved"]:
+                    near = [j for j in tree.query_ball_point(tip, t["reach"]) if which[j] != k]
+                    if near:
+                        j = min(near, key=lambda j: float(np.hypot(*(every[j] - tip))))
+                        found.append((k, end, 0.0, every[j].copy(), int(which[j])))
+    for k, end, step, place, other in found:
+        path = paths[k]
+        points = path["points"] if end == 1 else path["points"][::-1]
+        if step < 0:
+            # Cut back to where it crossed.
+            gone = np.cumsum(np.hypot(*np.diff(points[::-1], axis=0).T))
+            keep = len(points) - 1 - int(np.searchsorted(gone, -step))
+            points = points[:max(keep, 2)]
+        last = points[-1]
+        n = max(int(np.ceil(np.hypot(*(place - last)) / FINE)), 1)
+        points = np.concatenate([points, last + (place - last) * (np.arange(1, n + 1) / n)[:, None]])
+        path["points"] = points if end == 1 else points[::-1]
+        path["met"][end] = True
+        paths[other]["joins"].append(place)
+    # A corner that was cut away with the end of its line is no corner of it now.
     for path in paths:
-        path["group"] = "body"
-    return paths, whole.astype(bool)
+        if path["corners"]:
+            near, _ = cKDTree(path["points"]).query(np.array(path["corners"]))
+            path["corners"] = [c for c, far in zip(path["corners"], near) if far < 1e-6]
+    return len(found)
 
 
-def outline_body(P: dict, labels: np.ndarray, tone: dict, cfg: dict, debug: bool = False) -> dict:
-    """Draws his body's outline as one crisp line: back, shoulders, arms, the front of his torso,
-    trousers, legs and shoes. Its dots are set along the smoothed outline at the spacing of the
-    furniture's lines and are of their size, and each has the strength the rim light had there.
-
-    There are as many points as before. The uneven dots that marked his edge all go into the line.
-    So do the dots that drew the chair's edge where he sits against it: that edge is his outline.
-    The rest come out of his fill: the dots the line leaves outside it or passes through, the
-    farthest out first. A dot the line still touches after that moves in from it by a pixel or so.
-    Everything else is left exactly as it was: the fill and its shading inside the outline, the
-    seams of his shoes, and every point of his face, hair, lenses and hands."""
-    S, t = cfg["scale"], cfg["outline"]
-    spacing, dot = P["line"]["spacing"], P["line"]["dot"]
-    paths, inside = body_paths(P, labels, cfg)
-    placed = [dots_on(path, spacing * S) / S for path in paths]
-    xy = np.concatenate(placed)
-    n = len(xy)
-    at0 = np.stack([P["x"], P["y"]], axis=1)
-
-    px = np.clip((P["x"] * S).astype(int), 0, labels.shape[1] - 1)
-    py = np.clip((P["y"] * S).astype(int), 0, labels.shape[0] - 1)
-    body = P["group"] == G["body"]
-    dense = np.concatenate([dots_on(path, 0.5) for path in paths]) / S
-    line = cKDTree(dense)
-    near, _ = line.query(np.stack([P["x"], P["y"]], axis=1))
-
-    # The old edge: line dots along the edge of the mask. Those round the bare skin of his neck stay.
-    edge_of_mask = dilate((labels == G["body"]) & ~erode(labels != NONE, 1), int(round(t["rim"] * S)))
-    skin = dilate(poly(labels.shape, cfg[t["skin"]], S), int(round(t["near"] * S)))
-    rim = body & (P["kind"] == K_LINE) & edge_of_mask[py, px] & ~skin[py, px]
-    # The chair's edge where it runs along him, or is drawn inside his outline.
-    behind = np.isin(P["group"], [G[g] for g in t["behind"]]) & (P["kind"] == K_EDGE)
-    behind &= (near <= t["near"]) | inside[py, px]
-    drop = rim | behind
-    short = n - int(drop.sum())
-    if short < 0:
-        sys.exit("His outline is shorter than the dots that marked his edge before.")
-    # Then the dots of his that the line leaves outside it or passes through, the farthest out first.
-    # Seams of the shoes that lie along their edge are among them.
-    his = body & ~drop & ~skin[py, px]
-    out_by = np.where(inside[py, px], -near, near) + P["diam"] / 2.0      # how far a dot's rim reaches past the line
-    gives = np.flatnonzero(his & (out_by >= -t["clear"]))
-    gives = gives[np.argsort(-out_by[gives], kind="stable")][:short]
-    drop[gives] = True
-    # If the line needs more than that, the fill is thinned where it is most crowded for its size.
-    thinned = 0
-    fill = np.flatnonzero(his & ~drop & (P["kind"] == K_MAIN))
-    while int(drop.sum()) < n:
-        at = np.stack([P["x"][fill], P["y"][fill]], axis=1)
-        dist, _ = cKDTree(at).query(at, k=3)
-        cell = np.maximum(P["diam"][fill], 1e-6)
-        worst = int(np.lexsort((dist[:, 2] / cell, dist[:, 1] / cell))[0])
-        drop[fill[worst]] = True
-        fill = np.delete(fill, worst)
-        thinned += 1
-    assert n == int(drop.sum())
-
-    # Any dot of his the line still touches moves straight in from it, until its rim is clear.
-    P = {**P, "x": P["x"].copy(), "y": P["y"].copy()}
-    gy, gx = np.gradient(blur(inside.astype(np.float32), 2.0 * S))
-    moved = np.zeros(len(near), dtype=bool)
-    for _ in range(4):
-        at = np.stack([P["x"], P["y"]], axis=1)
-        near, j = line.query(at)
-        ix = np.clip((P["x"] * S).astype(int), 0, labels.shape[1] - 1)
-        iy = np.clip((P["y"] * S).astype(int), 0, labels.shape[0] - 1)
-        touch = np.flatnonzero(his & ~drop & (np.where(inside[iy, ix], -near, near) + P["diam"] / 2.0 > -t["clear"]))
-        if len(touch) == 0:
-            break
-        foot = dense[j[touch]]
-        inward = np.stack([sample(gx, foot[:, 0], foot[:, 1], S), sample(gy, foot[:, 0], foot[:, 1], S)], axis=1)
-        inward /= np.maximum(np.hypot(inward[:, 0], inward[:, 1]), 1e-9)[:, None]
-        to = foot + inward * (t["clear"] + P["diam"][touch] / 2.0 + 0.05)[:, None]
-        P["x"][touch], P["y"][touch] = to[:, 0], to[:, 1]
-        moved[touch] = True
-    moved_by = np.hypot(P["x"] - at0[:, 0], P["y"] - at0[:, 1])[moved] if moved.any() else np.zeros(1)
-
-    lt = sample(rim_tone(tone["facing"], cfg), xy[:, 0], xy[:, 1], S)
-    dark = q8(lt)
-    # As any line dot of his: a set width on the dark theme, a little wider on the light one.
-    light = q8(uncover(np.minimum(cover(dark) * cfg["line_light"], 0.97)))
-    add = {
-        "x": xy[:, 0], "y": xy[:, 1], "diam": np.full(n, dot), "diam_light": dot * cover(light) / cover(dark),
-        "dark": dark, "light": light,
-        "depth": sample(depth_map(labels, tone["dark"], S), xy[:, 0], xy[:, 1], S),
-        "group": np.full(n, G["body"]), "kind": np.full(n, K_LINE), "in_lens": np.zeros(n, dtype=bool),
-    }
-    out = {k: np.concatenate([P[k][~drop], add[k].astype(P[k].dtype)]) for k in add}
-    # The same order as before, and a stable sort, so untouched points keep their places among themselves.
-    rank = np.array([ORDER.index(g) for g in GROUPS])[out["group"]]
-    order = np.lexsort((hilbert(out["x"] / P["w"], out["y"] / P["h"]), rank))
-    out = {k: v[order] for k, v in out.items()}
-    out["w"], out["h"], out["line"] = P["w"], P["h"], P["line"]
-    if out["diam"].max() != P["diam"].max():
-        sys.exit("The largest dot changed, so stored sizes would be scaled differently.")
-
-    length = sum(path_length(path)[1] for path in paths) / S
-    print(f"  body outline: {len(paths)} paths, {length:.0f} px, {n} dots {spacing:.3f} px apart and {dot:.2f} px across; "
-          f"took {int(rim.sum())} old edge dots, {int(behind.sum())} dots of the chair's edge along him, {len(gives)} "
-          f"dots of his the line left out or crossed and {thinned} from crowded fill; moved {int(moved.sum())} dots in "
-          f"by {moved_by.mean():.2f} px on average, {moved_by.max():.2f} px at most")
-    if debug:
-        save_outline(paths, labels, out, cfg, at0[drop])
-    return out
-
-
-def save_outline(paths: list[dict], labels: np.ndarray, P: dict, cfg: dict, gone: np.ndarray) -> None:
-    """His outline over the groups, with his dots, for checking by eye. In magenta, the dots that went into it."""
-    S = cfg["scale"]
-    k = 2
-    img = np.zeros(labels.shape + (3,), dtype=np.uint8)
-    for g, c in (("chair", (60, 40, 20)), ("desk", (20, 40, 70)), ("monitor", (25, 60, 35)), ("body", (40, 40, 40)),
-                 ("hands", (70, 50, 40)), ("keyboard", (60, 20, 60)), ("phone", (20, 60, 60)), ("face", (70, 60, 50)),
-                 ("hair", (30, 30, 30)), ("lenses", (50, 40, 80))):
-        img[labels == G[g]] = c
-    img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST)
+def trim_stubs(paths: list[dict], spacing: float) -> int:
+    """A loose end less than a spacing past a corner of its line is cut back to the corner, so the
+    line ends on its corner and not on a stub too short to hold a dot of its own."""
+    cut = 0
     for path in paths:
-        points = np.round(path["points"] * k * 16).astype(np.int32)
-        cv2.polylines(img, [points], path["closed"], (255, 80, 80), 1, lineType=cv2.LINE_AA, shift=4)
-    mark = lambda x, y, d, colour, width: cv2.circle(
-        img, (int(round(x * S * k * 16)), int(round(y * S * k * 16))), int(round(d * S * k * 8)), colour, width,
-        lineType=cv2.LINE_AA, shift=4)
-    for x, y in gone:
-        mark(x, y, 1.0, (255, 0, 255), 1)
-    shown = np.isin(P["group"], [G[g] for g in ("body", "chair")])
-    for x, y, d, kind, group in zip(P["x"][shown], P["y"][shown], P["diam"][shown], P["kind"][shown], P["group"][shown]):
-        colour = (255, 220, 80) if kind == K_LINE else (150, 110, 60) if group == G["chair"] else (235, 235, 235)
-        mark(x, y, d, colour, -1)
+        if path["closed"] or not path["corners"]:
+            continue
+        for end in (0, 1):
+            if path["met"][end]:
+                continue
+            points = path["points"] if end == 1 else path["points"][::-1]
+            back = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(points[::-1], axis=0).T))])
+            far, j = cKDTree(points[::-1]).query(np.array(path["corners"]))
+            near = [int(i) for i, d in zip(j, far) if d < 1e-6 and 0 < back[i] < spacing]
+            if near and len(points) - max(near) >= 3:
+                points = points[:len(points) - max(near)]
+                path["points"] = points if end == 1 else points[::-1]
+                cut += 1
+    return cut
+
+
+def dots_along(path: dict, spacing: float, even: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Dots along a line, `spacing` apart, with one exactly on each corner and on each loose end.
+    Between two of those the dots are spread evenly, as near to the spacing as a whole number of
+    steps allows. Two corners less than about half a spacing apart share one dot.
+
+    Where another line stops at this one a dot is set exactly there too, if that leaves the steps on
+    both sides within `even` of the spacing. Less than a spacing from a corner or an end, that dot
+    serves. Otherwise the line keeps its even dots, and the other line stops between two of them.
+    An end that stops at another line has no dot of its own. Returns the dots, and for each
+    whether it is a loose end's and whether it stands on a corner, an end or a meeting."""
+    points, closed = path["points"], path["closed"]
+    ring = np.concatenate([points, points[:1]]) if closed else points
+    marks = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(ring, axis=0).T))])
+    total = float(marks[-1])
+    tree = cKDTree(points)
+
+    def places(found, within):
+        if not len(found):
+            return []
+        far, j = tree.query(np.array(found))
+        return sorted(float(marks[i]) for i, d in zip(j, far) if d <= within)
+
+    kept: list[float] = [] if closed else [0.0]
+    for place in places(path["corners"], 1e-6):
+        if place >= total or (place <= 0.0 and not closed):
+            continue
+        if kept and place - kept[-1] < 0.55 * spacing:
+            continue
+        kept.append(place)
+    if not closed:
+        if len(kept) > 1 and total - kept[-1] < 0.55 * spacing:
+            kept.pop()
+        kept.append(total)
+    elif len(kept) > 1 and kept[0] + total - kept[-1] < 0.55 * spacing:
+        kept.pop()
+
+    def steps_even(length):
+        return abs(length / max(int(round(length / spacing)), 1) - spacing) <= even * spacing
+
+    for place in places(path["joins"], 0.5):
+        if not kept:
+            kept.append(place)
+            continue
+        k = int(np.searchsorted(kept, place))
+        before = kept[k - 1] if k > 0 else kept[-1] - total
+        after = kept[k] if k < len(kept) else kept[0] + total
+        if not closed and (k == 0 or k == len(kept)):
+            continue
+        if min(place - before, after - place) < spacing:
+            continue
+        if steps_even(place - before) and steps_even(after - place):
+            kept.insert(k, place)
+
+    if not kept:
+        n = max(int(round(total / spacing)), 3)
+        along, fixed = np.arange(n) * total / n, np.zeros(n, dtype=bool)
+    else:
+        along, fixed = [], []
+        for a, b in zip(kept, kept[1:] + ([kept[0] + total] if closed else [])):
+            n = max(int(round((b - a) / spacing)), 1)
+            along.append(a + (b - a) * np.arange(n) / n)
+            fixed.append(np.arange(n) == 0)
+        if not closed:
+            along.append(np.array([total]))
+            fixed.append(np.array([True]))
+        along, fixed = np.concatenate(along), np.concatenate(fixed)
+        if closed:
+            along = along % total
+    loose = np.zeros(len(along), dtype=bool)
+    if not closed:
+        loose[0], loose[-1] = True, True
+        keep = np.ones(len(along), dtype=bool)
+        keep[0], keep[-1] = not path["met"][0], not path["met"][1]
+        along, loose, fixed = along[keep], loose[keep], fixed[keep]
+    xy = np.stack([np.interp(along, marks, ring[:, 0]), np.interp(along, marks, ring[:, 1])], axis=1)
+    return xy, loose, fixed
+
+
+def lay_lines(paths: list[dict], cfg: dict, quiet: bool = False) -> dict:
+    """The dots of every line: where they are, the path each is on, and whether it is a loose end's.
+
+    Where two lines run into each other at a flat angle their dots would crowd for a few steps
+    before the lines part or meet. So each line gives up the dots at its ends that stand nearer
+    than `apart` spacings to another line's: a line further away before a nearer one, since `paths`
+    runs from near to far. What is then still too close is a line passing a corner of another, and
+    there the corner's dot stays."""
+    t = cfg["lines"]
+    spacing, apart = t["spacing"], t["apart"] * t["spacing"]
+    xy, of, loose, fixed = [], [], [], []
+    for k, path in enumerate(paths):
+        dots, ends, set_ = dots_along(path, spacing, t["even"])
+        xy.append(dots)
+        of.append(np.full(len(dots), k))
+        loose.append(ends)
+        fixed.append(set_)
+    xy, of, loose, fixed = np.concatenate(xy), np.concatenate(of), np.concatenate(loose), np.concatenate(fixed)
+    # A meeting with no dot near it gets its own end's dot after all.
+    tree = cKDTree(xy)
+    back = [(path["points"][0 if end == 0 else -1], k, end) for k, path in enumerate(paths) if not path["closed"]
+            for end in (0, 1) if path["met"][end]]
+    back = [(tip, k, end) for tip, k, end in back if tree.query(tip)[0] > 0.8 * spacing]
+    for tip, k, end in back:
+        at_ = int(np.flatnonzero(of == k)[0]) if end == 0 else int(np.flatnonzero(of == k)[-1]) + 1
+        xy = np.insert(xy, at_, tip, axis=0)
+        of, loose, fixed = np.insert(of, at_, k), np.insert(loose, at_, True), np.insert(fixed, at_, True)
+    tree = cKDTree(xy)
+    drop = np.zeros(len(xy), dtype=bool)
+
+    def crowded(i):
+        return any(of[j] != of[i] and not drop[j] for j in tree.query_ball_point(xy[i], apart))
+
+    yielded = 0
+    for k in range(len(paths) - 1, -1, -1):
+        if paths[k]["closed"]:
+            continue
+        own = np.flatnonzero(of == k)
+        for walk in (own, own[::-1]):
+            for i in walk[:max(len(own) // 2, 1)]:
+                if drop[i] or not crowded(i):
+                    break
+                drop[i] = True
+                yielded += 1
+    passed = 0
+    for a, b in sorted(tree.query_pairs(apart)):
+        if drop[a] or drop[b] or of[a] == of[b]:
+            continue
+        drop[a if fixed[b] and not fixed[a] else b] = True
+        passed += 1
+    xy, of, loose, fixed = xy[~drop], of[~drop], loose[~drop], fixed[~drop]
+    if not quiet:
+        steps = np.concatenate([np.hypot(*np.diff(xy[of == k], axis=0).T) for k in range(len(paths)) if (of == k).sum() > 1])
+        whole = steps[steps < 1.8 * spacing]      # not the jump across a dot another line holds
+        nearest = cKDTree(xy).query(xy, k=2)[0][:, 1]
+        length = sum(float(np.hypot(*np.diff(path["points"], axis=0).T).sum()) for path in paths)
+        print(f"  lines: {len(paths)} paths, {length:.0f} px, {len(xy)} dots; from one dot to the next {whole.min():.2f} to "
+              f"{whole.max():.2f} px, {np.median(whole):.2f} px in the middle; {100 * np.mean(np.abs(whole / spacing - 1) <= 0.1):.1f}% "
+              f"within a tenth of {spacing} px; no two dots nearer than {nearest.min():.2f} px; {len(back)} ends given their "
+              f"own dot back, {yielded} dots given up at the ends of lines that run into another, {passed} where a line "
+              f"passes another's corner, {int((steps >= 1.8 * spacing).sum())} jumps across such a dot")
+    return {"xy": xy, "path": of, "loose": loose, "fixed": fixed}
+
+
+def line_distance(paths: list[dict], shape: tuple[int, int], S: int) -> np.ndarray:
+    """How far every pixel of the working grid is from the nearest line, in source pixels."""
+    drawn = np.zeros(shape, dtype=np.uint8)
+    for path in paths:
+        cv2.polylines(drawn, [np.round(path["points"] * S * 16).astype(np.int32)], path["closed"], 1, lineType=cv2.LINE_8, shift=4)
+    return cv2.distanceTransform(1 - drawn, cv2.DIST_L2, 5) / S
+
+
+def build_lines(labels: np.ndarray, owner: np.ndarray, shapes: list[dict], cfg: dict, quiet: bool = False) -> dict:
+    """Every outline of the scene: its paths, their dots, his body as a region, and how far each
+    pixel is from the nearest line."""
+    S, t = cfg["scale"], cfg["lines"]
+    figure, body = body_region(labels, owner, shapes, cfg)
+    his = np.isin(labels, [G[g] for g in ("lenses", "face", "hair", "hands")])
+    near_him = dilate(his, int(round(t["clear"] * t["spacing"] * S)))
+    paths = shape_paths(shapes, owner, figure, his, near_him, cfg) + shell_paths(owner, labels, figure, shapes, cfg)
+    paths += body + shoe_paths(labels, owner, figure, cfg)
+    joined = join_ends(paths, cfg)
+    cut = trim_stubs(paths, t["spacing"])
+    if not quiet:
+        ends = 2 * sum(not path["closed"] for path in paths)
+        print(f"  lines: {joined} of {ends} loose ends carried to the line they stop at, {cut} cut back to a corner")
+    dots = lay_lines(paths, cfg, quiet)
+    return {"paths": paths, "dots": dots, "figure": figure, "distance": line_distance(paths, labels.shape, S)}
+
+
+def save_lines(lines: dict, rgb_src: np.ndarray, P: dict, cfg: dict) -> None:
+    """The lines and every dot over the photo, for checking by eye: the paths in red, a line's dots
+    in yellow, fill dots in white, and in green the dots on corners, ends and meetings."""
+    k = 3
+    lifted = np.power(np.clip(rgb_src, 0.0, 1.0), 0.45) * 0.55
+    img = cv2.resize((lifted * 255).astype(np.uint8), None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)
+    for path in lines["paths"]:
+        cv2.polylines(img, [np.round(path["points"] * k * 16).astype(np.int32)], path["closed"], (255, 70, 70), 1,
+                      lineType=cv2.LINE_AA, shift=4)
+    line = np.isin(P["kind"], [K_EDGE, K_LINE])
+    for x, y, d, is_line in zip(P["x"], P["y"], P["diam"], line):
+        cv2.circle(img, (int(round(x * k * 16)), int(round(y * k * 16))), int(round(d * k * 8)),
+                   (255, 220, 80) if is_line else (235, 235, 235), -1, lineType=cv2.LINE_AA, shift=4)
+    for x, y in lines["dots"]["xy"][lines["dots"]["fixed"]]:
+        cv2.circle(img, (int(round(x * k * 16)), int(round(y * k * 16))), int(round(0.6 * k * 16)), (60, 255, 120), -1,
+                   lineType=cv2.LINE_AA, shift=4)
     Image.fromarray(img).save(PREVIEW_DIR / "desk-outline.png")
 
 
@@ -2093,23 +2265,37 @@ def build_desk(count: int, remask: bool = False, quiet: bool = False, debug: boo
         "cloth": is_["body"] & ~neck,
     }
     tone = build_tone(rgb, labels, parts, cfg)
-    rng = np.random.default_rng(SEED + 1)
-    pts = place_points(labels, parts, tone, cfg, count, rng)
-    P = finish_points(pts, labels, tone, cfg, (h, w))
-    P = straighten_furniture(P, labels, tone, cfg, debug)
-    P = outline_body(P, labels, tone, cfg, debug)
+    # His head and hands first, as they always were. Then the furniture's shapes, every outline,
+    # and the fill inside the outlines.
+    his, keyboard_density, under = place_figure(labels, parts, tone, cfg, count, np.random.default_rng(SEED + 1))
+    if not quiet:
+        print("  shapes")
+    shapes = fit_shapes(cfg, rgb_src, quiet)
+    first = labels
+    labels, owner = shape_groups(first, rgb, solid, shapes, cfg)
+    lines = build_lines(labels, owner, shapes, cfg, quiet)
+    fill = place_fill(first, labels, parts, tone, lines, cfg, count, keyboard_density, np.random.default_rng(SEED + 2))
+    pts = {k: np.concatenate([his[k], fill[k]]) for k in his}
+    P = finish_points(pts, labels, tone, cfg, (h, w), lines, first, under)
+    P = add_lines(P, lines, labels, tone, cfg)
+    if not quiet:
+        moved = int((at(first, np.stack([P["x"], P["y"]], axis=1), S) != P["group"]).sum())
+        print(f"  {len(fill['x'])} fill points inside the lines; {moved} points are in another group than the first pass gave their pixel")
     if debug:
+        save_lines(lines, rgb_src, P, cfg)
         for key in ("dark", "light"):
             save_png(PREVIEW_DIR / f"{name}-tone-{key}.png", tone[key])
     return {"P": P, "rgb_src": rgb_src, "alpha_src": alpha_src, "rgb": rgb, "labels": labels,
-            "tone": tone, "mask_ok": mask_ok, "cfg": cfg}
+            "tone": tone, "mask_ok": mask_ok, "cfg": cfg, "lines": lines}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--count", type=int, default=DEFAULT_COUNT, help="points in the scene")
+    ap.add_argument("--count", type=int, default=DEFAULT_COUNT,
+                    help="the budget of points the shares are worked out from; the scene holds somewhat fewer")
     ap.add_argument("--remask", action="store_true", help="rebuild the mask, discarding hand edits")
-    ap.add_argument("--debug", action="store_true", help="also save the tone maps to scripts/previews")
+    ap.add_argument("--debug", action="store_true",
+                    help="also save the tone maps, and every line and dot over the photo, to scripts/previews")
     ap.add_argument("--covers", action="store_true",
                     help="only redraw the cover image from the stored points, and note it in particles.json")
     ap.add_argument("--stills", action="store_true",

@@ -48,33 +48,29 @@ const CARD = { x: -192, y: -103, width: 384, height: 236 };
 const FACE = { scale: 0.49, y: 13 };
 
 type Pt = readonly [number, number];
-export type EnvelopeUI = { paused: boolean };
 
 /** Down to the foot of his collar, as the hero draws it: the two stray squares under it are left out. */
 const face = faceOf(upToCollar(file));
 
-class Envelope extends Board<EnvelopeUI> {
+class Envelope extends Board<object> {
   private time = 0;
+  /** True where motion is not welcome: the envelope stands open and nothing moves. */
+  private still = false;
   private glows = new Glows();
   private scale = 1;
 
   constructor() {
-    super({ paused: false });
+    super({});
   }
 
   protected begin(reduced: boolean) {
     this.time = reduced ? STILL : 0;
-    this.set({ paused: reduced });
+    this.still = reduced;
   }
 
-  /** Pauses, or goes on from where it was. */
-  toggle() {
-    this.set({ paused: !this.ui.paused });
-    this.refresh();
-  }
-
+  /** It plays round for as long as it is seen. Nothing stops it but that. */
   tick(dt: number): boolean {
-    if (this.ui.paused) return false;
+    if (this.still) return false;
     this.time = (this.time + dt) % LOOP;
     return true;
   }
@@ -180,5 +176,5 @@ class Envelope extends Board<EnvelopeUI> {
   }
 }
 
-/** There is one envelope on the page, and its Pause is elsewhere in the section. */
+/** There is one envelope on the page. */
 export const envelope = new Envelope();

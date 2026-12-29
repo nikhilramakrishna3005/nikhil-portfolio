@@ -35,11 +35,6 @@ export type QueryCopy = {
   less: string;
   /** The marks along the scale, from its start to its end. */
   scale: string[];
-  /** The slider that moves the picture by hand. */
-  slider: string;
-  pause: string;
-  play: string;
-  replay: string;
   /** The same change in a line, where the screen is too narrow for the labels in the picture to carry it. */
   summary: { label: string; text: string };
 };
@@ -62,7 +57,7 @@ export type ExperienceCopy = {
 /** A skill and where it was used: a project's chapter on the projects page, or a job on the home page. */
 export type Skill = { name: string; proof: Link[] };
 
-/** A project or a job as the Skills section shows it: a tab to select, a short name under each skill, and a line. */
+/** A project or a job as the Skills section shows it: a tab to point at, a short name under each skill, and a line. */
 export type SkillProject = {
   /** Its name on its tab, and where it is told at length. */
   link: Link;
@@ -74,14 +69,21 @@ export type SkillProject = {
 export type SkillsCopy = {
   eyebrow: string;
   heading: string;
-  /** Says what the tabs are for. */
+  /** Says what the map does. */
   note: string;
   /** Names the row of tabs for a screen reader. */
   tabs: string;
   /** In the order their tabs stand in. */
   projects: SkillProject[];
-  /** How many skills the selected one used. Takes {count}. The count comes from the skills below. */
+  /** How many skills the project shown used. Takes {count}. The count comes from the skills below. */
   counted: Template;
+  /** What the foot says of a skill: the projects that used it. Takes {projects}, their names joined by `and`. */
+  usedIn: Template;
+  and: string;
+  /** How many projects used the skill shown. Takes {count}. The count comes from the skills below. */
+  usedBy: { one: Template; many: Template };
+  /** What is read out when a tab or a skill is pointed at or moved to. Takes {name}, {note} and {count}. */
+  said: Template;
   /** How many of a column's skills it used. Takes {used} and {all}. */
   share: Template;
   /** Skills grouped by what he does with them. */
@@ -105,9 +107,6 @@ export type ContactCopy = {
   place: string;
   open: string;
   rights: string;
-  /** On the button that stops and starts the picture. */
-  pause: string;
-  play: string;
 };
 
 /**
@@ -776,10 +775,6 @@ export const site: Site = {
         after: { label: "After", value: "7–8 min" },
         less: "≈50% less time",
         scale: ["0 min", "5 min", "10 min", "15 min"],
-        slider: "Elapsed time in simulated minutes",
-        pause: "Pause",
-        play: "Play",
-        replay: "Replay",
         summary: { label: "SQL QUERY RUNTIME", text: "About half the wait for one production query." },
       },
     },
@@ -807,7 +802,7 @@ export const site: Site = {
   skills: {
     eyebrow: "05 / TECHNICAL SKILLS",
     heading: "Skills",
-    note: "Select a project to see the skills I used.",
+    note: "Hover or tap a project or a skill to see how they connect.",
     tabs: "Projects",
     projects: [
       {
@@ -833,6 +828,10 @@ export const site: Site = {
       },
     ],
     counted: "{count} SKILLS",
+    usedIn: "Used in {projects}.",
+    and: " and ",
+    usedBy: { one: "{count} PROJECT", many: "{count} PROJECTS" },
+    said: "{name}. {note} {count}.",
     share: "{used} / {all}",
     groups: [
       {
@@ -899,8 +898,6 @@ export const site: Site = {
     place: "Arlington, VA",
     open: "Open to relocation",
     rights: "© 2026 Nikhil Rama Krishna",
-    pause: "Pause",
-    play: "Play",
   },
   nav: {
     label: "Site",

@@ -1,20 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  arriveAt,
   COLUMNS,
+  COUNT,
   elapsedAt,
   END,
+  FADE,
   finishAt,
+  HOLD,
   lessAt,
   litAt,
+  LOOP,
   minuteOf,
   MINUTES,
   progressOf,
   ROWS,
   shimmer,
-  stateAt,
+  shownAt,
   STILL,
-  timeAt,
+  WAIT,
 } from "./runtime.ts";
 
 const near = (a: number, b: number, by = 1e-9) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
@@ -33,19 +38,56 @@ describe("the query's clock", () => {
     assert.equal(elapsedAt(STILL), MINUTES);
   });
 
-  test("the slider puts the clock where its minutes are", () => {
-    for (let minutes = 0; minutes <= 15; minutes += 0.37) {
-      near(timeAt(minutes), 0.25 + minutes * 0.4);
-      near(elapsedAt(timeAt(minutes)), minutes);
-    }
+});
+
+describe("the query's loop", () => {
+  test("fills in the time it always did, holds the finished picture about two and a half seconds, then fades", () => {
+    assert.equal(WAIT, 0.25);
+    assert.equal(COUNT, 6);
+    assert.equal(END, 6.25);
+    assert.equal(HOLD, 2.5);
+    near(LOOP, END + HOLD + FADE);
+    assert.ok(FADE > 0.4 && FADE < 1.2);
   });
 
-  test("the button offers pause while it runs, play while it is stopped, and replay once it is over", () => {
-    assert.equal(stateAt(1, false), "pause");
-    assert.equal(stateAt(1, true), "play");
-    assert.equal(stateAt(END, true), "replay");
-    assert.equal(stateAt(STILL, true), "replay");
-    assert.equal(stateAt(6.24, false), "pause");
+  test("shows all it has lit until the hold is over", () => {
+    for (let t = 0; t <= END + HOLD; t += 0.05) assert.equal(shownAt(t), 1);
+  });
+
+  test("then lets it go, steadily, to nothing", () => {
+    let last = 1;
+    for (let t = END + HOLD; t <= LOOP; t += 0.01) {
+      const shown = shownAt(t);
+      assert.ok(shown <= last + 1e-12 && shown >= 0);
+      last = shown;
+    }
+    near(shownAt(END + HOLD + FADE / 2), 0.5);
+    assert.equal(shownAt(LOOP), 0);
+  });
+
+  test("ends a turn as the next begins, so nothing jumps: nothing lit, no cursor, no words", () => {
+    // The end of a turn: all that was lit has gone.
+    assert.equal(shownAt(LOOP), 0);
+    // The start of the next: nothing has been counted, and the cursor has yet to come in.
+    assert.equal(elapsedAt(0), 0);
+    assert.equal(arriveAt(0), 0);
+    assert.equal(lessAt(elapsedAt(0)), 0);
+    assert.equal(shownAt(LOOP) * arriveAt(LOOP), arriveAt(0) * shownAt(0));
+    for (let j = 0; j < COLUMNS; j++) assert.equal(litAt(progressOf(0, elapsedAt(0)), j), 0);
+  });
+
+  test("brings the cursor in before the count begins", () => {
+    assert.equal(arriveAt(WAIT), 1);
+    assert.equal(arriveAt(3), 1);
+    assert.ok(arriveAt(WAIT / 2) > 0.49 && arriveAt(WAIT / 2) < 0.51);
+  });
+
+  test("stands finished where motion is not welcome: counted, held, nothing fading", () => {
+    assert.ok(STILL > END && STILL < END + HOLD);
+    assert.equal(elapsedAt(STILL), MINUTES);
+    assert.equal(shownAt(STILL), 1);
+    assert.equal(lessAt(elapsedAt(STILL)), 1);
+    assert.equal(finishAt(elapsedAt(STILL)), 1);
   });
 });
 

@@ -3,8 +3,8 @@
  * rewritten, as two rows of dots filling along one scale of minutes. Nothing here draws or touches
  * the page, so Node can run its tests as is. lib/query/board.ts draws from it.
  *
- * The picture has a clock in seconds. It waits a moment, then counts fifteen simulated minutes in
- * six seconds, and stops.
+ * The picture has a clock in seconds. It waits a moment, counts fifteen simulated minutes in six
+ * seconds, holds what it has counted, lets it fade, and starts again. Nobody starts or stops it.
  */
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -18,9 +18,14 @@ export const MINUTES = 15;
 /** The clock waits this long, then takes this long to count the whole scale. */
 export const WAIT = 0.25;
 export const COUNT = 6;
-/** When the clock stops. */
+/** When the count is over. */
 export const END = WAIT + COUNT;
-/** Where the clock stands when motion is not welcome: the count is over. */
+/** The finished picture is held this long, then takes this long to fade before the clock starts again. */
+export const HOLD = 2.5;
+export const FADE = 0.75;
+/** Seconds for one turn of the clock. */
+export const LOOP = END + HOLD + FADE;
+/** Where the clock stands when motion is not welcome: the count is over and held. */
 export const STILL = 7;
 
 /** Simulated minutes gone by at `time` seconds on the clock. */
@@ -28,16 +33,18 @@ export function elapsedAt(time: number): number {
   return clamp((time - WAIT) / COUNT) * MINUTES;
 }
 
-/** The clock's time when `minutes` have gone by: where the slider puts it. */
-export function timeAt(minutes: number): number {
-  return WAIT + minutes * (COUNT / MINUTES);
+/**
+ * How much of what the count has lit is still showing, 0 to 1: all of it until the hold is over,
+ * then less and less, and nothing as the clock starts again. So the turn ends as empty as the
+ * next one begins, and nothing jumps.
+ */
+export function shownAt(time: number): number {
+  return 1 - ease((time - END - HOLD) / FADE);
 }
 
-export type State = "pause" | "play" | "replay";
-
-/** What the button offers: to play it again once it is over, otherwise to stop or go on. */
-export function stateAt(time: number, paused: boolean): State {
-  return time >= END ? "replay" : paused ? "play" : "pause";
+/** How far the scale's cursor has come in at its start, 0 to 1, while the clock waits to count. */
+export function arriveAt(time: number): number {
+  return ease(time / WAIT);
 }
 
 /** The two rows: how many minutes each query runs. The faster is the middle of "7 to 8". */

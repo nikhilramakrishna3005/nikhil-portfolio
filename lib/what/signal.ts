@@ -7,7 +7,7 @@ import {
   follow,
   LAYERS,
   LIGHTS,
-  LINE_END,
+  lineEnd,
   linePacket,
   LINES,
   lineStart,
@@ -28,6 +28,10 @@ import {
  * What is drawn over him at his desk in "What I do": the warm light of his monitor, what is on its
  * screen, the sparks over his keyboard, and the lines that carry packets from the monitor to the
  * panel being shown. The two panels are the page's own text. This says which of them is on.
+ *
+ * The lines leave the middle of the screen's right edge and end just before the panel's words,
+ * spread about the middle of them: its number, its name and its sentence, taken together. They
+ * stop short of the words and never cross any.
  *
  * The picture shows the first panel, then the second, and round again. Pointing at a panel holds
  * it for as long as the pointer is there. Pressing one keeps it, and pressing it again lets the
@@ -74,7 +78,10 @@ export class Signal extends Board<SignalUI> {
   private k = 1;
   private ox = 0;
   private oy = 0;
-  /** Where each panel's top left corner is on the canvas, and whether the panels stand beside the scene. */
+  /**
+   * Where each panel's words are on the canvas: their left edge, and the middle of their height.
+   * And whether the panels stand beside the scene.
+   */
   private ends: [number, number][] = [];
   private pk = 1;
   private beside = false;
@@ -166,13 +173,24 @@ export class Signal extends Board<SignalUI> {
       if (wrap.style.height !== height) wrap.style.height = height;
     }
     this.ends = this.panels.map((panel) => {
+      // The words are the number, the name and the sentence. The line over them is not part of them.
+      const words = Array.from(panel.querySelectorAll<HTMLElement>(".what-meta, h3, .what-text"), (element) =>
+        element.getBoundingClientRect(),
+      );
       const place = panel.getBoundingClientRect();
-      return [place.left - at.left, place.top - at.top];
+      // A panel rises into place as the page brings it in, and nothing says when it has arrived. The
+      // lines end where it comes to rest, so what is left of the rise is taken off.
+      const [, rise = 0] = getComputedStyle(panel).translate.split(" ").map(parseFloat);
+      const y = at.top + (Number.isFinite(rise) ? rise : 0);
+      if (words.length === 0) return [place.left - at.left, place.top + place.height / 2 - y];
+      const top = Math.min(...words.map((word) => word.top));
+      const bottom = Math.max(...words.map((word) => word.bottom));
+      return [Math.min(...words.map((word) => word.left)) - at.left, (top + bottom) / 2 - y];
     });
     // The panel's own design unit: it was drawn 532 wide.
     this.pk = (this.panels[0]?.getBoundingClientRect().width ?? 0) / 532 || this.k;
     // The lines only run where the panels stand to the right of the monitor, clear of it.
-    const out = this.ox + (lineStart(0)[0] + 60) * this.k;
+    const out = this.ox + (MONITOR.x + MONITOR.width + 26) * this.k;
     this.beside = this.ends.length === 2 && this.ends.every(([x]) => x > out);
     wrap.style.setProperty("--k", this.k.toFixed(5));
     wrap.style.setProperty("--mx", `${(this.ox + MONITOR.x * this.k).toFixed(2)}px`);
@@ -273,8 +291,9 @@ export class Signal extends Board<SignalUI> {
     const second = on > 0.5;
     const stroke = tones.light ? css(tones.ink, 0.5) : second ? css(LINE_GOLD, 0.37) : css(tones.red, 0.35);
     const glow = second ? tones.glowGold : tones.glowRed;
-    const endX = mix(ends[0][0], ends[1][0], on) - LINE_END.before * this.pk;
-    const endY = mix(ends[0][1], ends[1][1], on) + LINE_END.down * this.pk;
+    // Between two panels the lines are part of the way from one's words to the other's.
+    const left = mix(ends[0][0], ends[1][0], on);
+    const middle = mix(ends[0][1], ends[1][1], on);
 
     c.save();
     c.globalAlpha = shown;
@@ -283,7 +302,7 @@ export class Signal extends Board<SignalUI> {
     for (let j = 0; j < LINES; j++) {
       const [sx, sy] = lineStart(j);
       const from: [number, number] = [this.ox + sx * k, this.oy + sy * k];
-      const to: [number, number] = [endX, endY + j * LINE_END.apart * this.pk];
+      const to = lineEnd(j, left, middle, this.pk);
       c.beginPath();
       for (let n = 0; n <= 36; n++) c.lineTo(...onLine(j, n / 36, from, to, 11 * k));
       c.stroke();

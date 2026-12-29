@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { carries, follow, LAYERS, linePacket, LINES, lineStart, node, onLine, packet, pulseAt, shownAt, spark, sweep } from "./cycle.ts";
+import {
+  carries,
+  follow,
+  LAYERS,
+  lineEnd,
+  linePacket,
+  LINES,
+  lineStart,
+  MONITOR,
+  node,
+  onLine,
+  packet,
+  pulseAt,
+  screenEdge,
+  shownAt,
+  spark,
+  sweep,
+} from "./cycle.ts";
 
 describe("shownAt", () => {
   test("shows the first panel for the first part of the loop", () => {
@@ -96,10 +113,35 @@ describe("the lines to the panel", () => {
   const from: [number, number] = [100, 200];
   const to: [number, number] = [300, 500];
 
-  test("are six, leaving the monitor 11 apart", () => {
+  test("are six, leaving the screen's right edge 11 apart, as many above its middle as below", () => {
     assert.equal(LINES, 6);
-    assert.deepEqual(lineStart(0), [1208, 403]);
-    assert.deepEqual(lineStart(5), [1208, 458]);
+    const middle = screenEdge(MONITOR.height / 2);
+    for (let j = 0; j < LINES / 2; j++) {
+      const above = lineStart(j);
+      const below = lineStart(LINES - 1 - j);
+      assert.ok(Math.abs((above[0] + below[0]) / 2 - middle[0]) < 1e-9);
+      assert.ok(Math.abs((above[1] + below[1]) / 2 - middle[1]) < 1e-9);
+    }
+    for (let j = 1; j < LINES; j++) assert.ok(Math.abs(lineStart(j)[1] - lineStart(j - 1)[1] - 11) < 1e-9);
+  });
+
+  test("leave from the screen's edge itself, which leans", () => {
+    assert.deepEqual(screenEdge(0), [MONITOR.x + MONITOR.width, MONITOR.y + MONITOR.skewY * MONITOR.width]);
+    const top = screenEdge(0);
+    const bottom = screenEdge(MONITOR.height);
+    for (let j = 0; j < LINES; j++) {
+      const [x, y] = lineStart(j);
+      const share = (y - top[1]) / (bottom[1] - top[1]);
+      assert.ok(share > 0.35 && share < 0.65);
+      assert.ok(Math.abs(x - (top[0] + (bottom[0] - top[0]) * share)) < 1e-9);
+    }
+  });
+
+  test("end before the words, spread evenly about the middle of them", () => {
+    const ends = Array.from({ length: LINES }, (_, j) => lineEnd(j, 1000, 300, 0.7));
+    for (const [x] of ends) assert.ok(Math.abs(x - (1000 - 22 * 0.7)) < 1e-9);
+    for (let j = 0; j < LINES / 2; j++) assert.ok(Math.abs((ends[j][1] + ends[LINES - 1 - j][1]) / 2 - 300) < 1e-9);
+    for (let j = 1; j < LINES; j++) assert.ok(Math.abs(ends[j][1] - ends[j - 1][1] - 5 * 0.7) < 1e-9);
   });
 
   test("start and end exactly where they are told to", () => {
@@ -111,13 +153,16 @@ describe("the lines to the panel", () => {
     }
   });
 
-  test("bow apart in the middle, the first up and the last down", () => {
+  test("bow apart in the middle, the first as far up as the last is down", () => {
     const first = onLine(0, 0.5, from, to, 11);
+    const third = onLine(2, 0.5, from, to, 11);
     const fourth = onLine(3, 0.5, from, to, 11);
     const last = onLine(5, 0.5, from, to, 11);
-    assert.deepEqual(fourth, [200, 350]);
-    assert.ok(Math.abs(first[1] - (350 - 33)) < 1e-9);
-    assert.ok(Math.abs(last[1] - (350 + 22)) < 1e-9);
+    assert.ok(Math.abs(first[1] - (350 - 27.5)) < 1e-9);
+    assert.ok(Math.abs(last[1] - (350 + 27.5)) < 1e-9);
+    assert.ok(Math.abs(third[1] - (350 - 5.5)) < 1e-9);
+    assert.ok(Math.abs(fourth[1] - (350 + 5.5)) < 1e-9);
+    assert.equal(first[0], 200);
   });
 
   test("send a packet down each five times a loop, each a little after the one before", () => {

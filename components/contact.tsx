@@ -1,5 +1,5 @@
 import { Arrow } from "@/components/arrow";
-import { ContactPause, ContactPicture } from "@/components/contact-picture";
+import { ContactPicture } from "@/components/contact-picture";
 import { CopyEmail } from "@/components/copy-email";
 import { Eyebrow } from "@/components/eyebrow";
 import { ids, site } from "@/content/site";
@@ -10,7 +10,7 @@ import { ids, site } from "@/content/site";
  * this is. Sizes and positions are set in app/globals.css under "Contact".
  */
 export function Contact() {
-  const { eyebrow, heading, picture, links, profiles, place, open, rights, pause, play, ...copy } = site.contact;
+  const { eyebrow, heading, picture, links, profiles, place, open, rights, ...copy } = site.contact;
   const { email, resume } = site;
 
   return (
@@ -47,7 +47,6 @@ export function Contact() {
           <p>
             {place} <span aria-hidden="true">·</span> {open}
           </p>
-          <ContactPause pause={pause} play={play} />
           <p>{rights}</p>
         </footer>
       </div>

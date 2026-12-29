@@ -80,18 +80,37 @@ export function sweep(t: number): { x: number; y: number; strength: number } {
 
 /** How many lines run from the monitor to the panel. */
 export const LINES = 6;
-/** Where line `j` leaves the monitor. */
-export const lineStart = (j: number): [number, number] => [1208, 403 + j * 11];
-/** How far before the panel's edge the lines end, where down the panel, and how far apart they end. */
-export const LINE_END = { before: 22, down: 76, apart: 5 };
+/** How far apart the lines leave the monitor. */
+export const LINE_GAP = 11;
+/** Line `j`'s place in the bundle: 0 is its middle, the first line as far above it as the last is below. */
+export const fan = (j: number) => j - (LINES - 1) / 2;
+
+/** The point `y` down the right edge of the monitor's screen, which leans as the screen does. */
+export function screenEdge(y: number): [number, number] {
+  return [MONITOR.x + MONITOR.width + MONITOR.skewX * y, MONITOR.y + MONITOR.skewY * MONITOR.width + y];
+}
+
+/** Where line `j` leaves the monitor: on its screen's right edge, the six spread evenly about the middle of it. */
+export const lineStart = (j: number): [number, number] => screenEdge(MONITOR.height / 2 + fan(j) * LINE_GAP);
+
+/**
+ * Where the lines end: this far before the panel's text, and this far apart, spread evenly about
+ * the middle of the text's height. Both are in the panel's own units.
+ */
+export const LINE_END = { before: 22, apart: 5 };
+
+/** Where line `j` ends, for a text whose left edge and middle are at `left` and `middle`. `unit` is one unit of the panel. */
+export function lineEnd(j: number, left: number, middle: number, unit: number): [number, number] {
+  return [left - LINE_END.before * unit, middle + fan(j) * LINE_END.apart * unit];
+}
 
 /**
  * The point `q` of the way along line `j`, which runs from `from` to `to`: straight across, eased
- * down, and bowed apart from the other lines in the middle. `bow` is 11 design units at the
- * picture's own scale.
+ * down, and bowed apart from the other lines in the middle, as far above the bundle's middle as
+ * below it. `bow` is 11 design units at the picture's own scale.
  */
 export function onLine(j: number, q: number, from: [number, number], to: [number, number], bow: number): [number, number] {
-  return [mix(from[0], to[0], q), mix(from[1], to[1], smooth(q)) + Math.sin(q * Math.PI) * (j - 3) * bow];
+  return [mix(from[0], to[0], q), mix(from[1], to[1], smooth(q)) + Math.sin(q * Math.PI) * fan(j) * bow];
 }
 
 /** How far along line `j` its packet is, at `t` of the loop. */
