@@ -1,21 +1,11 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { motionOK } from "@/lib/motion";
-import { defaultTheme, readTheme, setTheme, subscribeToTheme, type Theme } from "@/lib/theme";
-
-/** Fades from one theme to the other where the browser can and motion is welcome. Otherwise it just switches. */
-function switchTheme(theme: Theme) {
-  if (document.startViewTransition && window.matchMedia(motionOK).matches) {
-    document.startViewTransition(() => setTheme(theme));
-  } else {
-    setTheme(theme);
-  }
-}
+import { defaultTheme, otherTheme, readTheme, subscribeToTheme, switchTheme } from "@/lib/theme";
 
 export function ThemeToggle() {
   const theme = useSyncExternalStore(subscribeToTheme, readTheme, () => defaultTheme);
-  const next = theme === "dark" ? "light" : "dark";
+  const next = otherTheme(theme);
 
   return (
     <button type="button" onClick={() => switchTheme(next)} className="quiet-link cursor-pointer">

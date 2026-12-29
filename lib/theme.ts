@@ -19,6 +19,24 @@ export function setTheme(theme: Theme) {
   }
 }
 
+/** The other theme. */
+export function otherTheme(theme: Theme): Theme {
+  return theme === "dark" ? "light" : "dark";
+}
+
+/**
+ * Changes the theme as a short cross-fade of the whole page, where the browser can and motion is
+ * welcome. Otherwise it just switches. Every control that changes the theme goes through here, so
+ * they all change it the same way. Nothing on the page is built again: only the colours change.
+ */
+export function switchTheme(theme: Theme) {
+  if (document.startViewTransition && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+    document.startViewTransition(() => setTheme(theme));
+  } else {
+    setTheme(theme);
+  }
+}
+
 export function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });

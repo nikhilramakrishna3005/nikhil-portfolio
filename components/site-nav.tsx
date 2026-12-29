@@ -3,8 +3,9 @@ import { pages, site } from "@/content/site";
 import type { MenuGroup } from "@/lib/nav/menu";
 
 /**
- * A page's navigation: a slim bar and the Cmd+K menu. On the home page the bar comes in once the
- * hero has gone. On any other page it is there from the start, and begins with the way back home.
+ * A page's navigation: the glass bar, with the theme's pull cord, and the Cmd+K menu. On the home
+ * page the bar comes in once the hero has gone. On any other page it is there from the start, and
+ * begins with the way back home.
  * This gathers what both list from content/site.ts and hands it to SiteBar, which runs in the
  * browser. Sizes and looks are set in app/globals.css under "Navigation".
  *
@@ -12,7 +13,7 @@ import type { MenuGroup } from "@/lib/nav/menu";
  * a place on the page they are shown on.
  */
 export function SiteNav({ page }: { page: string }) {
-  const { menu, sections, home, projects, label, top } = site.nav;
+  const { menu, sections, home, projects, label, top, monogram, theme } = site.nav;
   const { chapters, more } = site.projects;
   const atHome = page === pages.home;
 
@@ -21,7 +22,7 @@ export function SiteNav({ page }: { page: string }) {
     ...(atHome ? [] : [{ ...home, kind: "back" as const }]),
     ...sections.filter((section) => atHome || !section.work).map(({ label, href, room }) => ({ label, href, room })),
     { ...projects, kind: "page" as const, current: page === projects.href },
-    { label: site.resume.label, href: site.resume.href, kind: "page" as const, room: "some" as const },
+    { label: site.resume.label, href: site.resume.href, kind: "page" as const, room: "some" as const, out: true },
   ];
 
   const groups: MenuGroup[] = [
@@ -53,5 +54,17 @@ export function SiteNav({ page }: { page: string }) {
     },
   ];
 
-  return <SiteBar page={page} label={label} top={top} links={links} menu={menu} email={site.email.label} groups={groups} />;
+  return (
+    <SiteBar
+      page={page}
+      label={label}
+      top={top}
+      monogram={monogram}
+      links={links}
+      menu={menu}
+      theme={theme}
+      email={site.email.label}
+      groups={groups}
+    />
+  );
 }

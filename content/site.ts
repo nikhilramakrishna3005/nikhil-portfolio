@@ -121,6 +121,10 @@ export type NavCopy = {
   label: string;
   /** His name, which leads to the top of the home page. */
   top: Link;
+  /** His name in three letters, which stands for it while the bar is small. */
+  monogram: string;
+  /** What the pull cord is called on each theme: it names the theme it changes to. */
+  theme: { toLight: string; toDark: string };
   /** The way back home, shown on every other page. */
   home: Link;
   /** The home page's sections the bar lists, in page order. The one being read is marked. */
@@ -902,6 +906,8 @@ export const site: Site = {
   nav: {
     label: "Site",
     top: { label: "Nikhil Rama Krishna", href: pages.home },
+    monogram: "NRK",
+    theme: { toLight: "Switch to light mode", toDark: "Switch to dark mode" },
     home: { label: "Home", href: pages.home },
     sections: [
       { label: "Featured", href: sections.featured.href, work: true },

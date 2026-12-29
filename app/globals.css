@@ -174,7 +174,8 @@
      * The sections under the hero were designed on a screen 1600 by 900, and are laid out in that
      * screen's units: --u is one of them. It grows with the screen until either side of the design
      * is full, so a whole section always fits a wide screen. --page-side is the room left over on
-     * each side of the design where the screen is wider than 16 to 9. --bar is the bar's height.
+     * each side of the design where the screen is wider than 16 to 9. --bar is the room each section
+     * keeps at its top for the bar.
      */
     --u: calc(min(100vw, 177.78svh) / 1600);
     --page-side: calc((100vw - 1600 * var(--u)) / 2);
@@ -5660,10 +5661,13 @@
 }
 
 /*
- * Navigation. A bar fixed to the top of the screen, which SiteBar brings in once the hero has
- * gone: his name, the sections, the projects page and the resume, on the page's own colour over a
- * hairline. The section being read is marked with a red line. Below 900px the links are a list
- * that the Menu button opens. The Cmd+K menu is a dialog of its own.
+ * Navigation. One glass surface fixed to the top of the screen, which SiteBar brings in once the
+ * hero has gone. It has two shapes, and the scroll chooses between them. Opened out it is a bar as
+ * wide as the screen: his name, the sections, the projects page and the resume, over a hairline,
+ * with a red line under the section being read and a thin one that shows how far down the page
+ * is. Drawn in it is a capsule in the middle of the screen: his name in three letters and a Menu
+ * button. The theme's pull cord hangs from its right edge in both. Below 1000px the links are a
+ * list that the menu button opens. The Cmd+K menu is a dialog of its own.
  */
 /*
  * The projects page keeps --rail free on either side, so it stays centred, and so does the page's
@@ -5676,9 +5680,9 @@
 }
 
 /*
- * The profile icons: GitHub over LinkedIn, fixed at the foot of the screen on the left, in line with
- * the bar's left edge. They come in once the hero has gone, and turn red under the pointer. Only on
- * screens where the sections leave --rail for them. The projects page has them too, from the start.
+ * The profile icons: GitHub over LinkedIn, fixed at the foot of the screen on the left, in the
+ * margin beside the sections. They come in once the hero has gone, and turn red under the pointer.
+ * Only on screens where the sections leave --rail for them. The projects page has them too, from the start.
  */
 @layer components {
   .side-links {
@@ -5687,7 +5691,7 @@
 
   @media (min-width: 1024px) {
     .side-links {
-      /* The bar's own edge on wide screens. Each link's target reaches --pad past its icon. */
+      /* The page's edge to the icons. Each link's target reaches --pad past its icon. */
       --gutter: clamp(1.5rem, 2.8vw, 2.5rem);
       --icon: 1.375rem;
       --pad: 0.6875rem;
@@ -5753,28 +5757,129 @@
   }
 }
 
+/* The colours the pull cord is shaded with, registered so a change of theme glides from one set to the other. */
+@property --cord-spark {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cord-light {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cord-body {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cord-shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cord-deep {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cord-rim {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cord-icon {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --cord-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 @layer components {
   .site-bar {
-    /* The page's edge to his name, and to the last link, which ends where the sections' content does. */
-    --lead-in: 1.25rem;
-    --lead-out: 1.25rem;
+    /*
+     * The page's side margin, as the sections under the hero set theirs at each width. His name
+     * starts on it and the last link ends on it, so the bar's words are as wide as what is under it.
+     */
+    --lead: max(1.25rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --safe-top: env(safe-area-inset-top, 0px);
+    /* Opened out: the bar's height. Drawn in: the capsule's size, and how far under the top of the screen it floats. */
+    --open-h: 62px;
+    --shut-w: 242px;
+    --shut-h: 56px;
+    --shut-top: 10px;
+    /* In the capsule: the Menu button, and his name in three letters. */
+    --pill-w: 98px;
+    --pill-h: 39px;
+    --monogram: 1rem;
+    /*
+     * The cord. Its ball, the icon on it, and for each shape of the bar where the cord starts,
+     * how long it hangs at rest and how far in from the bar's right edge its 48 pixels are.
+     */
+    --ball: 32px;
+    --icon: 20px;
+    --cord-top: calc(28px + var(--safe-top));
+    --cord-rest: 40px;
+    /*
+     * The ball hangs in the page's margin, --cord-gap clear of where the last link ends, so it is
+     * beside what is on the page and not over it. Where the margin is too narrow for that it
+     * stays --cord-edge from the side of the screen, and the last link ends short of it.
+     */
+    --cord-gap: 13px;
+    --cord-edge: 3px;
+    --cord-right: max(var(--cord-edge), var(--lead) - var(--ball) / 2 - 24px - var(--cord-gap));
+    --row-end: max(var(--lead), var(--cord-right) + 24px + var(--ball) / 2 + var(--cord-gap));
+    /* The curve the two edges move on. */
+    --morph: cubic-bezier(0.22, 0.75, 0.19, 1);
+    /* The glass: the ground, let through. A hairline, and a lighter one for the capsule's top edge. */
+    --glass: color-mix(in srgb, var(--ground) 79%, transparent);
+    --hair: rgb(255 255 255 / 0.13);
+    --shine: rgb(255 255 255 / 0.26);
+    --open-shadow: 0 8px 26px rgb(0 0 0 / 0.13);
+    --shut-shadow: 0 8px 24px rgb(0 0 0 / 0.19);
+    /* The resume, and what it and the projects page turn under the pointer. */
+    --resume: var(--gold);
+    --resume-hover: var(--number);
+    --pages-hover: var(--gold);
+    /* The two lines on the Menu button. */
+    --open-mark: var(--action);
     position: fixed;
     inset: 0 0 auto;
     z-index: 40;
-    background: var(--ground);
-    /* The hairline under it: the rule, held back, so it closes the bar without cutting the page. */
-    box-shadow: 0 1px color-mix(in srgb, var(--rule) 58%, transparent);
+    /* The row inside the glass is laid out across this, whatever width the glass has. */
+    container-type: inline-size;
+    /* Only the glass, the cord and the list take the pointer: the page under the rest stays in reach. */
+    pointer-events: none;
     visibility: hidden;
-    opacity: 0;
-    translate: 0 -0.75rem;
+  }
+
+  [data-theme="light"] .site-bar {
+    --glass: color-mix(in srgb, var(--ground) 81%, transparent);
+    --hair: color-mix(in srgb, var(--ink) 16%, transparent);
+    --open-shadow: 0 6px 20px color-mix(in srgb, var(--ink) 7%, transparent);
+    --shut-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 18%, transparent);
+    /* On paper the resume is the tomato. It is 3.1:1 there, which small text needs more than. */
+    --resume: var(--action);
+    --resume-hover: var(--ink);
+    --pages-hover: var(--action);
+    --open-mark: var(--ground);
   }
 
   /* Whatever has the keyboard's focus can be seen. */
   .site-bar[data-shown="true"],
   .site-bar:has(:focus-visible) {
     visibility: visible;
-    opacity: 1;
-    translate: none;
   }
 
   .site-bar :focus-visible {
@@ -5783,37 +5888,170 @@
     box-shadow: none;
   }
 
+  /*
+   * The glass. It is the one thing that changes shape: its width, its height, its corners and how
+   * far it floats under the top of the screen. It stays in the middle, so its two edges move in
+   * and out together. It comes and goes by its own opacity, not the bar's, so what is behind it
+   * stays blurred while it fades.
+   *
+   * It is laid out from the middle of the screen and moved back by half its own width. So while
+   * its width changes, its place in the layout does not: a transform does the centring, and the
+   * browser has no layout shift to count.
+   */
+  .site-bar-glass {
+    position: relative;
+    left: 50%;
+    /* Over the list a narrow screen opens under it, so the ball hangs in front of the list. */
+    z-index: 1;
+    width: 100%;
+    height: calc(var(--open-h) + var(--safe-top));
+    border-radius: 0;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(155%);
+    backdrop-filter: blur(22px) saturate(155%);
+    box-shadow: var(--open-shadow);
+    pointer-events: auto;
+    opacity: 0;
+    translate: -50% -0.75rem;
+  }
+
+  .site-bar[data-shown="true"] .site-bar-glass,
+  .site-bar:has(:focus-visible) .site-bar-glass {
+    opacity: 1;
+    translate: -50% 0;
+  }
+
+  .site-bar[data-state="compact"] .site-bar-glass {
+    width: min(var(--shut-w), 100% - 1rem);
+    height: var(--shut-h);
+    margin-top: calc(var(--shut-top) + var(--safe-top));
+    border-radius: 40px;
+    box-shadow: var(--shut-shadow);
+  }
+
+  .site-bar-glass::before,
+  .site-bar-glass::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+  }
+
+  /* Opened out: a hairline along its foot. */
+  .site-bar-glass::before {
+    inset: auto 0 0;
+    height: 1px;
+    background: var(--hair);
+  }
+
+  /* Drawn in: a thin edge all round, lighter along the top, and a faint light across the glass. */
+  .site-bar-glass::after {
+    inset: 0;
+    border: 1px solid var(--hair);
+    border-top-color: var(--shine);
+    border-radius: inherit;
+    background: linear-gradient(165deg, rgb(255 255 255 / 0.05), transparent 70%);
+    opacity: 0;
+  }
+
+  .site-bar[data-state="compact"] .site-bar-glass::before {
+    opacity: 0;
+  }
+
+  .site-bar[data-state="compact"] .site-bar-glass::after {
+    opacity: 1;
+  }
+
+  /* What is in the glass is cut to its shape. The cord is not in here: nothing cuts it. */
+  .site-bar-clip {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    overflow: clip;
+  }
+
+  /*
+   * Opened out. The row is as wide as the screen and stands in the middle of the glass, so its
+   * words are where they belong on the page whatever width the glass has: the glass closes over
+   * them and opens on them, and they never move, wrap or change size.
+   */
+  .site-bar-mid {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 100%;
+    /* The middle of the glass, reached by a transform, as the glass's own centring is. */
+    translate: 50% 0;
+  }
+
   .site-bar-row {
+    position: absolute;
+    top: calc(50% + var(--safe-top) / 2);
+    left: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1.5rem;
-    height: var(--bar);
-    padding-inline: var(--lead-in) var(--lead-out);
+    gap: 0.75rem;
+    width: 100vw;
+    width: 100cqw;
+    height: var(--open-h);
+    padding-inline: var(--lead) var(--row-end);
+    translate: -50% -50%;
   }
 
-  /* His name leads back to the top. */
-  .site-bar-name {
+  .site-bar[data-state="compact"] .site-bar-row {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  /* His name leads back to the top. The square after it is the full stop of the page's headings. */
+  .site-bar-name,
+  .site-bar-monogram {
+    display: flex;
+    align-items: baseline;
+    padding-block: 0.5rem;
     font-family: var(--font-display);
-    font-size: clamp(0.9375rem, 16 * var(--u), 1.125rem);
     font-stretch: 125%;
     font-weight: 700;
     letter-spacing: -0.02em;
-    line-height: var(--bar);
+    line-height: 1;
     white-space: nowrap;
   }
 
-  /* The row of links needs 900px. Below that they are in the list. */
+  .site-bar-name {
+    font-size: clamp(0.8125rem, 3.5vw, 1rem);
+  }
+
+  .site-bar-name::after,
+  .site-bar-monogram::after {
+    content: "";
+    flex: none;
+    width: 5px;
+    height: 5px;
+    margin-inline-start: 3px;
+    background: var(--action);
+  }
+
+  /* The row of links needs 1000px. Below that they are in the list. */
   .site-bar-links {
     display: none;
-    gap: clamp(1.1rem, 2.8vw, 3.25rem);
+    align-items: center;
+    gap: 3px;
   }
+
+  .site-bar-tools,
+  .site-bar-pages {
+    display: flex;
+    align-items: center;
+  }
+
+
 
   .site-bar-link {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    height: var(--bar);
+    height: 2.75rem;
+    padding-inline: clamp(10px, 1.1vw, 19px);
     color: var(--soft);
     font-size: clamp(0.875rem, 15.5 * var(--u), 1.0625rem);
     font-weight: 500;
@@ -5821,57 +6059,361 @@
   }
 
   .site-bar-link:hover,
+  .site-bar-link[aria-current],
   .site-bar-sheet-link:hover {
     color: var(--ink);
   }
 
-  /* The section being read: its name in full colour, and the red line under it, as wide as the name. */
-  .site-bar-link span {
-    position: relative;
+  /*
+   * The projects page and the resume stand apart on the right. On a narrow screen only the resume
+   * is in the bar, and the projects page is in the list.
+   */
+  .site-bar-pages {
+    --between: clamp(12px, 1.5vw, 27px);
   }
 
-  .site-bar-link[aria-current] {
+  .site-bar-pages .site-bar-link {
+    position: relative;
+    padding-inline: 0.25rem;
     color: var(--ink);
   }
 
-  .site-bar-link[aria-current] span::after {
-    content: "";
+  .site-bar-pages .site-bar-link:hover {
+    color: var(--pages-hover);
+  }
+
+  .site-bar-pages [data-out] .site-bar-link {
+    gap: 0.5rem;
+    color: var(--resume);
+  }
+
+  .site-bar-pages [data-out] .site-bar-link:hover {
+    color: var(--resume-hover);
+  }
+
+  .site-bar-pages li:not([data-out]) {
+    display: none;
+  }
+
+  /* The button that opens the list: two lines, which close to one while it is open. */
+  .site-bar-burger {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .site-bar-burger-mark {
+    box-sizing: content-box;
+    width: 20px;
+    height: 6px;
+    border-block: 1.5px solid currentColor;
+  }
+
+  .site-bar-burger[aria-expanded="true"] .site-bar-burger-mark {
+    height: 0;
+    border-bottom: 0;
+  }
+
+  /*
+   * The section being read: one red line on the bar's foot, as wide as the link's words. SiteBar
+   * sets where it is and how wide, and it slides from one link to the next.
+   */
+  .site-bar-mark {
     position: absolute;
-    inset: auto 0 calc(-0.72em - 1px);
+    bottom: 0;
+    left: 0;
+    width: 0;
     height: 2px;
     background: var(--action);
+    box-shadow: 0 -2px 10px color-mix(in srgb, var(--action) 40%, transparent);
+    opacity: 0;
+    pointer-events: none;
   }
 
-  .site-bar-menu {
+  .site-bar-mark[data-on="true"] {
+    opacity: 1;
+  }
+
+  /* How far down the page is: a line along the bar's foot, which SiteBar draws out from the left. */
+  .site-bar-progress {
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    background: var(--action);
+    opacity: 0.48;
+    transform-origin: 0 50%;
+    scale: 0 1;
+    pointer-events: none;
+  }
+
+  .site-bar[data-state="compact"] .site-bar-progress {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  /* Drawn in: his name in three letters, and the button that opens the bar out again. */
+  .site-bar-mini {
+    position: absolute;
+    top: 50%;
+    left: 24px;
     display: flex;
     align-items: center;
-    gap: 0.625rem;
-    height: 2.75rem;
-    margin-inline-end: -0.5rem;
-    padding-inline: 0.5rem;
-    color: var(--ink);
+    gap: 12px;
+    translate: 0 -50%;
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  .site-bar[data-state="compact"] .site-bar-mini {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .site-bar-monogram {
+    font-size: var(--monogram);
+    letter-spacing: -0.04em;
+  }
+
+  .site-bar-open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: var(--pill-w);
+    height: var(--pill-h);
+    border-radius: calc(var(--pill-h) / 2);
+    background: var(--ink);
+    color: var(--ground);
     font-size: 0.9375rem;
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
   }
 
-  /* Two short lines, which close to one while the list is open. */
-  .site-bar-menu-mark {
-    width: 1.125rem;
-    height: 0.5rem;
-    border-block: 2px solid var(--action);
+  .site-bar-open-mark {
+    box-sizing: content-box;
+    width: 16px;
+    height: 5px;
+    border-block: 2px solid var(--open-mark);
   }
 
-  .site-bar-menu[aria-expanded="true"] .site-bar-menu-mark {
+  /*
+   * The theme's pull cord: a cap in the bar, a cord, and a ball on its end with the theme it
+   * changes to. Its 48 pixels of width are all that takes the pointer. It rides the bar's right
+   * edge, and what moves it is a transform: where it hangs from, how long it is at rest, and the
+   * pull, which ThemeCord sets on .site-bar-cord-hang.
+   *
+   * Its seat is as wide as the glass and moved along by its own width, which puts the seat's
+   * corner on the glass's right edge by a transform too, wherever that edge is.
+   */
+  .site-bar-seat {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: 100%;
     height: 0;
-    border-bottom: 0;
+    translate: 100% 0;
+    pointer-events: none;
   }
 
+  .site-bar-cord {
+    /* Gold, lit from the upper left: its brightest point, its light side, itself, its shaded side and its darkest. */
+    --cord-spark: color-mix(in srgb, var(--gold) 30%, white);
+    --cord-light: color-mix(in srgb, var(--gold) 62%, white);
+    --cord-body: var(--gold);
+    --cord-shade: color-mix(in srgb, var(--gold) 66%, black);
+    --cord-deep: color-mix(in srgb, var(--gold) 48%, black);
+    --cord-rim: color-mix(in srgb, var(--gold) 55%, white);
+    --cord-icon: color-mix(in srgb, var(--gold) 22%, black);
+    --cord-glow: color-mix(in srgb, var(--gold) 34%, transparent);
+    /* The ball's edge, the shade under it, the shadow it throws and its glow: at rest, and under the pointer. */
+    --ball-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--cord-spark) 40%, transparent), inset 0 -3px 5px color-mix(in srgb, var(--cord-deep) 30%, transparent),
+      0 4px 9px rgb(0 0 0 / 0.45), 0 0 22px var(--cord-glow);
+    --ball-lit:
+      inset 0 0 0 1px rgb(255 255 255 / 0.4), inset 0 -3px 5px transparent, 0 3px 9px rgb(0 0 0 / 0.33),
+      0 0 26px color-mix(in srgb, var(--gold) 60%, transparent);
+    position: absolute;
+    top: 0;
+    left: -48px;
+    width: 48px;
+    height: calc(var(--cord-rest) + var(--ball) - 7px);
+    border-radius: 24px;
+    translate: calc(-1 * var(--cord-right)) var(--cord-top);
+    color: var(--cord-icon);
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    /* The cord is drawn live through a change of theme, so the ball is never seen in two places. */
+    view-transition-name: theme-cord;
+  }
+
+  /* Forest on paper: no gold, and no glow. */
+  [data-theme="light"] .site-bar-cord {
+    --cord-spark: color-mix(in srgb, var(--gold) 76%, white);
+    --cord-light: color-mix(in srgb, var(--gold) 88%, white);
+    --cord-shade: color-mix(in srgb, var(--gold) 62%, black);
+    --cord-deep: color-mix(in srgb, var(--gold) 55%, black);
+    --cord-rim: color-mix(in srgb, var(--gold) 62%, black);
+    --cord-icon: var(--ground);
+    --cord-glow: transparent;
+    --ball-shadow:
+      inset 0 1px 2px rgb(255 255 255 / 0.55), inset 0 -3px 5px transparent, 0 4px 11px color-mix(in srgb, var(--cord-deep) 30%, transparent),
+      0 0 22px transparent;
+    --ball-lit:
+      inset 0 1px 2px rgb(255 255 255 / 0.65), inset 0 -3px 5px transparent, 0 6px 14px color-mix(in srgb, var(--cord-deep) 42%, transparent),
+      0 0 26px transparent;
+  }
+
+  .site-bar-cord:active {
+    cursor: grabbing;
+  }
+
+  .site-bar-cord * {
+    pointer-events: none;
+  }
+
+  .site-bar[data-state="compact"] .site-bar-cord {
+    --cord-top: 24px;
+    --cord-rest: 36px;
+    --cord-right: 5px;
+  }
+
+  /* The cap the cord comes out of. */
+  .site-bar-cord::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 17px;
+    z-index: 1;
+    width: 14px;
+    height: 6px;
+    border-radius: 2px 2px 7px 7px;
+    background: linear-gradient(90deg, var(--cord-deep), var(--cord-spark), var(--cord-shade));
+    box-shadow: 0 -1px 3px rgb(0 0 0 / 0.55);
+  }
+
+  /* The cord is longer than it shows. This cuts it off at the cap, and cuts nothing else. */
+  .site-bar-cord-run {
+    position: absolute;
+    top: 3px;
+    left: 0;
+    width: 100%;
+    height: 1px;
+    clip-path: inset(0 -120px -480px -120px);
+  }
+
+  .site-bar-cord-rest,
+  .site-bar-cord-hang {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  /* How long the cord hangs at rest. */
+  .site-bar-cord-rest {
+    translate: 0 var(--cord-rest);
+  }
+
+  .site-bar-cord-line {
+    position: absolute;
+    bottom: 0;
+    left: 23px;
+    width: 2px;
+    height: 260px;
+    background: linear-gradient(90deg, var(--cord-shade), var(--cord-light));
+    box-shadow: 1px 0 3px rgb(0 0 0 / 0.33);
+  }
+
+  .site-bar-cord-ball {
+    position: absolute;
+    top: -12px;
+    left: calc(50% - var(--ball) / 2);
+    display: grid;
+    place-items: center;
+    width: var(--ball);
+    height: var(--ball);
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 34% 20%,
+      var(--cord-spark) 0,
+      var(--cord-light) 22%,
+      var(--cord-body) 57%,
+      var(--cord-shade) 84%,
+      var(--cord-rim)
+    );
+    box-shadow: var(--ball-shadow);
+  }
+
+  /* A hand on it, or the pointer: the gold glows more. On paper the shadow deepens. */
+  .site-bar-cord:active .site-bar-cord-ball {
+    box-shadow: var(--ball-lit);
+  }
+
+  @media (hover: hover) {
+    .site-bar-cord:hover .site-bar-cord-ball {
+      box-shadow: var(--ball-lit);
+    }
+  }
+
+  /* The ball's own little cap, where the cord goes in. */
+  .site-bar-cord-ball::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 10px;
+    height: 5px;
+    border-radius: 4px 4px 0 0;
+    background: linear-gradient(90deg, var(--cord-deep), var(--cord-spark), var(--cord-shade));
+  }
+
+  /* The theme the cord changes to: a sun on the dark theme, a moon on the light. */
+  .site-bar-cord-ball svg {
+    grid-area: 1 / 1;
+    width: var(--icon);
+    height: var(--icon);
+  }
+
+  .site-bar-cord-moon,
+  [data-theme="light"] .site-bar-cord-sun {
+    opacity: 0;
+  }
+
+  [data-theme="light"] .site-bar-cord-moon {
+    opacity: 1;
+  }
+
+  /* Through a change of theme the cord is shown as it is, not as a picture of what it was. */
+  ::view-transition-group(theme-cord) {
+    animation: none;
+  }
+
+  ::view-transition-old(theme-cord) {
+    display: none;
+  }
+
+  ::view-transition-new(theme-cord) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  /* The list a narrow screen opens under the bar: the same glass. Its lines stop short of the cord. */
   .site-bar-sheet {
-    padding: 0.25rem var(--lead-out) 1rem var(--lead-in);
-    border-top: 1px solid color-mix(in srgb, var(--rule) 58%, transparent);
-    background: var(--ground);
+    padding: 0.25rem calc(var(--cord-right) + 48px + 0.5rem) 1rem var(--lead);
+    border-bottom: 1px solid var(--hair);
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(155%);
+    backdrop-filter: blur(22px) saturate(155%);
+    box-shadow: var(--open-shadow);
+    pointer-events: auto;
   }
 
   .site-bar-sheet-link {
@@ -5890,40 +6432,240 @@
     padding-inline-start: 0.75rem;
   }
 
+  @media (max-width: 380px) {
+    .site-bar-name::after {
+      width: 4px;
+      height: 4px;
+    }
+
+    .site-bar-pages [data-out] svg {
+      display: none;
+    }
+  }
+
+  /*
+   * The change of shape. The two edges come in on their own curve, and the corners, the height and
+   * the drop each take a little less time. What is opened out fades first, and what is drawn in
+   * fades in once the glass is nearly there: the other way round, the same. Each is a transition,
+   * so turning back half way goes on from wherever it has got to. Where motion is not welcome
+   * there are none, and each shape is simply there.
+   */
   @media (prefers-reduced-motion: no-preference) {
     .site-bar {
-      transition:
-        opacity 0.25s ease-out,
-        translate 0.25s ease-out,
-        visibility 0s 0.25s;
+      transition: visibility 0s 0.25s;
     }
 
     .site-bar[data-shown="true"],
     .site-bar:has(:focus-visible) {
       transition-delay: 0s;
     }
+
+    .site-bar-glass {
+      transition:
+        width 0.48s var(--morph),
+        border-radius 0.42s,
+        margin-top 0.45s,
+        height 0.44s,
+        box-shadow 0.42s,
+        opacity 0.25s ease-out,
+        translate 0.25s ease-out;
+    }
+
+    .site-bar-glass::before,
+    .site-bar-glass::after {
+      transition: opacity 0.2s;
+    }
+
+    .site-bar-row,
+    .site-bar-progress {
+      transition:
+        opacity 0.16s 0.26s,
+        visibility 0s 0.24s;
+    }
+
+    .site-bar[data-state="compact"] :is(.site-bar-row, .site-bar-progress) {
+      transition:
+        opacity 0.09s,
+        visibility 0s 0.09s;
+    }
+
+    .site-bar-mini {
+      transition:
+        opacity 0.1s,
+        visibility 0s 0.1s;
+    }
+
+    .site-bar[data-state="compact"] .site-bar-mini {
+      transition:
+        opacity 0.15s 0.24s,
+        visibility 0s 0.22s;
+    }
+
+    .site-bar-link,
+    .site-bar-sheet-link {
+      transition: color 0.25s;
+    }
+
+    .site-bar-mark {
+      transition:
+        translate 0.42s cubic-bezier(0.2, 0.85, 0.2, 1),
+        width 0.38s,
+        opacity 0.2s;
+    }
+
+    /* The cord follows the edge, and takes up or lets out its length, as the bar changes. A change of theme glides. */
+    .site-bar-cord {
+      transition:
+        translate 0.4s,
+        --cord-spark 0.3s,
+        --cord-light 0.3s,
+        --cord-body 0.3s,
+        --cord-shade 0.3s,
+        --cord-deep 0.3s,
+        --cord-rim 0.3s,
+        --cord-icon 0.3s,
+        --cord-glow 0.3s;
+    }
+
+    .site-bar-cord-rest {
+      transition: translate 0.4s;
+    }
+
+    .site-bar-cord-ball {
+      transition: box-shadow 0.25s;
+    }
+
+    .site-bar-cord-ball svg {
+      transition: opacity 0.3s;
+    }
   }
 
   @media (min-width: 640px) {
     .site-bar {
-      --lead-in: 2rem;
-      --lead-out: 2rem;
+      --lead: max(2rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     }
   }
 
-  @media (min-width: 900px) {
+  /* From here the links stand in the bar, and it and the capsule are their full size. */
+  @media (min-width: 1000px) {
     .site-bar {
-      --lead-in: max(1.5rem, 46 * var(--u) + var(--page-side));
-      --lead-out: max(1.5rem, 80 * var(--u) + var(--page-side));
+      --open-h: 72px;
+      --shut-w: 258px;
+      --shut-h: 62px;
+      --shut-top: 20px;
+      --pill-w: 108px;
+      --pill-h: 42px;
+      --monogram: 1.125rem;
+      --ball: 37px;
+      --icon: 22px;
+      --cord-top: calc(32px + var(--safe-top));
+      --cord-rest: 60px;
+      --cord-gap: 16px;
+      --cord-edge: 6px;
+    }
+
+    .site-bar[data-state="compact"] .site-bar-cord {
+      --cord-top: 26px;
+      --cord-rest: 42px;
+      --cord-right: 11px;
+    }
+
+    .site-bar-name {
+      font-size: clamp(0.9375rem, 16 * var(--u), 1.125rem);
+    }
+
+    .site-bar-name::after {
+      width: 6px;
+      height: 6px;
+      margin-inline-start: 4px;
     }
 
     .site-bar-links {
       display: flex;
     }
 
-    .site-bar-menu,
+    .site-bar-pages li:not([data-out]) {
+      display: block;
+    }
+
+    /* A hairline between the two, with the same space on either side of it. */
+    .site-bar-pages .site-bar-link {
+      padding-inline: var(--between);
+    }
+
+    .site-bar-pages li:first-child .site-bar-link {
+      padding-inline-start: 0;
+    }
+
+    .site-bar-pages li:last-child .site-bar-link {
+      padding-inline-end: 0;
+    }
+
+    .site-bar-pages li + li .site-bar-link::before {
+      content: "";
+      position: absolute;
+      inset: 5px auto 5px 0;
+      border-left: 1px solid var(--hair);
+    }
+
+    .site-bar-burger,
     .site-bar-sheet {
       display: none;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .site-bar {
+      --lead: calc(2rem + var(--rail));
+    }
+  }
+
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .site-bar {
+      --lead: calc(78 * var(--u) + var(--page-side));
+    }
+  }
+
+  /* The projects page has margins of its own, and the bar there keeps to them. */
+  @media (min-width: 1100px) {
+    :root:has(.work) .site-bar {
+      --lead: calc(var(--rail) + clamp(1.5rem, 2.8vw, 2.5rem));
+    }
+  }
+
+  /*
+   * On a narrow screen the ball hangs over the page's right edge. A link to a section stops the
+   * page a little short of the section's top, so the first line of it is clear of the ball.
+   */
+  @media (max-width: 999.98px) {
+    .featured,
+    .more,
+    .experience,
+    .skills,
+    .contact {
+      scroll-margin-top: 1.75rem;
+    }
+  }
+
+  /*
+   * The projects page has the bar on the screen from the start, and begins under it. --bar is the
+   * height the page was laid out for. The bar is taller than that now, so the page begins that
+   * much lower and a link to a project stops that much further above it: both are as far under
+   * the bar as they were.
+   */
+  .work {
+    --bar-grew: calc(62px - var(--bar));
+    padding-top: calc(max(var(--section-top), var(--site-bar) + 1rem) + var(--bar-grew));
+  }
+
+  .chapter,
+  .work-more {
+    scroll-margin-top: calc(var(--site-bar) + 1.5rem + var(--bar-grew));
+  }
+
+  @media (min-width: 1000px) {
+    .work {
+      --bar-grew: calc(72px - var(--bar));
     }
   }
 

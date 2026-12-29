@@ -17,7 +17,7 @@ There are two designed themes. Dark is the default, and the light theme is desig
 Dark, red and gold:
 
 - Near-black `#0A0607` with a deep red glow, off-white text `#F3ECE8`, red `#E5202E` for actions.
-- Gold `#E9C37B` is the token `--gold`. It is allowed only where the designs mark something in gold: a section label, a key number or a count, the focus ring, a glow, and the light of his monitor. It is not a colour for headings or body text, and not a second action colour.
+- Gold `#E9C37B` is the token `--gold`. It is allowed only where the designs mark something in gold: a section label, a key number or a count, the focus ring, a glow, the light of his monitor, and in the bar the resume link and the theme's pull cord. It is not a colour for headings or body text, and not a second action colour.
 - Key numbers are red, from `--number`, unless the design sets that one in gold.
 - Violet `#B79CFF` is used only for his glasses lenses and for the focus ring in the hero.
 
@@ -47,7 +47,12 @@ The home page, in order. Every section after the hero has a numbered label over 
 
 The full projects are on `/projects`.
 
-Navigation is a bar fixed to the top of the screen. It comes in once the hero has left the screen: his name, the sections, Projects and Resume, with a red line under the section being read. Below 900px the links are in a list that the Menu button opens. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
+Navigation is one glass bar fixed to the top of the screen. It comes in once the hero has left the screen, and it has two shapes:
+
+- Opened out, after scrolling down about 36px: as wide as the screen, with his name, the sections, Projects and Resume. A red line slides under the section being read, and a thin line along its foot shows how far down the page is.
+- Drawn in, after scrolling up about 44px: a small capsule in the middle with "NRK" and a Menu button, which opens it out again.
+
+A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes: a pull, a click, Enter or Space changes the theme, and the hero keeps its own switch. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
 
 On a wide screen each section from Featured on is one screen tall. Keep it so.
 
