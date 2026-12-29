@@ -33,12 +33,13 @@ const heroGrid = {
  * portrait is drawn in square pixels by PixelPortrait, in the middle of .portrait-pixels: as the
  * page loads its squares fly in from the left and it comes together. ParticleFlow draws them on
  * their way, and from then on the vortex that runs into the portrait, the ribbon that leaves it and
- * the divider over the links at the foot. As the page scrolls the flow fades, and FieldStage takes
+ * the comet on the divider at the foot. As the page scrolls the flow fades, and FieldStage takes
  * the squares over where they are and carries them to the desk.
  *
  * Under his collar his role is drawn in the same kind of squares, in red, at a cell of its own
  * about 30% larger than the portrait's. Its words are in the page as text for screen readers and
- * search; the squares are hidden from them.
+ * search; the squares are hidden from them. Under the role is the tagline on a line of its own, then
+ * the divider, then the row of actions and links.
  */
 export function Hero() {
   const [first, ...rest] = site.name.split(" ");
@@ -83,6 +84,11 @@ export function Hero() {
             </span>
           ))}
         </p>
+
+        {/* The divider: a hairline the stylesheet places. ParticleFlow finds it and runs its comet along it. */}
+        <div className="hero-rule" aria-hidden="true">
+          <span />
+        </div>
 
         <div className="hero-actions">
           <a href={hrefOn(pages.home, site.work.href)} className="action">

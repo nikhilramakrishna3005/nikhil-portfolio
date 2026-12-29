@@ -61,14 +61,11 @@ import {
   flowFrame,
   gridCol,
   gridRow,
-  placeRule,
   REF_CELL,
   REF_GRID,
   REF_PORTRAIT,
-  RULE_BELOW_LEAST,
-  RULE_BELOW_MOST,
+  ruleAt,
   RULE_LEAST,
-  RULE_ROOM_LEAST,
   type HeroBox,
 } from "./frame.ts";
 import { channels, FLOW_PALETTES, overlaid, screened } from "./palette.ts";
@@ -256,9 +253,7 @@ describe("the prototype's numbers", () => {
     assert.deepEqual([light.ribbon, light.ribbonHot, light.ribbonLow], ["#144333", "#f2462e", "#144333"]);
     assert.deepEqual([light.auraAlpha, light.sun, light.tailWarm, light.head], [0.56, "#f2ebdc", "#144333", "#144333"]);
     for (const [name, value] of Object.entries(light)) {
-      if (typeof value !== "string") continue;
-      if (name === "rule") assert.equal(value, "rgb(20 67 51 / 0.72)");
-      else assert.ok(["#144333", "#f2462e", "#f2ebdc"].includes(value), `${name} is ${value}`);
+      if (typeof value === "string") assert.ok(["#144333", "#f2462e", "#f2ebdc"].includes(value), `${name} is ${value}`);
     }
   });
 
@@ -734,40 +729,29 @@ describe("where the flow goes on the page", () => {
 });
 
 describe("the divider", () => {
-  test("lies under the row of actions and links, from the row's one edge to its other", () => {
-    // 1440 by 900: the row ends at 879, the hero at 900.
-    const rule = placeRule(879, 900, 40, 1400);
-    assert.deepEqual(rule, { y: 887, from: 40, to: 1400 });
+  test("the comet runs where the page has drawn the line, from its one end to its other", () => {
+    // 1905 by 955: the line the stylesheet places between the tagline and the row.
+    assert.deepEqual(ruleAt({ top: 866, left: 40, right: 1865 }, 1), { y: 866, from: 40, to: 1865 });
   });
 
-  test("keeps between 8 and 14 pixels under the row, a third of the room there is", () => {
-    assert.equal(RULE_BELOW_LEAST, 8);
-    assert.equal(RULE_BELOW_MOST, 14);
-    assert.equal(placeRule(800, 816, 0, 400)?.y, 808);
-    assert.equal(placeRule(800, 830, 0, 400)?.y, 810);
-    assert.equal(placeRule(800, 840, 0, 400)?.y, 813);
-    assert.equal(placeRule(800, 900, 0, 400)?.y, 814);
+  test("it is drawn on the device pixels the browser paints the line on", () => {
+    assert.equal(ruleAt({ top: 866.4, left: 40, right: 1865 }, 1)?.y, 866);
+    assert.equal(ruleAt({ top: 866.6, left: 40, right: 1865 }, 1)?.y, 867);
+    assert.equal(ruleAt({ top: 866.4, left: 40, right: 1865 }, 2)?.y, 866.5);
+    assert.equal(ruleAt({ top: 866.2, left: 40, right: 1865 }, 2)?.y, 866);
+    assert.equal(ruleAt({ top: 866.4, left: 40, right: 1865 }, 0)?.y, 866);
   });
 
-  test("is one unbroken line: it has a start and an end and nothing between", () => {
-    const rule = placeRule(864.2, 955, 40, 1865);
-    assert.ok(rule);
-    assert.deepEqual(Object.keys(rule).sort(), ["from", "to", "y"]);
-    assert.equal(rule.y, Math.round(864.2 + 14));
+  test("the colours of the flow have none for the line: it is the page's, not the canvas's", () => {
+    for (const palette of Object.values(FLOW_PALETTES)) assert.equal("rule" in palette, false);
   });
 
-  test("with little room lies midway between the row and the foot of the hero", () => {
-    // 1366 by 768: the row ends at 760.8, the hero at 768.
-    assert.equal(placeRule(760.8, 768, 38, 1328)?.y, 764);
-    assert.equal(placeRule(800, 812, 0, 400)?.y, 806);
-    assert.equal(placeRule(800, 816, 0, 400)?.y, 808);
-  });
-
-  test("is left out where there is next to no room under the row, or no row to speak of", () => {
-    assert.equal(RULE_ROOM_LEAST, 6);
-    assert.equal(placeRule(800, 805.9, 0, 400), null);
-    assert.ok(placeRule(800, 806, 0, 400));
-    assert.equal(placeRule(800, 900, 0, RULE_LEAST - 1), null);
+  test("where the page leaves the line out there is no comet", () => {
+    // An element that is not shown has an empty box.
+    assert.equal(ruleAt({ top: 0, left: 0, right: 0 }, 2), null);
+    assert.equal(ruleAt({ top: 800, left: 0, right: RULE_LEAST - 1 }, 1), null);
+    assert.ok(ruleAt({ top: 800, left: 0, right: RULE_LEAST }, 1));
+    assert.equal(ruleAt({ top: 800, left: Number.NaN, right: 400 }, 1), null);
   });
 });
 

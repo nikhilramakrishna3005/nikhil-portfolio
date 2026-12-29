@@ -55,8 +55,6 @@ export type FlowPalette = {
   tail: string;
   tailWarm: string;
   head: string;
-  /** The divider itself. */
-  rule: string;
   /** How much of the whole flow shows where nothing may move. */
   still: number;
 };
@@ -87,7 +85,6 @@ export const FLOW_PALETTES: Record<Theme, FlowPalette> = {
     tail: "#ff3028",
     tailWarm: "#e5b666",
     head: "#efdbaf",
-    rule: "rgb(243 236 232 / 0.72)",
     still: 0.5,
   },
   light: {
@@ -115,7 +112,6 @@ export const FLOW_PALETTES: Record<Theme, FlowPalette> = {
     tail: "#f2462e",
     tailWarm: "#144333",
     head: "#144333",
-    rule: "rgb(20 67 51 / 0.72)",
     still: 0.6,
   },
 };

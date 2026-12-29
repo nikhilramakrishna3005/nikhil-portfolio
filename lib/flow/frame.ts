@@ -136,37 +136,30 @@ export const gridCol = (x: number) => (x - REF_GRID.x) / REF_GRID.cell;
 export const gridRow = (y: number) => (y - REF_GRID.y) / REF_GRID.cell;
 
 /*
- * The divider: one hairline under the row of actions and links at the foot of the hero, from the
- * row's one edge to its other, which the comet runs along. It lies in the room the hero keeps
- * under that row, so nothing ever stands on its height: it is never broken and never meets any
- * text. Where the hero has no such row, as on a phone, where the two groups stand one over the
- * other, or next to no room under it, it is left out.
+ * The divider: one hairline at the foot of the hero, between the tagline and the row of actions and
+ * links. The page draws it and the stylesheet places it, so it is one even line that nothing is
+ * drawn across. The comet runs along it, so all the flow needs is where the page has put it. Where
+ * the page leaves it out, as on a phone with no clear room for it, there is no comet either.
  */
 
 export type Rule = {
+  /** The top of the hairline. */
   y: number;
   /** The hairline runs from `from` to `to`. */
   from: number;
   to: number;
 };
 
-/** The hairline lies this share of the room under the row below it, and no nearer to it or further than these, in CSS pixels. */
-export const RULE_SHARE = 1 / 3;
-export const RULE_BELOW_LEAST = 8;
-export const RULE_BELOW_MOST = 14;
-/** With too little room to keep that far from both the row and the foot of the hero it lies midway, and with less room than this it is not drawn. */
-export const RULE_ROOM_LEAST = 6;
-/** One shorter than this is not drawn. */
+/** A line shorter than this, or one the page has not drawn at all, has no comet. */
 export const RULE_LEAST = 48;
 
 /**
- * Where the hairline goes: `rowBottom` is the foot of the lowest thing in the row of actions and
- * links, `foot` the foot of the hero, `from` and `to` the row's own edges. Null where it has no
- * room.
+ * Where the comet runs: `line` is the hairline's box as the page has laid it out, from the hero's
+ * top left corner in CSS pixels. The browser paints a hairline on whole device pixels, `ratio` of
+ * them to a CSS pixel, and the comet is drawn on the same ones. Null where there is no line.
  */
-export function placeRule(rowBottom: number, foot: number, from: number, to: number): Rule | null {
-  const room = foot - rowBottom;
-  if (room < RULE_ROOM_LEAST || to - from < RULE_LEAST) return null;
-  const below = room < 2 * RULE_BELOW_LEAST ? room / 2 : Math.min(Math.max(room * RULE_SHARE, RULE_BELOW_LEAST), RULE_BELOW_MOST);
-  return { y: Math.round(rowBottom + below), from, to };
+export function ruleAt(line: { top: number; left: number; right: number }, ratio: number): Rule | null {
+  if (!(line.right - line.left >= RULE_LEAST)) return null;
+  const device = ratio > 0 ? ratio : 1;
+  return { y: Math.round(line.top * device) / device, from: line.left, to: line.right };
 }

@@ -54,7 +54,7 @@ import {
   WARM_FROM,
   type FlowFrame,
 } from "@/lib/flow/flow";
-import { bandAlpha, flowFrame, gridCol, gridRow, placeRule, REF_GRID, type Rule } from "@/lib/flow/frame";
+import { bandAlpha, flowFrame, gridCol, gridRow, REF_GRID, ruleAt, type Rule } from "@/lib/flow/frame";
 import { channels, FLOW_PALETTES, overlaid, screened } from "@/lib/flow/palette";
 import { gsap, motionOK } from "@/lib/motion";
 import { mainSquares, mainSquaresTaken, watchMainSquares, type MainSquares } from "@/lib/portrait/main-picture";
@@ -662,12 +662,11 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     }
   };
 
-  /** The divider, and a comet on it for every pulse: a tail, a glow and a head. Past the middle of the line the tail is the warm one. */
+  /**
+   * A comet on the divider for every pulse: a tail, a glow and a head. Past the middle of the line
+   * the tail is the warm one. The line itself is the page's: see .hero-rule in app/globals.css.
+   */
   const drawRule = (line: Rule) => {
-    context.globalCompositeOperation = "source-over";
-    context.globalAlpha = 1;
-    context.fillStyle = palette.rule;
-    context.fillRect(line.from, line.y, line.to - line.from, 1);
     const scale = Math.min(Math.max((line.to - line.from) / COMET_LINE, 0.6), 1.25);
     const long = COMET_TAIL * scale;
     const head = COMET_HEAD * Math.max(scale, 0.75);
@@ -755,16 +754,6 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     if (rule) drawRule(rule);
   };
 
-  /** The foot of whatever stands lowest in the hero's text: the divider lies under all of it. */
-  const lowest = (box: DOMRect): number => {
-    let foot = -Infinity;
-    for (const element of hero.querySelectorAll<HTMLElement>(".hero-actions, .hero-aside, .hero-tagline, .role-pixels")) {
-      const at = element.getBoundingClientRect();
-      if (at.width > 0) foot = Math.max(foot, at.bottom - box.top);
-    }
-    return foot;
-  };
-
   /**
    * Reads where the page has put everything, and sizes the canvas to the hero. Run whenever the
    * hero changes size, and whenever the portrait is laid out anew.
@@ -833,14 +822,10 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
     }
     light();
 
-    // The divider: under the row of actions and links, from the one's left edge to the other's right.
-    // On a phone the two stand one over the other, and there is no such row.
-    const actions = hero.querySelector<HTMLElement>(".hero-actions")?.getBoundingClientRect();
-    const aside = hero.querySelector<HTMLElement>(".hero-aside")?.getBoundingClientRect();
-    const inRow = actions && aside && actions.width > 0 && aside.width > 0 && actions.top < aside.bottom && aside.top < actions.bottom;
-    rule = inRow
-      ? placeRule(lowest(box), box.height, Math.min(actions.left, aside.left) - box.left, Math.max(actions.right, aside.right) - box.left)
-      : null;
+    // The divider: the page draws the hairline, and the comet runs where the page has put it. Where
+    // the page leaves the line out it has no box, and there is no comet.
+    const line = hero.querySelector<HTMLElement>(".hero-rule > span")?.getBoundingClientRect();
+    rule = line ? ruleAt({ top: line.top - box.top, left: line.left - box.left, right: line.right - box.left }, window.devicePixelRatio || 1) : null;
     if (!moving) draw(true);
   };
 
@@ -985,7 +970,7 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
  * a loose vortex from the left, converging on his portrait, and leaving on the right as an ordered
  * ribbon. A pulse runs through all of it every four seconds, and another at each click on the hero:
  * the vortex draws tight around it, the neck flares, a light sweeps across the squares of the
- * portrait with a glow about them, the ribbon lifts, and a comet keeps pace on the divider under
+ * portrait with a glow about them, the ribbon lifts, and a comet keeps pace on the divider over
  * the links at the foot. Dots near the pointer are pushed away and lit, as the portrait's squares are.
  *
  * On the dark theme it is red and gold, on the light one forest and tomato: lib/flow/palette.ts.

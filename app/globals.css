@@ -39,6 +39,8 @@
   --glow-core: 204 24 38;
   --glow-wash: 124 12 24;
   --glow-strength: 1;
+  /* The hairline at the foot of the hero: the ink, faint. */
+  --divider: color-mix(in srgb, var(--ink) 18%, transparent);
 }
 
 /*
@@ -75,6 +77,7 @@
   --glow-core: 242 70 46;
   --glow-wash: 242 70 46;
   --glow-strength: 0.2;
+  --divider: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
 @theme {
@@ -269,18 +272,19 @@
 
 /*
  * Hero. The name across the top, the portrait under it with clear space between the two, his role
- * under his collar in the portrait's kind of squares, and the rest of the text in front. Everything
- * is placed from a few lengths set here, so the name, the portrait and the role always agree. The
- * portrait is square pixels on a canvas of its own, in .portrait-pixels. As the page starts to
- * scroll the particle field takes those squares over where they are, and the canvas is hidden for
- * as long as it has them. The role stays, and fades with the name.
+ * under his collar in the portrait's kind of squares, and the rest of the text in front: the tagline
+ * on a line of its own under the role, a divider under that, and the actions and links on a row at
+ * the foot. Everything is placed from a few lengths set here, so the name, the portrait and the role
+ * always agree. The portrait is square pixels on a canvas of its own, in .portrait-pixels. As the
+ * page starts to scroll the particle field takes those squares over where they are, and the canvas
+ * is hidden for as long as it has them. The role stays, and fades with the name.
  *
- * The portrait's grid starts where it always has, under the name. Its cell is the one it always had,
- * or smaller by as many whole pixels as it takes for the role, the tagline and the links under it to
- * fit on the screen. The role's cell is --role-scale of that, rounded to whole pixels, or less
- * where the role would be wider than the text across the screen. The hero sets
- * --cols and --rows, the grid's; --collar-end, the first row under his collar; and the role's two
- * shapes in cells: --line-cols and --line-rows on one line, --stack-cols and --stack-rows on two.
+ * The portrait's cell is the one its place gives it, or smaller by as many whole pixels as it takes
+ * for the role, the tagline, the divider and the row under it to fit on the screen. The role's cell
+ * is --role-scale of that, rounded to whole pixels, or less where the role would be wider than the
+ * text across the screen. The hero sets --cols and --rows, the grid's; --hair-row, the row his hair
+ * starts on; --collar-end, the first row under his collar; and the role's two shapes in cells:
+ * --line-cols and --line-rows on one line, --stack-cols and --stack-rows on two.
  */
 @layer components {
   .hero {
@@ -292,6 +296,8 @@
     --name-fit: 4.33;
     --name-size: calc((100cqw - 2 * var(--gutter)) / var(--name-fit));
     --name-top: 0.75rem;
+    /* Where the name's top is drawn. Wide screens bring it up from --name-top where the portrait needs the room. */
+    --name-y: var(--name-top);
     /* A line's baseline is 0.335em below its middle in this font. No letter of the name goes below it. */
     --name-base: calc(var(--name-top) + var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.335));
     /*
@@ -323,6 +329,24 @@
     --tag-size: clamp(1.275rem, 0.6rem + 3.12cqw, 1.5rem);
     --tag-leading: 1.25;
     --tag-gap: 0.5rem;
+    /*
+     * A line of it, measured from its baseline, which is 0.35em under the line's middle in Hanken
+     * Grotesk: its letters reach 0.71em over the baseline, so start --tag-above under the top of the
+     * line, and the line ends --tag-below under the baseline.
+     */
+    --tag-above: calc((var(--tag-leading) / 2 - 0.36) * var(--tag-size));
+    --tag-below: calc((var(--tag-leading) / 2 - 0.35) * var(--tag-size));
+    /*
+     * The divider between the tagline and the row of actions and links. --step is the measure the
+     * foot of the hero is set in: 36 pixels on a screen 955 tall. The line lies a step under the
+     * tagline's baseline and half a step over the row, so --rule-room is the height it takes
+     * between the tagline and the row. Where there is more room than that, it shares the rest
+     * equally above and below: --rule-lead is how much further it stays from the tagline than from
+     * the row.
+     */
+    --step: calc(var(--screen) * 0.0377);
+    --rule-lead: max(0px, var(--step) / 2 - var(--tag-below));
+    --rule-room: calc(1.5 * var(--step) - var(--tag-below) + 1px);
     /* His role: the empty rows of the portrait's grid between his collar and it, and its shape, here on two lines. */
     --role-gap: 1;
     --role-cols: var(--stack-cols);
@@ -361,19 +385,15 @@
     --square: calc(var(--hero-cell) * 11 / 14);
     --role-square-in: calc(var(--role-cell) / 7);
     --grid-y: var(--hero-grid-top);
-    /* Where the name's letters end: a little above --name-base, which leaves room for their curves. */
-    --name-foot: calc(var(--name-top) + var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.33));
+    /* Where the name's letters end, --name-drop under its top: a little above its baseline, which leaves room for their curves. */
+    --name-drop: calc(var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.33));
+    --name-foot: calc(var(--name-y) + var(--name-drop));
     --hair-space: calc(var(--grid-y) + var(--hair-row) * var(--hero-cell) + var(--square-in) - var(--name-foot));
-    /*
-     * And never closer than a cell of the role to the tagline's letters, which reach 0.71em above
-     * their baseline. --tag-shift is how far the tagline comes down to the groups' row, from 1100
-     * pixels across.
-     */
+    /* And never closer than a cell of the role to the tagline's letters. */
     --role-square: calc(var(--role-cell) * 11 / 14);
-    --tag-shift: 0px;
     --role-y-most: calc(
-      var(--role-foot) + var(--tag-gap) + var(--tag-shift) + var(--tag-leading) * var(--tag-size) / 2 - 0.36 * var(--tag-size) - var(--role-rows) * var(--role-cell) -
-        var(--role-square) + var(--role-cell) - var(--role-square-in) - var(--role-cell)
+      var(--role-foot) + var(--tag-gap) + var(--tag-above) - var(--role-rows) * var(--role-cell) - var(--role-square) + var(--role-cell) -
+        var(--role-square-in) - var(--role-cell)
     );
     --role-y: max(
       var(--role-top),
@@ -425,7 +445,7 @@
 
   .hero-name {
     position: absolute;
-    top: var(--name-top);
+    top: var(--name-y);
     left: var(--gutter);
     font-size: var(--name-size);
     line-height: var(--leading);
@@ -575,7 +595,8 @@
 
   /*
    * The text in front. It starts under the role: the tagline there, in the middle. On phones the two
-   * actions and the links follow at the foot of the screen, each on a row of its own.
+   * actions and the links follow at the foot of the screen, each on a row of its own, and whatever
+   * room is left lies between the tagline and them, where the divider is.
    */
   .hero-front {
     --tag-top: calc(var(--role-foot) + var(--tag-gap));
@@ -609,6 +630,37 @@
     max-width: 100%;
   }
 
+  /*
+   * The divider: one hairline from gutter to gutter, in the room between the tagline and what is
+   * under it. ParticleFlow reads where the line is and runs its comet along it, and like the comet
+   * it fades as the page starts to scroll.
+   *
+   * On a phone that room is whatever the screen leaves, and on a narrow tablet the actions and
+   * links can take two rows and leave little. So the line is only drawn where it stands well clear
+   * of the text above and the action below: with less than 36 pixels of room it is left out.
+   */
+  .hero-rule {
+    container: hero-rule / size;
+    grid-row: 2;
+    display: grid;
+    align-items: center;
+    min-height: 0.5rem;
+  }
+
+  .hero-rule > span {
+    display: none;
+    height: 1px;
+    margin-top: var(--rule-lead);
+    background: var(--divider);
+    opacity: calc(1 - var(--parted));
+  }
+
+  @container hero-rule (min-height: 2.25rem) {
+    .hero-rule > span {
+      display: block;
+    }
+  }
+
   .hero-actions {
     grid-row: 3;
     display: flex;
@@ -616,7 +668,6 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem 1.5rem;
-    margin-top: 0.5rem;
   }
 
   .hero-aside {
@@ -719,7 +770,7 @@
   /*
    * Upright tablets and narrow windows: the name on two lines, the whole portrait under it, his role
    * on one line under that, and the tagline under the role. The two actions sit at the foot on the
-   * left and the links on the right, on one row under the tagline.
+   * left and the links on the right, on one row, with the divider between the tagline and them.
    */
   @media (min-width: 640px) {
     .hero {
@@ -740,12 +791,18 @@
       --tag-gap: 0.375rem;
       --role-cols: var(--line-cols);
       --role-rows: var(--line-rows);
-      /* The row the two groups stand on, and the gap over it. Under the role: the tagline on up to two lines, then that row. */
+      /*
+       * The tagline is on one line where the screen is wide enough for it: its one line is 33.55em,
+       * and 34em leaves a little to spare. Narrower than that its second sentence is on a line of
+       * its own, and narrower than the first sentence, 27.2em, that one takes two lines itself.
+       */
+      --tag-second: clamp(0px, (34 * var(--tag-size) - var(--across)) * 1000, var(--tag-leading) * var(--tag-size));
+      --tag-third: clamp(0px, (27.5 * var(--tag-size) - var(--across)) * 1000, var(--tag-leading) * var(--tag-size));
+      --tag-tall: calc(var(--tag-leading) * var(--tag-size) + var(--tag-second) + var(--tag-third));
+      /* The row the two groups stand on. Under the role: the tagline, the divider's room, then that row. */
       --row: 3.25rem;
-      --row-gap: 0.75rem;
       --fit: min(
-        (var(--screen) - var(--hero-grid-top) - var(--tag-gap) - 2 * var(--tag-leading) * var(--tag-size) - var(--row-gap) - var(--row) - var(--bottom)) /
-          var(--role-end),
+        (var(--screen) - var(--hero-grid-top) - var(--tag-gap) - var(--tag-tall) - var(--rule-room) - var(--row) - var(--bottom)) / var(--role-end),
         var(--across) / var(--line-cols)
       );
     }
@@ -768,18 +825,23 @@
 
     .hero-front {
       grid-template-columns: auto minmax(0, 1fr) auto;
-      grid-template-rows: auto 1fr;
-      gap: var(--row-gap) 1.5rem;
+      grid-template-rows: auto 1fr auto;
+      column-gap: 1.5rem;
     }
 
     .hero-tagline {
       grid-area: 1 / 1 / 2 / -1;
-      max-width: min(100%, var(--line-cols) * var(--role-cell));
+      max-width: 100%;
+    }
+
+    .hero-rule {
+      grid-area: 2 / 1 / 3 / -1;
+      min-height: 0.75rem;
     }
 
     .hero-actions,
     .hero-aside {
-      grid-row: 2;
+      grid-row: 3;
       align-self: end;
       min-height: var(--row);
       margin: 0;
@@ -819,84 +881,94 @@
   }
 
   /*
-   * Wide screens: the portrait's square fills the height under the name, and the role, the tagline
-   * and the two groups share the foot of the screen with it. The groups stand clear of his way down.
+   * Wide screens: everything is stacked on the one screen, and placed from its foot up in the
+   * proportions of the reference. The row stands half a step over the foot of the screen, the
+   * divider half a step over the row, the tagline's baseline a step over the divider, and the
+   * tagline's letters --role-to-tag under the squares of the role. What that leaves over it holds
+   * the name, the portrait and the role, with the same clear space between the name and the top of
+   * his hair as between the foot of his collar and the role.
+   *
+   * The room is found in this order. The name comes up towards the top of the screen, as far as
+   * --name-top-least, and those two spaces close up, as far as --gap-least. Only then does the cell
+   * step down, a whole pixel at a time, and with it the portrait, the role and the particle flow,
+   * which is drawn from the portrait. Whatever a smaller cell then leaves over goes back to the two
+   * spaces, equally, and to the name's place.
    */
   @media (min-aspect-ratio: 8/5) and (min-width: 1000px), (min-aspect-ratio: 2/1) and (min-width: 700px) {
     .hero {
+      /* The portrait's place is as wide as it was, and the cell never larger than it gave. */
       --frame-size: calc((100svh - var(--hair-top)) / 0.955);
-      /* The square was the portrait's place here: there was no text under him. */
       --place-was: var(--frame-size);
       --screen: max(100svh, 22rem);
       --front-yields: 0;
+
+      --bottom: calc(var(--step) / 2);
+      /* From the foot of the role's squares to the top of the tagline's letters: 20 pixels on a screen 955 tall. */
+      --role-to-tag: calc(var(--screen) * 0.021);
+      /* Everything under the role's squares, down to the foot of the screen. */
+      --under: calc(var(--role-to-tag) + var(--tag-tall) - var(--tag-above) + var(--rule-room) + var(--row) + var(--bottom));
+      --name-top-least: 0.5rem;
+      --gap-least: 0.75rem;
+      /* Rows of the portrait's grid from the top of his hair to the last row of his collar. */
+      --hair-rows: calc(var(--collar-end) - 1 - var(--hair-row));
+      /*
+       * The largest cell at which all of it fits with the name and the two spaces at their least. A
+       * square is 11/14 of its cell, and the role's cell --role-scale of the portrait's; 4.5 pixels
+       * cover what rounding those to whole pixels can add.
+       */
+      --fit: min(
+        (var(--screen) - var(--name-top-least) - var(--name-drop) - 2 * var(--gap-least) - var(--under) - 4.5px) /
+          (var(--hair-rows) + 11 / 14 + (var(--role-rows) - 1 + 11 / 14) * var(--role-scale)),
+        var(--across) / var(--line-cols)
+      );
+
+      /* At that cell: the height of his squares from hair to collar, and of the role's. */
+      --portrait-tall: calc(var(--hair-rows) * var(--hero-cell) + var(--square));
+      --role-tall: calc((var(--role-rows) - 1) * var(--role-cell) + var(--role-square));
+      /* What the screen has left for the space over the name and the two equal spaces. */
+      --spare: calc(var(--screen) - var(--name-drop) - var(--portrait-tall) - var(--role-tall) - var(--under));
+      --name-y: clamp(var(--name-top-least), var(--spare) - 2 * var(--gap-least), var(--name-top));
+      /* On a screen too short for all of it at the smallest cell the spaces stay at their least, and the hero is taller than the screen. */
+      --gap: max(var(--gap-least), (var(--spare) - var(--name-y)) / 2);
+      /* The top of his hair, and from it the top of the grid and of the role's box. */
+      --hair-y: calc(var(--name-foot) + var(--gap));
+      --hero-grid-top: calc(var(--hair-y) - var(--hair-row) * var(--hero-cell) - var(--square-in));
+      --role-y: calc(var(--hair-y) + var(--portrait-tall) + var(--gap) - var(--role-square-in));
+      --role-foot: calc(var(--role-y) + var(--role-rows) * var(--role-cell));
+      /* The role's last squares end a little over the foot of its box. */
+      --tag-gap: calc(var(--role-to-tag) - var(--tag-above) - var(--role-cell) + var(--role-square-in) + var(--role-square));
+    }
+
+    /* The screen keeps the divider's room here, whatever its height: the line is always drawn. */
+    .hero-rule {
+      container-type: normal;
+      min-height: var(--step);
+    }
+
+    .hero-rule > span {
+      display: block;
+    }
+
+    /* On whole pixels, as PixelPortrait draws. Down, so the rows under them never run short. */
+    @supports (width: round(down, 1px, 1px)) {
+      .hero {
+        --hair-y: round(down, var(--name-foot) + var(--gap), 1px);
+        --role-y: round(down, var(--hair-y) + var(--portrait-tall) + var(--gap) - var(--role-square-in), 1px);
+      }
+    }
+
+    /* Where CSS has no round() the cell still has to fit. PixelPortrait rounds it. */
+    @supports not (width: round(down, 1px, 1px)) {
+      .hero {
+        --hero-cell: min(var(--hero-cell-was), max(var(--cell-least), var(--fit)));
+      }
     }
   }
 
-  /*
-   * From 1100 pixels across the tagline fits between the two groups, on one line from about 1400 and
-   * on two below that. So it can share the row at the foot with them, its last line on their
-   * baseline: it comes down to it from straight under the role, if that is no further than --reach.
-   * Further than that it stays under the role, well clear of the row. Where the role leaves it
-   * lower than the groups' baseline, the groups come down to meet it instead, into the room under
-   * them, down to --bottom-least.
-   *
-   * The role then stands beside the groups, if it fits between them: --fit-beside. Or it ends above
-   * them: --fit-over. The cell is the larger of the two.
-   */
+  /* From 1100 pixels across the actions and the links stand on one baseline. */
   @media (min-width: 1100px) {
-    .hero {
-      /* The widest of the two groups, and the gap kept clear beside each. The links are 19rem with the theme switch saying "light"; the actions a little less. */
-      --group: 19rem;
-      --group-gap: 1rem;
-      --between: calc(var(--across) - 2 * (var(--group) + var(--group-gap)));
-      --bottom-least: 1.25rem;
-      /*
-       * The groups' baseline, as the two groups share it: under the middle of their row by 0.35em of
-       * the links' 0.9375rem, the drop from the middle of a line to its baseline in Hanken Grotesk.
-       */
-      --row-drop: calc(0.35 * 0.9375rem - var(--row) / 2);
-      /* How far the tagline reaches above its last baseline: half a line and the drop to the baseline, and a line more where it takes two. Its one line is 27.65em; 28em leaves a little to spare. */
-      --tag-second: clamp(0px, (28 * var(--tag-size) - var(--between)) * 1000, var(--tag-leading) * var(--tag-size));
-      --tag-above: calc(var(--tag-leading) * var(--tag-size) / 2 + 0.35 * var(--tag-size) + var(--tag-second));
-      --fit-beside: min(
-        (var(--screen) - var(--bottom-least) + var(--row-drop) - var(--tag-gap) - var(--tag-above) - var(--hero-grid-top)) / var(--role-end),
-        var(--between) / (var(--line-cols) * var(--role-scale))
-      );
-      --fit-over: min(
-        (min(var(--screen) - var(--bottom-least) + var(--row-drop) - var(--tag-gap) - var(--tag-above), var(--screen) - var(--bottom) - var(--row)) -
-            var(--hero-grid-top)) /
-          var(--role-end),
-        var(--across) / var(--line-cols)
-      );
-      --fit: max(var(--fit-beside), var(--fit-over));
-      --reach: 2.5rem;
-      --drop: calc(var(--screen) - var(--bottom) + var(--row-drop) - calc(var(--role-foot) + var(--tag-gap)) - var(--tag-above));
-      --tag-shift: min(max(var(--drop), 0px), clamp(0px, (var(--reach) - var(--drop)) * 1000, 10000px));
-    }
-
-    /*
-     * One row the height of the screen. --drop, set on .hero above, is how far the tagline, straight
-     * under the role, is above the groups' baseline: it comes down by that much where that is no more
-     * than --reach, and where it is less than nothing the groups come down instead.
-     */
-    .hero-front {
-      grid-template-rows: 1fr;
-      height: var(--screen);
-      padding-top: 0;
-      padding-bottom: calc(var(--bottom) - max(0px, -1 * var(--drop)));
-    }
-
-    .hero-tagline {
-      grid-row: 1;
-      align-self: start;
-      max-width: var(--between);
-      margin-top: calc(var(--tag-top) + var(--tag-shift));
-    }
-
-    /* The two groups stand on one baseline, at the foot of the row. */
     .hero-actions,
     .hero-aside {
-      grid-row: 1;
       align-self: last baseline;
     }
   }
