@@ -1516,18 +1516,27 @@
     /*
      * Phones: the heading, a close crop of him under it, the text under that.
      * The picture is as tall as it takes for this share of it, from the top, to fill the space,
-     * and this point across it sits mid-screen.
+     * and this point across it sits mid-screen: the middle of what is drawn, which runs from the
+     * back of his chair, 0.3169 across the picture, to the far end of his desk, 0.8627 across. So
+     * there is as much of the screen to the left of the dots as to the right of them.
+     *
+     * That is --drawn of the picture's width. On a tall phone the space would make it wider than
+     * the screen, and the chair and the monitor would run off it. There the picture is as large as
+     * leaves --clear-x on either side of the dots, keeps its foot on the text, and the room it
+     * gives up is over his head.
      */
     --crop: 0.56;
-    --centre: 0.5;
+    --centre: 0.5898;
+    --drawn: 0.5458;
+    --clear-x: 0.75rem;
     /* Which panel the picture shows: 0 the first, 1 the second. The picture moves it. */
     --on: 0;
     /* The width a panel has. Its type is sized from it. */
     --text-w: calc(100cqw - 2 * var(--gutter));
-    --scene-h: calc(100cqh / var(--crop));
+    --scene-h: min(100cqh / var(--crop), (100cqw - 2 * var(--clear-x)) / var(--drawn) / var(--desk-aspect));
     --scene-w: calc(var(--scene-h) * var(--desk-aspect));
     --scene-x: calc(50cqw - var(--centre) * var(--scene-w));
-    --scene-y: 0px;
+    --scene-y: calc(100cqh - var(--crop) * var(--scene-h));
 
     container-type: size;
     position: relative;
@@ -1953,8 +1962,9 @@
 
   /*
    * Wide screens: three parts side by side, as one group. The heading on the left, level with the
-   * back of the chair and clear of it. Him at his desk in the middle of the screen, his feet near
-   * the bottom of it. The two texts on the right, clear of the desk, centred as a pair.
+   * back of the chair and clear of it. Him at his desk, his feet near the bottom of the screen. The
+   * two texts on the right, clear of the desk, centred as a pair. The group stands in the middle of
+   * the screen: there is as much of it to the left of the heading as to the right of the texts.
    */
   @media (min-aspect-ratio: 5/4) and (min-width: 1024px) {
     .what {
@@ -1965,8 +1975,8 @@
     .what-pin {
       /*
        * The room the scene keeps for the heading: one this size, about 100px on a screen 1440 wide,
-       * whose longer line runs --tuck em past the chair's edge. The scene is sized and placed from
-       * these, as it always was, and they are not where the heading now is: see --heading-end.
+       * whose longer line runs --tuck em past the chair's edge. The scene is sized from these, as
+       * it always was, and they are not where the heading now is: see --heading-end.
        */
       --heading: clamp(4rem, 6.95cqw, 7rem);
       --heading-w: calc(var(--heading) * (var(--fit) - var(--tuck)));
@@ -1993,25 +2003,29 @@
       );
       --scene-y: calc(100cqh - var(--foot) - var(--scene-h));
       /*
-       * Him and his desk, from the chair to the end of the desk, have their middle 0.588 across the
-       * picture. That is put mid-screen, or as near to it as leaves the texts their room.
-       */
-      --scene-x: min(
-        50cqw - var(--scene-w) * 0.588,
-        100cqw - var(--edge) - var(--text-w) - var(--text-gap) - var(--scene-w) * 0.8631
-      );
-      /* The texts start past the far end of the desk. */
-      --text-x: calc(var(--scene-x) + var(--scene-w) * 0.8631 + var(--text-gap));
-      /*
-       * The heading and its label keep clear of every dot of the scene. The nearest are the left
-       * edge of the chair's back, 0.3163 across the picture, and the heading's longer line ends
-       * --clear short of it: 32 pixels, and 2 to spare. The heading is the size above where that
-       * leaves it room, and where it does not it is as large as fits between the page's margin and
-       * there. Its first letter starts 0.06em before its line does.
+       * The group, from left to right. The heading, whose first letter starts 0.06em before its
+       * line does. Then --clear, which keeps it and its label clear of every dot of the scene: the
+       * nearest are the left edge of the chair's back, 0.3163 across the picture, and the heading's
+       * longer line ends 32 pixels short of it, and 2 to spare. Then him and his desk, from the
+       * chair's back to the far end of the desk, 0.8631 across: --desk-w. Then --text-gap, and the
+       * texts.
+       *
+       * The heading is the size above where the screen has room for all of that between its two
+       * margins, --gutter and --edge, and where it has not the heading is as large as fits.
        */
       --clear: 2.125rem;
-      --heading-end: calc(var(--scene-x) + var(--scene-w) * 0.3163 - var(--clear));
-      --heading-fits: min(var(--heading), (var(--heading-end) - var(--gutter)) / (var(--fit) + 0.06));
+      --desk-w: calc(var(--scene-w) * (0.8631 - 0.3163));
+      --rest-w: calc(var(--clear) + var(--desk-w) + var(--text-gap) + var(--text-w));
+      --heading-fits: min(
+        var(--heading),
+        (100cqw - var(--gutter) - var(--edge) - var(--rest-w)) / (var(--fit) + 0.06)
+      );
+      --heading-w-drawn: calc(var(--heading-fits) * (var(--fit) + 0.06));
+      /* The group is put mid-screen as one, and each part is placed from the one before it. */
+      --group-x: calc((100cqw - var(--heading-w-drawn) - var(--rest-w)) / 2);
+      --heading-end: calc(var(--group-x) + var(--heading-w-drawn));
+      --scene-x: calc(var(--heading-end) + var(--clear) - var(--scene-w) * 0.3163);
+      --text-x: calc(var(--scene-x) + var(--scene-w) * 0.8631 + var(--text-gap));
       display: block;
     }
 
