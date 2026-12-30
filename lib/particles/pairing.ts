@@ -16,6 +16,9 @@ import { hash, HEAD, type Shape } from "./shape.ts";
  * - The shader first shrinks the whole picture onto the head of the scene, as one picture. Then the
  *   head forms where it is, from the eyes outward and quickly, since a face halfway between two
  *   views is no face. Hands, body and furniture follow, each from the top down.
+ * - The scene may hold fill that only the light theme shows: more points for his hair and for his
+ *   trousers, in groups of their own. No square goes to one, so the squares go where they would
+ *   without it. A fill point starts where the points of what it fills do, and comes in when they do.
  */
 
 /** The picture as a grid: which cells are filled, and at which level. portrait/pixels.ts reads it from the file. */
@@ -117,8 +120,15 @@ function evenly(points: number[], take: number): number[] {
   return out;
 }
 
-export function pairSquares(squares: Squares, scene: Shape, groups: string[]): Pairing {
-  if (scene.count < squares.count) throw new Error("The scene needs at least as many points as the picture has squares");
+/**
+ * `fills` names the groups that are fill, each with the group it fills: lightFill in particles.json.
+ */
+export function pairSquares(squares: Squares, scene: Shape, groups: string[], fills: Record<string, string> = {}): Pairing {
+  const isFill = groups.map((name) => name in fills);
+  // The points a square may go to: all but the fill.
+  const open: number[] = [];
+  for (let i = 0; i < scene.count; i++) if (!isFill[scene.group[i]]) open.push(i);
+  if (open.length < squares.count) throw new Error("The scene needs at least as many points as the picture has squares");
   const parts = squareParts(squares);
   const source = new Uint32Array(scene.count);
   const carries = new Uint8Array(scene.count);
@@ -126,7 +136,7 @@ export function pairSquares(squares: Squares, scene: Shape, groups: string[]): P
 
   // The scene's points by group, in the file's order, and which of them no square has yet.
   const pools: number[][] = groups.map(() => []);
-  for (let i = 0; i < scene.count; i++) pools[scene.group[i]].push(i);
+  for (const i of open) pools[scene.group[i]].push(i);
   const free = (points: number[]) => points.filter((point) => !carries[point]);
   const named = (names: string[]) => names.flatMap((name) => pools[groups.indexOf(name)] ?? []);
   const sceneX = (point: number) => scene.position[point * 3];
@@ -148,14 +158,14 @@ export function pairSquares(squares: Squares, scene: Shape, groups: string[]): P
     let waiting: number[] = [];
     for (let i = 0; i < squares.count; i++) if (parts[i] === part) waiting.push(i);
     waiting = inRows(waiting, (square) => squares.col[square], (square) => squares.row[square]);
-    for (const wish of [...wishes, Array.from({ length: scene.count }, (_, i) => i)]) {
+    for (const wish of [...wishes, open]) {
       if (waiting.length === 0) break;
-      const open = free(wish);
-      const take = Math.min(waiting.length, open.length);
+      const left = free(wish);
+      const take = Math.min(waiting.length, left.length);
       if (take === 0) continue;
       // Those that go are taken evenly from those waiting, so what is left over is spread as evenly.
       const going = new Set(evenly(waiting, take));
-      join([...going], evenly(open, take));
+      join([...going], evenly(left, take));
       waiting = waiting.filter((square) => !going.has(square));
     }
   };
@@ -200,13 +210,14 @@ export function pairSquares(squares: Squares, scene: Shape, groups: string[]): P
   // Squares that found no room where they wished to go, in a scene too small for them there.
   const strays = Array.from(becomes.keys()).filter((square) => !carries[becomes[square]] || source[becomes[square]] !== square);
   if (strays.length > 0) {
-    const open = free(Array.from({ length: scene.count }, (_, i) => i));
-    join(strays, evenly(open, strays.length));
+    const left = free(open);
+    join(strays, evenly(left, strays.length));
   }
 
   // Every other point starts from the square that lands nearest to it, among those bound for the same
   // kind of thing: the skin of his head, his hair, or its own group. Failing that, the nearest of all.
-  const families: number[] = groups.map((name, group) => (SKIN.includes(name) ? -1 : group));
+  // Fill is of the kind of thing it fills.
+  const families: number[] = groups.map((name, group) => (SKIN.includes(name) ? -1 : isFill[group] ? groups.indexOf(fills[name]) : group));
   const landed: Map<number, number[]> = new Map();
   for (let point = 0; point < scene.count; point++) {
     if (!carries[point]) continue;
@@ -233,27 +244,33 @@ export function pairSquares(squares: Squares, scene: Shape, groups: string[]): P
     source[point] = source[best];
   }
 
-  return { source, carries, becomes, stage: stages(scene, groups) };
+  return { source, carries, becomes, stage: stages(scene, groups, fills) };
 }
 
 /**
  * When each point of the scene sets off for its place and when it lands. It depends on the scene
- * alone: on which group a point is in, and where in that group it sits.
+ * alone: on which group a point is in, and where in that group it sits. A point of fill is timed as
+ * a point of what it fills would be in its place, and has no say in the timing of the others.
  */
-function stages(scene: Shape, groups: string[]): Float32Array {
+function stages(scene: Shape, groups: string[], fills: Record<string, string>): Float32Array {
   const stage = new Float32Array(scene.count * 2);
-  const inHead = groups.map((name) => HEAD.includes(name));
+  const isFill = groups.map((name) => name in fills);
+  // The group whose timing each group keeps: its own, or that of what it fills.
+  const timed = groups.map((name, group) => (isFill[group] ? groups.indexOf(fills[name]) : group));
+  const inHead = groups.map((_, group) => HEAD.includes(groups[timed[group]]));
+  const unit = (value: number) => Math.min(Math.max(value, 0), 1);
 
   // How far down its group each point sits, 0..1.
   const span = groups.map(() => [1, 0]);
   for (let i = 0; i < scene.count; i++) {
+    if (isFill[scene.group[i]]) continue;
     const range = span[scene.group[i]];
     range[0] = Math.min(range[0], scene.position[i * 3 + 1]);
     range[1] = Math.max(range[1], scene.position[i * 3 + 1]);
   }
   // How far from his eyes each point of his head is. His skin and his hair each run from their own
   // nearest point to their own farthest.
-  const isSkin = groups.map((name) => SKIN.includes(name));
+  const isSkin = groups.map((_, group) => SKIN.includes(groups[timed[group]]));
   const [lensX, lensY] = scene.lenses;
   const fromEyes = (i: number) => Math.hypot((scene.position[i * 3] - lensX) * scene.aspect, scene.position[i * 3 + 1] - lensY);
   const reach = [
@@ -261,24 +278,26 @@ function stages(scene: Shape, groups: string[]): Float32Array {
     [Infinity, 0],
   ];
   for (let i = 0; i < scene.count; i++) {
-    if (!inHead[scene.group[i]]) continue;
+    if (!inHead[scene.group[i]] || isFill[scene.group[i]]) continue;
     const range = reach[isSkin[scene.group[i]] ? 0 : 1];
     range[0] = Math.min(range[0], fromEyes(i));
     range[1] = Math.max(range[1], fromEyes(i));
   }
 
   for (let i = 0; i < scene.count; i++) {
-    const group = scene.group[i];
+    const group = timed[scene.group[i]];
+    // Fill may lie a little outside what it fills. It keeps to that thing's times all the same.
+    const within = isFill[scene.group[i]] ? unit : (value: number) => value;
     let leaves: number;
     let lands: number;
     if (inHead[group]) {
       const [nearest, farthest] = reach[isSkin[group] ? 0 : 1];
-      const out = farthest > nearest ? (fromEyes(i) - nearest) / (farthest - nearest) : 0;
+      const out = farthest > nearest ? within((fromEyes(i) - nearest) / (farthest - nearest)) : 0;
       leaves = isSkin[group] ? TURN + FACE_SPREAD * out : TURN + HAIR_WAITS + HAIR_SPREAD * out;
       lands = leaves + (isSkin[group] ? FACE_TAKES : HAIR_TAKES);
     } else {
       const [top, bottom] = span[group];
-      const down = bottom > top ? (scene.position[i * 3 + 1] - top) / (bottom - top) : 0;
+      const down = bottom > top ? within((scene.position[i * 3 + 1] - top) / (bottom - top)) : 0;
       const [firstOff, lastOff, firstDown, lastDown] = TIMES[groups[group]] ?? OTHER_TIMES;
       leaves = firstOff + (lastOff - firstOff) * down;
       lands = firstDown + (lastDown - firstDown) * down;

@@ -3,24 +3,36 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { readPixels } from "../portrait/pixels.ts";
 import { FACE, HAIR, pairSquares, REST, squareParts, type Squares } from "./pairing.ts";
-import { HEAD, INK, LENS, type Shape } from "./shape.ts";
+import { HEAD, INK, KIND, LENS, type Shape } from "./shape.ts";
 
-const groups = ["face", "hair", "lenses", "hands", "body", "chair", "desk", "keyboard", "phone", "monitor"];
+/** The fill that only the light theme shows, and what each fills. Its groups come last. */
+const fills = { hairFill: "hair", bodyFill: "body" };
+const groups = ["face", "hair", "lenses", "hands", "body", "chair", "desk", "keyboard", "phone", "monitor", ...Object.keys(fills)];
 
-/** A scene with the given number of points in each group, each group a band across it, laid out in rows. */
-function scene(counts: Record<string, number>): Shape {
+/**
+ * A scene with the given number of points in each group, each group a band across it, laid out in rows.
+ * With `within`, the points of a group lie among those of the group named for it, and not in a band of their own.
+ */
+function scene(counts: Record<string, number>, within: Record<string, string> = {}): Shape {
   const count = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const banded = Object.entries(counts).reduce((sum, [name, n]) => sum + (name in within ? 0 : n), 0);
   const position = new Float32Array(count * 3);
   const look = new Float32Array(count * 4);
-  const kind = new Float32Array(count * 2);
+  const kind = new Float32Array(count * KIND);
   const group = new Uint8Array(count);
-  const side = Math.ceil(Math.sqrt(count));
+  const side = Math.ceil(Math.sqrt(banded));
+  const first: Record<string, number> = {};
   let i = 0;
+  let band = 0;
   for (const [name, n] of Object.entries(counts)) {
+    first[name] = band;
     for (let k = 0; k < n; k++, i++) {
-      position.set([(i % side) / side, Math.floor(i / side) / side, 0], i * 3);
-      look.set([0.004, 0.005, 0.5 + (i % 7) / 20, 0.8], i * 4);
-      kind.set([name === "lenses" ? LENS : INK, 1], i * 2);
+      // A point of fill sits half a step beside one of what it fills.
+      const host = within[name];
+      const at = host ? first[host] + Math.floor(((k + 0.5) * counts[host]) / n) : band++;
+      position.set([((at % side) + (host ? 0.5 : 0)) / side, Math.floor(at / side) / side, 0], i * 3);
+      look.set([0.004, 0.005, host ? 0 : 0.5 + (i % 7) / 20, 0.8], i * 4);
+      kind.set([name === "lenses" ? LENS : INK, 1, 0], i * KIND);
       group[i] = groups.indexOf(name);
     }
   }
@@ -195,6 +207,65 @@ describe("pairSquares", () => {
     assert.deepEqual(one.becomes, two.becomes);
     assert.deepEqual(one.source, two.source);
     assert.deepEqual(one.stage, two.stage);
+  });
+});
+
+describe("fill that only the light theme shows", () => {
+  const plain = scene(full);
+  const more = { ...full, hairFill: 3400, bodyFill: 2100 };
+  const filled = scene(more, fills);
+  const before = pairSquares(real, plain, groups);
+  const after = pairSquares(real, filled, groups, fills);
+  const fill = [...filled.group.keys()].filter((point) => nameOf(filled, point) in fills);
+
+  test("comes after every other point, which are where they were", () => {
+    assert.equal(fill.length, more.hairFill + more.bodyFill);
+    assert.equal(fill[0], plain.count);
+    assert.deepEqual(filled.position.slice(0, plain.count * 3), plain.position);
+    assert.deepEqual(filled.group.slice(0, plain.count), plain.group);
+  });
+
+  test("changes nothing for the squares or for any other point: the dark theme pairs as it did", () => {
+    assert.deepEqual(after.becomes, before.becomes);
+    assert.deepEqual(after.source.slice(0, plain.count), before.source);
+    assert.deepEqual(after.carries.slice(0, plain.count), before.carries);
+    assert.deepEqual(after.stage.slice(0, plain.count * 2), before.stage);
+  });
+
+  test("is never a square, and starts where a square bound for what it fills does", () => {
+    for (const point of fill) {
+      assert.equal(after.carries[point], 0);
+      const landsOn = nameOf(filled, after.becomes[after.source[point]]);
+      assert.equal(landsOn, fills[nameOf(filled, point) as keyof typeof fills]);
+    }
+  });
+
+  test("comes in while what it fills does", () => {
+    for (const [name, host] of Object.entries(fills)) {
+      const times = (group: string, slot: 0 | 1) =>
+        [...filled.group.keys()].filter((point) => nameOf(filled, point) === group).map((point) => after.stage[point * 2 + slot]);
+      // A point is early or late by 0.02 at most.
+      assert.ok(Math.min(...times(name, 0)) >= Math.min(...times(host, 0)) - 0.04, `${name} sets off too early`);
+      assert.ok(Math.max(...times(name, 1)) <= Math.max(...times(host, 1)) + 0.04, `${name} lands too late`);
+    }
+  });
+
+  test("without any, a scene pairs as it always did", () => {
+    const named = pairSquares(real, plain, groups, fills);
+    assert.deepEqual(named.becomes, before.becomes);
+    assert.deepEqual(named.source, before.source);
+    assert.deepEqual(named.stage, before.stage);
+  });
+
+  test("a square never goes to fill, even where the scene is short of points", () => {
+    // Too few points of hair for the hair's squares: they go on to the skin, not to the hair's fill.
+    const few = { face: 20, hair: 2, body: 10, hairFill: 40, bodyFill: 40 };
+    const to = scene(few, fills);
+    const { becomes, carries } = pairSquares(small, to, groups, fills);
+    assert.equal(new Set(becomes).size, small.count);
+    for (const point of becomes) assert.ok(!(nameOf(to, point) in fills));
+    for (const point of to.group.keys()) if (nameOf(to, point) in fills) assert.equal(carries[point], 0);
+    assert.throws(() => pairSquares(small, scene({ face: 5, hair: 5, body: 5, hairFill: 40 }, fills), groups, fills), /at least as many points/);
   });
 });
 

@@ -8,10 +8,12 @@ import { ThemeCord } from "@/components/theme-cord";
 import type { BarLink, Link, NavCopy } from "@/content/site";
 import { motionOK } from "@/lib/motion";
 import type { CharmPicture } from "@/lib/nav/charm";
+import { barCap, barFree, followed } from "@/lib/nav/clear";
 import { currentSection } from "@/lib/nav/current";
 import { hrefOn } from "@/lib/nav/href";
 import type { MenuGroup } from "@/lib/nav/menu";
-import { inPage, restart, travelled, type BarState } from "@/lib/nav/travel";
+import { inPage, restart, type BarState } from "@/lib/nav/travel";
+import { beingDrawn } from "@/lib/scroll/stops";
 
 /**
  * A link in the bar. Without a kind it is a section of the home page. "page" is a page or a file,
@@ -40,8 +42,10 @@ type Props = {
   groups: MenuGroup[];
 };
 
-/** The bar comes in once this has left the screen. */
+/** The bar is out of sight for as long as any of this is on screen: lib/nav/clear.ts. */
 const HERO = ".hero";
+/** Where the keyboard's place goes when the bar it was in is hidden. */
+const MAIN = "main";
 /** A section is the one being read once its top edge has risen to this share of the screen's height. */
 const LINE = 0.4;
 /** The page counts as at its end within this many pixels of it. */
@@ -65,38 +69,31 @@ const GLIDE_GAP = 160;
  */
 const FOCUS_AFTER = 380;
 
-type Stand = { shown: boolean; current: number };
-
 /**
- * Where the page stands: whether the hero has gone, and which of the places on this page that the
- * bar lists is being read. A page with no hero shows the bar from the start.
+ * Which of the places on this page that the bar lists is being read, by its place in the list.
  */
-function readPage(places: string[]): Stand {
-  const hero = document.querySelector(HERO);
-  const shown = hero ? hero.getBoundingClientRect().bottom <= 0 : true;
+function readPage(places: string[]): number {
   const tops = places.map((place) => document.getElementById(place)?.getBoundingClientRect().top ?? Infinity);
   const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - END;
-  return { shown, current: currentSection(tops, LINE * window.innerHeight, atEnd) };
+  return currentSection(tops, LINE * window.innerHeight, atEnd);
 }
 
 /**
- * Follows the page with IntersectionObserver, not with the scroll: it reports when the hero leaves
- * or comes back, and each time a listed section's edge crosses the line it is read from. So the
- * bar works the same under the smooth scrolling and without it, and nothing runs while the page
- * moves inside one section.
+ * Follows the section being read with IntersectionObserver, not with the scroll: it reports each
+ * time a listed section's edge crosses the line it is read from. So the red line works the same
+ * under the smooth scrolling and without it, and nothing runs while the page moves inside one
+ * section. Whether the bar may be seen at all is not decided here: the scroll decides that, every
+ * frame, in SiteBar.
  */
-function watchPage(places: string[], onChange: (stand: Stand) => void): () => void {
+function watchPage(places: string[], onChange: (current: number) => void): () => void {
   const report = () => onChange(readPage(places));
   const line = `-${LINE * 100}% 0px -${(1 - LINE) * 100}% 0px`;
   const sections = new IntersectionObserver(report, { rootMargin: line });
-  const hero = new IntersectionObserver(report, { threshold: 0 });
   const end = new IntersectionObserver(report, { threshold: 0 });
   for (const place of places) {
     const element = document.getElementById(place);
     if (element) sections.observe(element);
   }
-  const first = document.querySelector(HERO);
-  if (first) hero.observe(first);
   // The foot of the page coming on screen is where the last section becomes the one being read.
   const last = document.body.lastElementChild;
   if (last) end.observe(last);
@@ -104,7 +101,6 @@ function watchPage(places: string[], onChange: (stand: Stand) => void): () => vo
   report();
   return () => {
     sections.disconnect();
-    hero.disconnect();
     end.disconnect();
     window.removeEventListener("resize", report);
   };
@@ -137,9 +133,13 @@ function staysOnPage(link: HTMLAnchorElement): boolean {
  * bar, the cord and what they hold are never built again, and the look of each shape is in
  * app/globals.css under "Navigation".
  *
- * On the home page it stays out of the way until the hero has gone, and marks the section being
- * read with a red line that slides from one link to the next. On any other page it is there from
- * the start, opened out, and marks that page.
+ * On the home page it is out of sight for as long as any of the hero is on screen: not seen, not
+ * reachable by the keyboard and not in the pointer's way, whatever shape it has and wherever the
+ * keyboard's place was. It may come in once the hero's bottom edge is a bar's height above the
+ * screen, and the scroll's direction only counts from there: lib/nav/clear.ts. On the way back to
+ * the hero it fades, and the page's place caps the fade, so it is gone before the hero shows. It
+ * marks the section being read with a red line that slides from one link to the next. On any
+ * other page it is there from the start, opened out, and marks that page.
  *
  * Below 1000px the links do not fit, and the menu button opens the same links as a list under the
  * bar. The search menu opens with Cmd+K or Ctrl+K from anywhere on the page, and the same keys
@@ -152,11 +152,13 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
   const places = links.map((link) => hrefOn(page, link.href)).filter((href) => href.startsWith("#")).map((href) => href.slice(1));
   // Only the home page has a hero to wait for.
   const always = !links.some((link) => !link.kind && hrefOn(page, link.href).startsWith("#"));
-  const [stand, setStand] = useState<Stand>({ shown: always, current: -1 });
+  const [current, setCurrent] = useState(-1);
+  // Whether the bar may be seen. The scroll says so, below.
+  const [shown, setShown] = useState(always);
   // A page that shows the bar from the start was reached by a link, and shows it opened out.
   const [state, setState] = useState<BarState>(always ? "expanded" : "compact");
   const mac = useSyncExternalStore(never, onMac, () => false);
-  const reading = stand.current >= 0 ? places[stand.current] : undefined;
+  const reading = current >= 0 ? places[current] : undefined;
   // The list of links a narrow screen opens from the menu button.
   const [listed, setListed] = useState(false);
   const header = useRef<HTMLElement>(null);
@@ -174,6 +176,7 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
    */
   const live = useRef({
     state,
+    shown: always,
     /** The pointer is over the bar. */
     over: false,
     /** The keyboard's place is in the bar. */
@@ -201,18 +204,32 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
   }, [listed]);
 
   useEffect(() => {
-    return watchPage(key ? key.split(" ") : [], (next) =>
-      setStand((was) => (was.shown === next.shown && was.current === next.current ? was : next)),
-    );
+    return watchPage(key ? key.split(" ") : [], setCurrent);
   }, [key]);
 
-  // The scroll: the line that shows how far down the page is, and the bar's shape.
+  // The scroll: whether the bar may be seen, the line that shows how far down the page is, and the bar's shape.
   useEffect(() => {
     const now = live.current;
+    const bar = header.current;
     let frame = 0;
     let limit = 0;
+    /** Where on the page the hero ends, and how tall the bar is opened out. A page with no hero has neither to wait for. */
+    let heroEnd = -Infinity;
+    let tall = 0;
+    let cap = "";
     const measure = () => {
       limit = document.documentElement.scrollHeight - window.innerHeight;
+      const hero = document.querySelector(HERO);
+      heroEnd = hero ? hero.getBoundingClientRect().bottom + window.scrollY : -Infinity;
+      tall = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-tall")) || 0;
+    };
+    /** The bar has gone out of sight: nothing in it is held any longer, and the keyboard's place goes back to the page. */
+    const leave = () => {
+      now.over = false;
+      now.keyed = false;
+      now.held = false;
+      if (now.listed) setListed(false);
+      if (bar?.contains(document.activeElement)) document.querySelector<HTMLElement>(MAIN)?.focus({ preventScroll: true });
     };
     const place = () => inPage(window.scrollY, limit);
     now.recount = () => {
@@ -223,6 +240,21 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
       frame = 0;
       const y = place();
       if (progress.current) progress.current.style.scale = `${limit > 0 ? (y / limit).toFixed(4) : 0} 1`;
+      // The hero's bottom edge, from the top of the screen. The page's place is read, never the hero's box: no layout while it scrolls.
+      const heroBottom = heroEnd - y;
+      const free = barFree(heroBottom, tall);
+      // How much of the bar may show on the way back to the hero. The stylesheet never shows more than this.
+      const most = free ? "" : barCap(heroBottom, tall).toFixed(3);
+      if (most !== cap) {
+        cap = most;
+        if (most) bar?.style.setProperty("--bar-cap", most);
+        else bar?.style.removeProperty("--bar-cap");
+      }
+      if (free !== now.shown) {
+        now.shown = free;
+        setShown(free);
+        if (!free) leave();
+      }
       const time = performance.now();
       if (now.jumpUntil) {
         if (time < now.jumpUntil) {
@@ -233,11 +265,13 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
         }
         now.jumpUntil = 0;
       }
-      if (now.over || now.keyed || now.held || now.listed) {
+      // Held as it is, and through the page's own pull to a section's top, which is not the visitor's scroll.
+      if (now.over || now.keyed || now.held || now.listed || beingDrawn()) {
         now.travel = restart(y);
         return;
       }
-      const next = travelled(now.travel, y);
+      // Out of sight, the scroll counts for nothing, and the shape stays as it was.
+      const next = followed(now.travel, y, heroBottom, tall);
       now.travel = next.travel;
       if (next.to && next.to !== now.state) {
         now.state = next.to;
@@ -420,7 +454,9 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
       <header
         ref={header}
         className="site-bar"
-        data-shown={always || stand.shown}
+        data-shown={shown}
+        // Out of sight it is out of reach too: no link, button or cord in it takes the keyboard or the pointer.
+        inert={!shown}
         data-state={state}
         data-listed={listed}
         // The charm's sizes, which the row's end and the cord's place are worked out from.

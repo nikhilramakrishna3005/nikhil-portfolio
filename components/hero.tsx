@@ -45,7 +45,7 @@ export function Hero() {
   const [first, ...rest] = site.name.split(" ");
 
   return (
-    <section className="hero" aria-labelledby="name" style={heroGrid}>
+    <section className="hero" aria-labelledby="name" style={heroGrid} data-stop>
       <div className="hero-back">
         <h1 id="name" className="hero-name font-wide">
           <span>{first}</span>{" "}

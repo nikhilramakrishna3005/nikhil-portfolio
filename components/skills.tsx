@@ -18,7 +18,7 @@ export function Skills() {
   );
 
   return (
-    <section id={ids.skills} className="skills" aria-labelledby="skills-heading">
+    <section id={ids.skills} className="skills" aria-labelledby="skills-heading" data-stop>
       <div className="sk-sheet">
         <header className="sk-top">
           <div>

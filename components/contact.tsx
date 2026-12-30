@@ -14,7 +14,7 @@ export function Contact() {
   const { email, resume } = site;
 
   return (
-    <section id={ids.contact} className="contact" aria-labelledby="contact-heading">
+    <section id={ids.contact} className="contact" aria-labelledby="contact-heading" data-stop>
       <div className="contact-sheet">
         <Eyebrow text={eyebrow} gold />
         <ContactPicture label={picture} />

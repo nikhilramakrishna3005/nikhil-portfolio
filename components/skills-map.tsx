@@ -41,7 +41,7 @@ function read(text: string | undefined): Held {
  * each project in turn. The lines are a canvas, drawn by lib/skills/board.ts, which also keeps
  * what is held and whose turn it is. Everything else is the page's own text.
  *
- * Below 900px there are no columns or lines: the tabs wrap, and under them is the list of the
+ * Below 760px there are no columns or lines: the tabs wrap, and under them is the list of the
  * skills of the project whose turn it is. The same holds there: a held tab lists its project, and
  * a held skill stays lit in the list while the rest of it dims and its tabs light.
  *

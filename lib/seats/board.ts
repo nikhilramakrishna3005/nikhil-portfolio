@@ -1,241 +1,306 @@
-import { Board } from "@/lib/canvas/board";
-import { box, disk, Glows, type Ctx } from "@/lib/canvas/draw";
-import { clamp, css, ease, shade, type RGB, type Tones } from "@/lib/canvas/kit";
-import type { View } from "@/lib/canvas/stage";
+import { disk, Glows, type Ctx } from "@/lib/canvas/draw";
+import { clamp, shade, stepOf, TAU, type RGB, type Tones } from "@/lib/canvas/kit";
+import type { Picture, Stage, View } from "@/lib/canvas/stage";
 import {
-  applicants,
-  filledBy,
-  GATE_OPENS,
+  ageAt,
+  CROSSING,
+  GATE,
   GATE_X,
-  outcome,
-  RUN_LENGTH,
+  GLOW,
+  LENGTH,
+  orders,
   SETTLED,
-  setup,
+  pathAt,
+  progressAt,
+  SHEET,
   SLOTS,
   slotSpot,
-  spotAt,
-  stepAt,
-  TO_SLOT,
-  type Mode,
-  type Runner,
-  type Spot,
-  type Step,
-  type Tally,
+  tallyAt,
+  type Entry,
+  type Point,
 } from "./simulate";
 
 /**
- * The FairShot demo's picture and its state: a crowd, a queue, a gate and forty slots, drawn as
- * the design draws them. lib/seats/simulate.ts says who is where. This draws it and keeps the
- * run's clock.
+ * The FairShot demo's two pictures and the one run they share: the same two hundred entries under
+ * first come, first served on the left and under the random draw on the right, each crossing a
+ * gate to forty slots. lib/seats/simulate.ts says who is where. This draws it and keeps the clock.
  *
- * Left alone it plays one rule, then the other, for ever. Once the visitor picks a rule, replays
- * or pauses, it stops changing rule by itself, and each finished run is said in words.
+ * The run waits until the demo has come into view, plays once, and stops on its last frame. Pause
+ * holds it and Play goes on, and Replay starts it again from the top with the same entries. Where
+ * motion is not welcome it stands on its last frame from the start, and Replay still plays it.
  */
 
 export type SeatsUI = {
-  mode: Mode;
-  paused: boolean;
-  /** The visitor has picked something, so the demo no longer changes rule by itself. */
-  manual: boolean;
-  /** Slots filled so far, by kind. */
-  people: number;
-  bots: number;
-  step: Step;
-  /** The gate has opened: the crowd has gone to the queue, and the run's share of slots is shown in its place. */
-  open: boolean;
-  /** The finished run, to be read out. Only once the visitor has picked something. */
-  report: (Tally & { mode: Mode }) | null;
+  /** Not yet seen, playing, held by the visitor, or finished. */
+  state: "waiting" | "running" | "paused" | "done";
+  /** Slots filled so far under each rule, by kind: first come, first served, then the random draw. */
+  people: readonly [number, number];
+  bots: readonly [number, number];
+  /** A run the visitor asked for has finished, and may be read out. */
+  report: boolean;
 };
 
-/** The part of the design's sheet the canvas shows: from its left and top edge, this wide and tall. */
-export const PICTURE = { x: 76, y: 283, width: 960, height: 309 };
-
-/** Where the crowd stands, which the run's share of slots takes over once the gate has opened. */
-const COVER = { x: 87, y: 283, width: 322, height: 295 };
-/** How long the crowd takes to give way to it, in seconds. */
-const COVER_TIME = 0.55;
-/** The picture is wide enough to carry the run's share of slots over the crowd. Below this it stands under the picture. */
-const COVERS = "(min-width: 750px)";
-
-/** The fall-off of this design's glows. */
-const INNER = 0.36;
+/** Enough of the demo is in view to start it: this share of it, or of the screen where it is taller than that. */
+const SEEN = 0.6;
 /** A dot is never drawn smaller than this many CSS pixels across, however small the picture is. */
 const LEAST = 1.2;
+/** The dots an entry leaves behind it on the way across, and how far back along its path each one is. */
+const TRAIL = 7;
+const TRAIL_STEP = 0.009;
+/** The design's greys, as steps between the ground and the ink: an empty slot's ring, and the place an entry has left. */
+const RING = stepOf("#585151");
+const LEFT = stepOf("#403a38");
 
-const first: SeatsUI = { mode: 0, paused: false, manual: false, people: 0, bots: 0, step: "arriving", open: false, report: null };
+const first: SeatsUI = { state: "waiting", people: [0, 0], bots: [0, 0], report: false };
+const same = (a: readonly [number, number], b: readonly [number, number]) => a[0] === b[0] && a[1] === b[1];
 
-export class SeatsBoard extends Board<SeatsUI> {
-  private pool = applicants();
-  private runners: Runner[] = setup(this.pool, 0);
-  private time = 0;
-  private reported = false;
+/** One of the two pictures: the run under one rule, on one canvas. */
+class Panel implements Picture {
+  private stage: Stage | null = null;
   private glows = new Glows();
-  private spot: Spot = { x: 0, y: 0, progress: 0, age: 0 };
-  /** What never moves, painted once for the current size and theme: the dotted ground and the gate's dots. */
-  private ground: HTMLCanvasElement | null = null;
-  private scale = 1;
-  private covers = false;
+  private spot: Point = { x: 0, y: 0 };
+  private run: SeatsRun;
+  private order: Entry[];
 
-  constructor() {
-    super(first);
+  constructor(run: SeatsRun, order: Entry[]) {
+    this.run = run;
+    this.order = order;
   }
 
-  protected begin(reduced: boolean) {
-    this.time = 0;
-    this.reported = false;
-    this.runners = setup(this.pool, 0);
-    this.set({ ...first, paused: reduced });
+  start(stage: Stage, reduced: boolean, canvas: HTMLCanvasElement) {
+    this.stage = stage;
+    this.run.join(reduced, canvas);
+    stage.open();
+    stage.wake();
   }
 
-  /** Runs a rule from the start. */
-  choose(mode: Mode) {
-    this.set({ paused: false, manual: true });
-    this.run(mode);
-    this.refresh();
+  end() {
+    this.stage = null;
+    this.run.leave();
   }
 
-  replay() {
-    this.choose(this.ui.mode);
-  }
-
-  /** Pauses, or goes on from where it was. */
-  toggle() {
-    this.set({ paused: !this.ui.paused });
-    this.refresh();
-  }
-
-  /** Whether the applicant who takes slot `slot` under the rule now running is a bot. */
-  botAt(slot: number): boolean {
-    return this.runners[slot]?.bot ?? false;
-  }
-
-  private run(mode: Mode) {
-    this.time = 0;
-    this.reported = false;
-    this.runners = setup(this.pool, mode);
-    this.set({ mode, people: 0, bots: 0, step: "arriving", open: false, report: null });
+  /** Draws once and, if the run is moving, keeps the frames coming. */
+  refresh() {
+    this.stage?.redraw();
+    this.stage?.wake();
   }
 
   tick(dt: number): boolean {
-    if (this.ui.paused) return false;
-    this.time += dt;
-    if (!this.ui.manual && this.time >= RUN_LENGTH) this.run(this.ui.mode ? 0 : 1);
-    const { people, bots } = filledBy(this.runners, this.time);
-    this.set({ people, bots, step: stepAt(this.time, people + bots), open: this.time > GATE_OPENS });
-    if (this.time > SETTLED && !this.reported) {
-      this.reported = true;
-      if (this.ui.manual) this.set({ report: { ...outcome(this.runners), mode: this.ui.mode } });
-    }
-    return true;
+    return this.run.advance(dt);
   }
 
-  prepare(view: View) {
-    this.scale = view.width / PICTURE.width;
-    this.covers = window.matchMedia(COVERS).matches;
-    const layer = this.ground ?? document.createElement("canvas");
-    layer.width = Math.max(Math.round(view.width * view.ratio), 1);
-    layer.height = Math.max(Math.round(view.height * view.ratio), 1);
-    const c = layer.getContext("2d");
-    if (!c) return;
-    this.ground = layer;
-    const k = this.scale * view.ratio;
-    c.setTransform(k, 0, 0, k, -PICTURE.x * k, -PICTURE.y * k);
-    c.clearRect(PICTURE.x, PICTURE.y, PICTURE.width, PICTURE.height);
-    const { tones } = view;
-    const speck = shade(tones, 0.15);
-    for (let x = 86; x <= 1021; x += 22) {
-      for (let y = 331; y <= 566; y += 22) box(c, x, y, 1.6, 1.6, speck);
-    }
-    for (let j = 0; j < 36; j++) disk(c, GATE_X, 329 + j * 7, this.least(1.45), tones.gold);
-  }
-
-  /** A radius, or the least one that still shows at this size. */
-  private least(r: number): number {
-    return Math.max(r, LEAST / 2 / this.scale);
-  }
-
-  private glow(c: Ctx, x: number, y: number, r: number, k: number, colour: RGB) {
-    this.glows.draw(c, x, y, r, colour, clamp(k), 1, INNER);
+  prepare() {
+    this.glows.clear();
   }
 
   paint(c: Ctx, view: View) {
     const { tones } = view;
-    const { runners, time, spot } = this;
-    const k = this.scale;
+    const { order, spot } = this;
+    const time = this.run.now();
+    const k = view.width / SHEET.width;
+    const least = LEAST / 2 / k;
     c.save();
     c.scale(k, k);
-    c.translate(-PICTURE.x, -PICTURE.y);
-    if (this.ground) c.drawImage(this.ground, PICTURE.x, PICTURE.y, PICTURE.width, PICTURE.height);
 
-    const ink = tones.ink;
-    const red = tones.red;
-    const empty = shade(tones, 0.4);
-    const filled = this.ui.people + this.ui.bots;
+    // The slots, empty: forty rings. And the gate: a dotted line.
+    c.strokeStyle = `rgb(${shade(tones, RING).join(" ")})`;
+    c.lineWidth = Math.max(1.5, 1 / k);
+    c.beginPath();
+    for (let place = 0; place < SLOTS; place++) {
+      const [x, y] = slotSpot(place);
+      c.moveTo(x + 9.75, y);
+      c.arc(x, y, 9.75, 0, TAU);
+    }
+    c.stroke();
+    this.dots(c, tones.gold, (add) => {
+      for (let dot = 0; dot < GATE.dots; dot++) add(GATE_X, GATE.top + GATE.step * dot, Math.max(1.35, least));
+    });
 
-    // The slots: a ring while empty, a dot once taken, and a pop as each is.
-    for (let i = 0; i < SLOTS; i++) {
-      const [x, y] = slotSpot(i);
-      const age = time - runners[i].seat - TO_SLOT;
-      const colour = runners[i].bot ? red : ink;
-      if (age < 0) {
-        disk(c, x, y, 10, empty, 0, Math.PI * 2, 1.3);
-      } else {
-        disk(c, x, y, 8, colour);
-        if (age < 0.4) {
-          const p = age / 0.4;
-          c.globalAlpha = 1 - p;
-          disk(c, x, y, 10 + p * 9, tones.gold, 0, Math.PI * 2, 1.3);
-          this.glow(c, x, y, 23, (1 - p) * 0.65, this.tint(tones, colour));
-          c.globalAlpha = 1;
+    // Everyone who has not set off, in the crowd: people, then bots.
+    for (const bots of [false, true]) {
+      this.dots(c, bots ? tones.red : tones.ink, (add) => {
+        for (let place = order.length - 1; place >= 0; place--) {
+          const entry = order[place];
+          if (entry.bot === bots && progressAt(place, time) === 0) add(entry.x, entry.y, Math.max(3.7, least));
         }
-      }
+      });
     }
 
-    // Everyone else: in the crowd, on the way to the queue, waiting, or crossing from the gate.
-    let gate = 0;
-    for (const runner of runners) {
-      const colour = runner.bot ? red : ink;
-      spotAt(runner, time, spot);
-      const { x, y, progress, age } = spot;
-      if (runner.bot && progress > 0 && progress < 1) {
-        // A bot leaves a trail behind it.
-        for (let j = 1; j < 8; j++) {
-          c.globalAlpha = (8 - j) * 0.085;
-          disk(c, x - j * 4 * Math.sin(progress * Math.PI), y, this.least(3 - j * 0.18), colour);
-        }
-        c.globalAlpha = 1;
+    // Those who have: the place each left, and the entry on its way across or in its slot. The later ones are drawn first.
+    const left = shade(tones, LEFT);
+    for (let place = SLOTS - 1; place >= 0; place--) {
+      const progress = progressAt(place, time);
+      if (progress === 0) continue;
+      const entry = order[place];
+      const colour = entry.bot ? tones.red : tones.ink;
+      const light = this.tint(tones, colour);
+      disk(c, entry.x, entry.y, Math.max(2, least), left);
+      if (progress === 1) {
+        const [x, y] = slotSpot(place);
+        disk(c, x, y, 8.4, colour);
+        // The slot glows for a moment as it is taken.
+        const since = ageAt(place, time) - CROSSING;
+        if (since < GLOW) this.glow(c, x, y, 19, 0.65 * (1 - since / GLOW), light);
+        continue;
       }
-      if (age >= TO_SLOT) continue;
-      if (age >= 0) {
-        const near = clamp(1 - Math.abs(GATE_X - x) / 24);
-        gate = Math.max(gate, near);
-        this.glow(c, GATE_X, y, 22, near * 0.95, tones.glowGold);
-        this.glow(c, x, y, 13, 0.5, this.tint(tones, colour));
+      for (let behind = 1; behind <= TRAIL; behind++) {
+        pathAt(entry, place, progress - behind * TRAIL_STEP, spot);
+        c.globalAlpha = 0.38 * (1 - behind / (TRAIL + 1));
+        disk(c, spot.x, spot.y, Math.max(4 - behind * 0.37, least), colour);
       }
-      if (runner.bot && progress < 1) this.glow(c, x, y, 11, 0.35, tones.glowRed);
-      disk(c, x, y, this.least(age >= 0 ? 4.8 : 3.7), colour);
-    }
-
-    // The gate is lit from when it opens until the last slot is taken, and flares as each one passes.
-    if (time >= GATE_OPENS && filled < SLOTS) {
-      c.fillStyle = css(tones.gold, 0.25 + gate * 0.6);
-      c.fillRect(GATE_X - 1, 328, 2, 248);
-      this.glow(c, GATE_X, 326, 12, 0.85, tones.glowGold);
-    }
-
-    // The crowd gives way to the run's share of slots, which the page sets in its place.
-    if (this.covers && time > GATE_OPENS) {
-      c.globalCompositeOperation = "destination-out";
-      c.globalAlpha = ease((time - GATE_OPENS) / COVER_TIME);
-      c.fillRect(COVER.x, COVER.y, COVER.width, COVER.height);
       c.globalAlpha = 1;
-      c.globalCompositeOperation = "source-over";
+      pathAt(entry, place, progress, spot);
+      // The gate lights up where the entry passes it.
+      this.glow(c, GATE_X, spot.y, 22, clamp(1 - Math.abs(spot.x - GATE_X) / 32), tones.glowGold);
+      this.glow(c, spot.x, spot.y, 12, 0.39, light);
+      disk(c, spot.x, spot.y, Math.max(4.4, least), colour);
     }
     c.restore();
+  }
+
+  /** Many dots of one colour, filled together. */
+  private dots(c: Ctx, colour: RGB, each: (add: (x: number, y: number, r: number) => void) => void) {
+    c.fillStyle = `rgb(${colour.join(" ")})`;
+    c.beginPath();
+    each((x, y, r) => {
+      c.moveTo(x + r, y);
+      c.arc(x, y, r, 0, TAU);
+    });
+    c.fill();
+  }
+
+  /** A soft light that falls off evenly from its middle, as the design's does. */
+  private glow(c: Ctx, x: number, y: number, r: number, k: number, colour: RGB) {
+    this.glows.draw(c, x, y, r, colour, clamp(k), 1, 0.5, 0.5);
   }
 
   /** The colour of the light a dot gives off: its own on the dark theme, tomato on paper. */
   private tint(tones: Tones, colour: RGB): RGB {
     return tones.light ? tones.glowRed : colour;
+  }
+}
+
+export class SeatsRun {
+  private orders = orders();
+  private time = 0;
+  /** The frame the clock was last moved on in. Both pictures tick in every frame, and the clock moves once. */
+  private frame = -1;
+  /** The visitor started this run, so its result is read out when it ends. */
+  private asked = false;
+  private watching: IntersectionObserver | null = null;
+  private joined = 0;
+  private listeners = new Set<() => void>();
+  private ui: SeatsUI = first;
+
+  /** The two pictures: first come, first served, then the random draw. usePicture gives each its canvas. */
+  readonly panels: readonly [Panel, Panel] = [new Panel(this, this.orders[0]), new Panel(this, this.orders[1])];
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  snapshot = () => this.ui;
+
+  /** The run's clock, in seconds. */
+  now(): number {
+    return this.time;
+  }
+
+  private set(patch: Partial<SeatsUI>) {
+    const next = { ...this.ui, ...patch };
+    const was = this.ui;
+    if (next.state === was.state && next.report === was.report && same(next.people, was.people) && same(next.bots, was.bots)) return;
+    this.ui = next;
+    for (const listener of this.listeners) listener();
+  }
+
+  /**
+   * A picture has its canvas. The first one sets the run up: on its last frame where motion is not
+   * welcome, and otherwise waiting until enough of the demo is in view.
+   */
+  join(reduced: boolean, canvas: HTMLCanvasElement) {
+    this.joined++;
+    if (this.joined > 1) return;
+    this.asked = false;
+    if (reduced) {
+      this.time = SETTLED;
+      this.count("done");
+      return;
+    }
+    this.time = 0;
+    this.set({ ...first });
+    const demo = canvas.closest("[data-demo]") ?? canvas;
+    this.watching = new IntersectionObserver(
+      ([entry]) => {
+        const screen = entry.rootBounds?.height ?? window.innerHeight;
+        if (entry.intersectionRatio < SEEN && entry.intersectionRect.height < SEEN * screen) return;
+        this.watching?.disconnect();
+        this.watching = null;
+        if (this.ui.state === "waiting") this.play();
+      },
+      { threshold: [0.2, 0.4, SEEN, 0.8, 1] },
+    );
+    this.watching.observe(demo);
+  }
+
+  /** A picture has lost its canvas. With the last one gone, nothing is waited for any longer. */
+  leave() {
+    this.joined = Math.max(0, this.joined - 1);
+    if (this.joined > 0) return;
+    this.watching?.disconnect();
+    this.watching = null;
+  }
+
+  /** Pauses, or goes on from where it was. A finished run has nothing to go on with. */
+  toggle() {
+    const { state } = this.ui;
+    if (state === "done") return;
+    // Held before it has begun, it waits for Play and no longer for being seen.
+    if (state === "running" || state === "waiting") this.set({ state: "paused" });
+    else this.play();
+  }
+
+  /** Starts the run again from the top, with the same entries and the same draw. */
+  replay() {
+    this.time = 0;
+    this.asked = true;
+    this.set({ people: [0, 0], bots: [0, 0], report: false });
+    this.play();
+  }
+
+  private play() {
+    this.set({ state: "running" });
+    for (const panel of this.panels) panel.refresh();
+  }
+
+  /** Counts the slots filled under each rule, and says where the run stands. */
+  private count(state: SeatsUI["state"]) {
+    const [served, drawn] = [tallyAt(this.orders[0], this.time), tallyAt(this.orders[1], this.time)];
+    this.set({
+      state,
+      people: [served.people, drawn.people],
+      bots: [served.bots, drawn.bots],
+      report: state === "done" && this.asked,
+    });
+  }
+
+  /**
+   * Moves the run on by `dt` seconds, once a frame however many pictures ask. True while it will
+   * look different next frame. The run is done at LENGTH, and the pictures go on a moment longer,
+   * until the last slot's glow has gone.
+   */
+  advance(dt: number): boolean {
+    const { state } = this.ui;
+    if (state === "waiting" || state === "paused" || this.time >= SETTLED) return false;
+    const frame = Number(document.timeline?.currentTime ?? performance.now());
+    if (frame !== this.frame) {
+      this.frame = frame;
+      this.time = Math.min(this.time + dt, SETTLED);
+      this.count(this.time >= LENGTH ? "done" : "running");
+    }
+    return this.time < SETTLED;
   }
 }

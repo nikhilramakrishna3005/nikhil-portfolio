@@ -17,7 +17,7 @@ export function MoreWork() {
   const now = site.nowBuilding;
 
   return (
-    <section id={ids.moreWork} className="more" aria-labelledby="more-heading">
+    <section id={ids.moreWork} className="more" aria-labelledby="more-heading" data-stop>
       <div className="more-sheet">
         <header className="more-head">
           <div>

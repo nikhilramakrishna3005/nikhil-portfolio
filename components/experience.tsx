@@ -12,7 +12,7 @@ export function Experience() {
   const nameId = `${main.id}-name`;
 
   return (
-    <section id={ids.experience} className="experience" aria-labelledby="experience-heading">
+    <section id={ids.experience} className="experience" aria-labelledby="experience-heading" data-stop>
       <div className="xp-sheet">
         <header className="xp-head">
           <Eyebrow text={eyebrow} />

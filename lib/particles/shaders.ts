@@ -85,7 +85,7 @@ uniform vec3 uTone[8];     // the colours of the squares: levels 1 and 2 at rest
 uniform float uParted;     // 0 while the picture is as the hero shows it, 1 once what the hero has behind it has faded and the squares are about to leave
 
 attribute vec4 aLook;      // dot diameter on dark and on light as a share of the scene's height, then strength on each
-attribute vec2 aKind;      // kind of dot, then what shape.ts says of it
+attribute vec3 aKind;      // kind of dot, then what shape.ts says of it, then how much of the screen's colour it takes on the light theme
 attribute vec4 aSeed;
 attribute vec3 aPush;      // in the scene: shift away from the pointer x, y in CSS px, then how much brighter, 0..1
 attribute vec2 aStage;     // when the point sets off for its place in the scene and when it lands: 0..1 of uSpan.zw
@@ -180,14 +180,15 @@ void main() {
   // and, on the dark theme, makes them a little stronger and larger. The lift is a share of what a
   // dot has left to gain, so the dim side of a thing comes up and dots that are bright already stay
   // as they are: his face is tinted, never washed out. Ink on a light ground cannot be made
-  // brighter by a light, so there it only colours.
+  // brighter by a light, so there it only colours, and only the things around him: on paper he is
+  // drawn in ink alone, with a dark outline.
   float landed = smoothstep(0.9, 1.0, m);
   float tap = pow(max(sin(uTime * (5.0 + 4.0 * aLife.z) + aLife.z * 40.0), 0.0), 8.0);
   at.y += aLife.y * tap * 0.0021 * uFrame.w * landed;
   float lit = aLife.x * uPulse * landed;
   float rim = aLife.w * uPulse * landed;
   float room = (1.0 - strength) * (1.0 - uLight);
-  colour = mix(colour, uScreen, min(LIGHT_TINT * lit + RIM_TINT * rim, LIGHT_MOST));
+  colour = mix(colour, uScreen, min(LIGHT_TINT * lit + RIM_TINT * rim, LIGHT_MOST) * mix(1.0, aKind.z, uLight));
   strength *= 1.0 + (LIGHT_LIFT * lit + RIM_LIFT * rim) * room;
   side *= 1.0 + LIGHT_GROW * lit * room;
 

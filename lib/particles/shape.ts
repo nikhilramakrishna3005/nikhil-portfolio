@@ -3,9 +3,13 @@ import type { PointCloud } from "./format";
 /** The drawing rules stored in particles.json. */
 export type ParticleRules = {
   groups: string[];
-  /** How a dot's size on the light theme follows from its two strengths. */
-  dotSize: { base: number; power: number; groups: string[] };
   lensLight: { shadeGamma: number; minShade: number; minAlpha: number };
+  /**
+   * Groups whose points only the light theme shows, each with the group it fills: on paper his hair
+   * is a solid mass and his trousers are dense. They are the last points in the file and have no
+   * strength on the dark theme, so that theme draws what it always drew.
+   */
+  lightFill: Record<string, string>;
 };
 
 /** Where a picture sits inside the canvas, in CSS pixels. */
@@ -43,6 +47,8 @@ export type Shape = {
   /**
    * Kind of dot. Then, for a lens dot, how far it shades from violet toward ink on the light theme;
    * for any other dot, 1 if the dark theme's tone curve may brighten it and 0 if it may only dim it.
+   * Then how much of the screen's colour the dot takes on the light theme, 0..1: there he is ink
+   * alone, and the light colours only the things around him.
    */
   kind: Float32Array;
   /** Box around the lens points: centre x, centre y, half width, half height. The whole image where there are none. */
@@ -65,6 +71,8 @@ const HELD_DARK = ["hair"];
 export const HEAD = ["face", "hair", "lenses"];
 /** The things around him are drawn dimmer than he is, by this much, so he stands out from them. */
 const FURNITURE = ["chair", "desk", "keyboard", "phone", "monitor"];
+/** Values per point in `kind`. */
+export const KIND = 3;
 const FURNITURE_STRENGTH = 0.8;
 /** A fixed pseudo-random number in 0..1 for a point, the same on every visit. */
 export function hash(index: number, salt: number): number {
@@ -84,9 +92,7 @@ const ramp = (value: number, from: number, to: number) => {
 
 export function buildShape(cloud: PointCloud, rules: ParticleRules, levels: Levels = {}): Shape {
   const { count } = cloud;
-  const { base, power } = rules.dotSize;
   const { shadeGamma, minShade, minAlpha } = rules.lensLight;
-  const sized = rules.groups.map((name) => rules.dotSize.groups.includes(name));
   const held = rules.groups.map((name) => HELD_DARK.includes(name));
   const dimmed = rules.groups.map((name) => FURNITURE.includes(name));
   const shares = rules.groups.map((name) => levels.groups?.[name] ?? 1);
@@ -95,12 +101,10 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules, levels: Leve
   const furniture = levels.furniture ?? FURNITURE_STRENGTH;
   const inHead = rules.groups.map((name) => HEAD.includes(name));
   const lensGroup = rules.groups.indexOf("lenses");
-  // The share of its cell a dot fills at a given strength.
-  const cover = (v: number) => base + (1 - base) * Math.pow(v, power);
 
   const position = new Float32Array(count * 3);
   const look = new Float32Array(count * 4);
-  const kind = new Float32Array(count * 2);
+  const kind = new Float32Array(count * KIND);
   let left = 1;
   let top = 1;
   let right = 0;
@@ -125,15 +129,15 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules, levels: Leve
     position[i * 3 + 1] = y;
     position[i * 3 + 2] = cloud.depth[i] / 127;
 
-    // The stored size is the dark diameter. Tone groups are resized for light, the rest keep it.
-    const diameter = (cloud.size[i] / 255) * cloud.sizeMax;
-    look[i * 4] = diameter;
-    look[i * 4 + 1] = sized[group] ? (diameter * cover(ink)) / cover(stored) : diameter;
+    // Each theme has its own diameter stored, as it has its own strength.
+    look[i * 4] = (cloud.size[i] / 255) * cloud.sizeMax;
+    look[i * 4 + 1] = (cloud.inkSize[i] / 255) * cloud.inkSizeMax;
     look[i * 4 + 2] = dark;
     // A lens dot never fades out fully on light, so the eyes stay readable.
     look[i * 4 + 3] = lens ? minAlpha + (1 - minAlpha) * ink : ink;
 
-    kind[i * 2 + 1] = held[group] ? 0 : 1;
+    kind[i * KIND + 1] = held[group] ? 0 : 1;
+    kind[i * KIND + 2] = dimmed[group] ? 1 : 0;
     if (inHead[group]) {
       head[0] = Math.min(head[0], x);
       head[1] = Math.min(head[1], y);
@@ -141,8 +145,8 @@ export function buildShape(cloud: PointCloud, rules: ParticleRules, levels: Leve
       head[3] = Math.max(head[3], y);
     }
     if (lens) {
-      kind[i * 2] = LENS;
-      kind[i * 2 + 1] = minShade + (1 - minShade) * Math.pow(ink, shadeGamma);
+      kind[i * KIND] = LENS;
+      kind[i * KIND + 1] = minShade + (1 - minShade) * Math.pow(ink, shadeGamma);
       left = Math.min(left, x);
       right = Math.max(right, x);
       top = Math.min(top, y);

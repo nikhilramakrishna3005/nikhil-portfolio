@@ -12,7 +12,7 @@ import {
 import type { MainSquares } from "../portrait/main-picture";
 import { FACE, REST, type Pairing } from "./pairing";
 import { fragmentShader, vertexShader } from "./shaders";
-import { hash, LENS, type Frame, type Shape } from "./shape";
+import { hash, KIND, LENS, type Frame, type Shape } from "./shape";
 
 export type RGB = [number, number, number];
 
@@ -230,7 +230,7 @@ export class ParticleField {
     this.geometry = new BufferGeometry();
     this.geometry.setAttribute("position", new BufferAttribute(scene.position, 3));
     this.geometry.setAttribute("aLook", new BufferAttribute(scene.look, 4));
-    this.geometry.setAttribute("aKind", new BufferAttribute(scene.kind, 2));
+    this.geometry.setAttribute("aKind", new BufferAttribute(scene.kind, KIND));
     this.geometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
     this.geometry.setAttribute("aStage", new BufferAttribute(pairing.stage, 2));
     this.geometry.setAttribute("aLife", new BufferAttribute(scene.life ?? new Float32Array(count * 4), 4));
@@ -562,7 +562,7 @@ export class ParticleField {
       const r2 = dx * dx + dy * dy;
       if (r2 < reach2) {
         const inside = 1 - r2 / reach2;
-        share = inside * inside * (kind[i * 2] === LENS ? PUSH_LENS : 1);
+        share = inside * inside * (kind[i * KIND] === LENS ? PUSH_LENS : 1);
         want = lift * share;
         near = Math.max(1 - r2 / glow2, 0);
         const r = Math.sqrt(r2);

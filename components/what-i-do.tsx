@@ -28,7 +28,7 @@ export function WhatIDo() {
   } as CSSProperties;
 
   return (
-    <section className="what" style={style} aria-labelledby="what-i-do">
+    <section className="what" style={style} aria-labelledby="what-i-do" data-stop>
       <div className="what-pin">
         <div className="what-back">
           <div className="what-title">

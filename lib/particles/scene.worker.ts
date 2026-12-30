@@ -27,7 +27,7 @@ scope.onmessage = async ({ data }) => {
     const cloud = parsePointCloud(await response.arrayBuffer());
     const scene = buildShape(cloud, data.rules, deskLevels);
     scene.life = sceneLife(scene, data.rules.groups);
-    const pairing = pairSquares(data.squares, scene, data.rules.groups);
+    const pairing = pairSquares(data.squares, scene, data.rules.groups, data.rules.lightFill);
     // The arrays are handed over, not copied. Each buffer is named once.
     const arrays = [scene.position, scene.look, scene.kind, scene.group, scene.life, pairing.source, pairing.carries, pairing.becomes, pairing.stage];
     const buffers = new Set<Transferable>();

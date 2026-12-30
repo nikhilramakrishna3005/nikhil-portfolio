@@ -7,6 +7,8 @@ export type PointCloud = {
   height: number;
   /** Largest dot diameter on the dark theme, as a share of the image height. */
   sizeMax: number;
+  /** The same on the light theme, where every dot has a size of its own. */
+  inkSizeMax: number;
   x: Uint16Array;
   y: Uint16Array;
   size: Uint8Array;
@@ -14,13 +16,14 @@ export type PointCloud = {
   ink: Uint8Array;
   depth: Int8Array;
   group: Uint8Array;
+  inkSize: Uint8Array;
 };
 
 /** The bytes "NRKP", read as one little-endian number. */
 const MAGIC = 0x504b524e;
-const VERSION = 1;
-/** Bytes per point: x and y take two each, the other five attributes one each. */
-const BYTES_PER_POINT = 9;
+const VERSION = 2;
+/** Bytes per point: x and y take two each, the other six attributes one each. */
+const BYTES_PER_POINT = 10;
 
 export function parsePointCloud(buffer: ArrayBuffer): PointCloud {
   const view = new DataView(buffer);
@@ -50,6 +53,7 @@ export function parsePointCloud(buffer: ArrayBuffer): PointCloud {
     width: view.getUint16(12, true),
     height: view.getUint16(14, true),
     sizeMax: view.getFloat32(16, true),
+    inkSizeMax: view.getFloat32(24, true),
     x,
     y,
     size: new Uint8Array(buffer, bytes, count),
@@ -57,6 +61,7 @@ export function parsePointCloud(buffer: ArrayBuffer): PointCloud {
     ink: new Uint8Array(buffer, bytes + count * 2, count),
     depth: new Int8Array(buffer, bytes + count * 3, count),
     group: new Uint8Array(buffer, bytes + count * 4, count),
+    inkSize: new Uint8Array(buffer, bytes + count * 5, count),
   };
 }
 

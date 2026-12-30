@@ -147,7 +147,7 @@ export async function startField(
     await pause();
     scene.life = sceneLife(scene, rules.groups);
     await pause();
-    return { scene, pairing: pairSquares(squares, scene, rules.groups) };
+    return { scene, pairing: pairSquares(squares, scene, rules.groups, rules.lightFill) };
   };
   const made = sceneFromWorker({ points, rules, squares }, signal).catch((error) => {
     signal.throwIfAborted();

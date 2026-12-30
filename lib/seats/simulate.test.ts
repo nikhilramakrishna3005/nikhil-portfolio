@@ -1,240 +1,271 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  APPLICANTS,
-  applicants,
+  ageAt,
   BOT_EVERY,
-  filledBy,
-  GATE_OPENS,
+  CROSSING,
+  ENTRIES,
+  entries,
+  EVERY,
+  FIRST,
+  GATE,
+  GATE_X,
+  GLOW,
+  LENGTH,
+  ordered,
+  orders,
   outcome,
-  queueSpot,
-  RUN_LENGTH,
+  pathAt,
+  progressAt,
   SEED,
   SETTLED,
-  setup,
-  SLOT_EVERY,
+  SHEET,
   SLOTS,
   slotSpot,
-  spotAt,
-  START_PER_SPEED,
-  stepAt,
-  TO_QUEUE,
-  TO_SLOT,
-  type Spot,
+  tallyAt,
+  type Entry,
 } from "./simulate.ts";
 
-/** The design's own code, word for word, to hold this file to. */
-function reference(seedIn: number) {
-  let seed = seedIn;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const pool = Array.from({ length: 200 }, (_, i) => {
-    const bot = i % 5 === 0,
-      r = Math.sqrt((i + 0.5) / 200),
-      a = i * 2.39996;
-    return { bot, x: 213 + 117 * r * Math.cos(a), y: 451 + 120 * r * Math.sin(a), speed: rnd() * (bot ? 0.37 : 1) + (bot ? 0 : 0.09), draw: rnd(), phase: rnd() * 6.28 };
-  });
-  const order = (mode: number) =>
-    pool
-      .slice()
-      .sort((a, b) => (mode ? a.draw - b.draw : a.speed - b.speed))
-      .map((p, i) => ({ ...p, i, start: p.speed * 1.24, seat: i < 40 ? 2.08 + i * 0.072 : 99 }));
-  return { pool, order };
-}
+const near = (a: number, b: number, by = 1e-9) => Math.abs(a - b) <= by;
 
-const spot = (): Spot => ({ x: 0, y: 0, progress: 0, age: 0 });
-
-describe("applicants", () => {
-  const pool = applicants();
-
-  test("are two hundred, every fifth a bot: 160 people and 40 bots", () => {
-    assert.equal(pool.length, APPLICANTS);
-    assert.equal(pool.filter((p) => p.bot).length, APPLICANTS / BOT_EVERY);
-    assert.equal(pool.filter((p) => !p.bot).length, 160);
-    pool.forEach((p, i) => assert.equal(p.bot, i % 5 === 0));
-  });
-
-  test("are the design's crowd, number for number", () => {
+describe("entries", () => {
+  test("is the design's crowd: seed 231, two hundred entries, every fifth a bot", () => {
     assert.equal(SEED, 231);
-    assert.deepEqual(pool, reference(231).pool);
+    assert.equal(ENTRIES, 200);
+    assert.equal(BOT_EVERY, 5);
+    const crowd = entries();
+    assert.equal(crowd.length, 200);
+    assert.equal(crowd.filter((entry) => entry.bot).length, 40);
+    crowd.forEach((entry, id) => assert.equal(entry.bot, id % 5 === 0));
   });
 
-  test("are the same every time for one seed, and different for another", () => {
-    assert.deepEqual(applicants(231), applicants(231));
-    assert.notDeepEqual(applicants(232), applicants(231));
+  test("gives the same crowd for the same seed, and another for another", () => {
+    assert.deepEqual(entries(231), entries(231));
+    assert.notDeepEqual(entries(231), entries(232));
   });
 
-  test("stand inside the crowd's circle", () => {
-    for (const p of pool) {
-      assert.ok(Math.hypot((p.x - 213) / 117, (p.y - 451) / 120) <= 1);
+  test("draws the numbers in the design's order: speed, draw, phase, entry by entry", () => {
+    // The Lehmer generator, by hand, for the first two entries.
+    let state = 231;
+    const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+    const crowd = entries(231);
+    // Entry 0 is a bot: no head start, and at most 0.37 slow.
+    assert.equal(crowd[0].speed, random() * 0.37);
+    assert.equal(crowd[0].draw, random());
+    assert.equal(crowd[0].phase, random() * 6.28);
+    // Entry 1 is a person: 0.09 behind from the start.
+    assert.equal(crowd[1].speed, random() * 1 + 0.09);
+    assert.equal(crowd[1].draw, random());
+    assert.equal(crowd[1].phase, random() * 6.28);
+  });
+
+  test("makes every bot faster than 0.37 and no person faster than 0.09", () => {
+    for (const entry of entries()) {
+      if (entry.bot) assert.ok(entry.speed >= 0 && entry.speed < 0.37);
+      else assert.ok(entry.speed >= 0.09 && entry.speed < 1.09);
+      assert.ok(entry.draw >= 0 && entry.draw < 1);
+      assert.ok(entry.phase >= 0 && entry.phase < 6.28);
     }
   });
 
-  test("make every bot faster than most people", () => {
-    for (const p of pool) {
-      if (p.bot) assert.ok(p.speed >= 0 && p.speed < 0.37);
-      else assert.ok(p.speed >= 0.09 && p.speed < 1.09);
-      assert.ok(p.draw > 0 && p.draw < 1);
+  test("stands the crowd twenty to a row in ten rows, in the order of their phase", () => {
+    const crowd = entries();
+    const byPhase = crowd.slice().sort((a, b) => a.phase - b.phase);
+    byPhase.forEach((entry, place) => {
+      assert.ok(near(entry.x, 17 + (place % 20) * 12.2));
+      assert.equal(entry.y, 24 + Math.floor(place / 20) * 14);
+    });
+    assert.equal(new Set(crowd.map((entry) => `${entry.x.toFixed(1)} ${entry.y}`)).size, 200);
+    // The whole crowd is on the sheet, left of the gate.
+    for (const entry of crowd) {
+      assert.ok(entry.x > 0 && entry.x < GATE_X - 60);
+      assert.ok(entry.y > 0 && entry.y < SHEET.height);
     }
   });
 });
 
-describe("setup", () => {
-  const pool = applicants();
-
-  test("matches the design's order and times under both rules", () => {
-    assert.deepEqual(setup(pool, 0), reference(231).order(0));
-    assert.deepEqual(setup(pool, 1), reference(231).order(1));
+describe("orders", () => {
+  test("shows the same two hundred entries, in the same places, under both rules", () => {
+    const [served, drawn] = orders();
+    assert.equal(served.length, 200);
+    assert.equal(drawn.length, 200);
+    const key = (entry: Entry) => `${entry.bot} ${entry.x} ${entry.y} ${entry.speed} ${entry.draw} ${entry.phase}`;
+    assert.deepEqual(served.map(key).sort(), drawn.map(key).sort());
+    assert.deepEqual(served.map(key).sort(), entries().map(key).sort());
   });
 
-  test("puts the fastest first under first come, first served", () => {
-    const runners = setup(pool, 0);
-    for (let i = 1; i < runners.length; i++) assert.ok(runners[i - 1].speed <= runners[i].speed);
+  test("lets the fastest through first under first come, first served", () => {
+    const [served] = orders();
+    for (let place = 1; place < served.length; place++) assert.ok(served[place - 1].speed <= served[place].speed);
   });
 
-  test("puts the lowest draw first under the random draw", () => {
-    const runners = setup(pool, 1);
-    for (let i = 1; i < runners.length; i++) assert.ok(runners[i - 1].draw <= runners[i].draw);
-  });
-
-  test("gives the first forty a slot, one every 0.072 seconds from 2.08, and nobody else", () => {
-    for (const mode of [0, 1] as const) {
-      const runners = setup(pool, mode);
-      runners.forEach((runner, i) => {
-        assert.equal(runner.i, i);
-        assert.equal(runner.start, runner.speed * START_PER_SPEED);
-        if (i < SLOTS) assert.equal(runner.seat, GATE_OPENS + i * SLOT_EVERY);
-        else assert.equal(runner.seat, 99);
-      });
-    }
+  test("lets the lowest draw through first under the random draw, whatever the speed", () => {
+    const [, drawn] = orders();
+    for (let place = 1; place < drawn.length; place++) assert.ok(drawn[place - 1].draw <= drawn[place].draw);
+    const speeds = drawn.map((entry) => entry.speed);
+    assert.notDeepEqual(speeds, speeds.slice().sort((a, b) => a - b));
   });
 
   test("leaves the crowd it was given as it was", () => {
-    const before = JSON.stringify(pool);
-    setup(pool, 0);
-    setup(pool, 1);
-    assert.equal(JSON.stringify(pool), before);
-  });
-
-  test("has everyone in the queue before the gate opens", () => {
-    for (const mode of [0, 1] as const) {
-      for (const runner of setup(pool, mode)) assert.ok(runner.start + TO_QUEUE < GATE_OPENS);
-    }
+    const crowd = entries();
+    const before = crowd.slice();
+    ordered(crowd, 0);
+    ordered(crowd, 1);
+    assert.deepEqual(crowd, before);
   });
 });
 
-describe("the outcome", () => {
-  const pool = applicants();
+describe("outcome", () => {
+  test("ends, for seed 231, with 17 people and 23 bots first come, first served", () => {
+    const [served] = orders(231);
+    assert.deepEqual(outcome(served), { people: 17, bots: 23 });
+  });
 
-  test("shares forty slots between people and bots under either rule", () => {
-    for (const mode of [0, 1] as const) {
-      const { people, bots } = outcome(setup(pool, mode));
+  test("ends, for seed 231, with 34 people and 6 bots under the random draw", () => {
+    const [, drawn] = orders(231);
+    assert.deepEqual(outcome(drawn), { people: 34, bots: 6 });
+  });
+
+  test("fills all forty slots under either rule, with the first forty of the order", () => {
+    for (const order of orders()) {
+      const { people, bots } = outcome(order);
       assert.equal(people + bots, SLOTS);
+      assert.equal(bots, order.slice(0, SLOTS).filter((entry) => entry.bot).length);
     }
   });
 
-  test("gives bots most of the slots when the fastest go first", () => {
-    const { people, bots } = outcome(setup(pool, 0));
-    assert.ok(bots > people);
-  });
-
-  test("gives people most of the slots under the draw, about in step with their share of the crowd", () => {
-    const { people, bots } = outcome(setup(pool, 1));
-    assert.ok(people > bots);
-    assert.ok(bots <= 14);
-  });
-
-  test("is the same crowd under both rules: only the order differs", () => {
-    const key = (list: { x: number; y: number }[]) => list.map((p) => `${p.x},${p.y}`).sort().join("|");
-    assert.equal(key(setup(pool, 0)), key(setup(pool, 1)));
+  test("gives bots more than their fifth of the slots only when speed decides", () => {
+    const [served, drawn] = orders();
+    assert.ok(outcome(served).bots > SLOTS / BOT_EVERY);
+    assert.ok(outcome(drawn).bots <= outcome(served).bots);
   });
 });
 
-describe("filledBy", () => {
-  const runners = setup(applicants(), 0);
-
-  test("has no slot filled until the first applicant has crossed from the gate", () => {
-    assert.deepEqual(filledBy(runners, 0), { people: 0, bots: 0 });
-    assert.deepEqual(filledBy(runners, GATE_OPENS), { people: 0, bots: 0 });
-    const first = filledBy(runners, GATE_OPENS + TO_SLOT);
-    assert.equal(first.people + first.bots, 1);
+describe("the run's clock", () => {
+  test("is 5.6 seconds long, with the first entry off at 0.42 and one more every 0.105", () => {
+    assert.equal(LENGTH, 5.6);
+    assert.equal(FIRST, 0.42);
+    assert.equal(EVERY, 0.105);
+    assert.equal(CROSSING, 1.08);
+    assert.ok(near(ageAt(0, 0.42), 0));
+    assert.ok(near(ageAt(1, 0.525), 0));
+    assert.ok(near(ageAt(39, 0.42 + 39 * 0.105), 0));
   });
 
-  test("fills one slot at a time and never empties one", () => {
-    let last = 0;
-    for (let time = 0; time < RUN_LENGTH; time += 0.01) {
-      const { people, bots } = filledBy(runners, time);
-      assert.ok(people + bots >= last && people + bots - last <= 1);
-      last = people + bots;
+  test("keeps everyone in the crowd until the first entry sets off", () => {
+    for (let place = 0; place < ENTRIES; place++) {
+      assert.equal(progressAt(place, 0), 0);
+      assert.equal(progressAt(place, FIRST), 0);
     }
-    assert.equal(last, SLOTS);
+    assert.ok(progressAt(0, FIRST + 0.01) > 0);
+    assert.equal(progressAt(1, FIRST + 0.01), 0);
   });
 
-  test("has every slot filled by the time the result is said, and it is the outcome", () => {
-    assert.ok(GATE_OPENS + (SLOTS - 1) * SLOT_EVERY + TO_SLOT <= SETTLED);
-    assert.deepEqual(filledBy(runners, SETTLED), outcome(runners));
-    assert.ok(SETTLED < RUN_LENGTH);
+  test("never moves anyone past the fortieth place", () => {
+    for (const time of [1, 3, LENGTH, 60]) {
+      for (let place = SLOTS; place < ENTRIES; place++) assert.equal(progressAt(place, time), 0);
+    }
+  });
+
+  test("has the fortieth entry in its slot just before the run is over", () => {
+    const lands = FIRST + (SLOTS - 1) * EVERY + CROSSING;
+    assert.ok(lands < LENGTH && LENGTH - lands < 0.05);
+    assert.ok(progressAt(SLOTS - 1, lands - 0.01) < 1);
+    assert.equal(progressAt(SLOTS - 1, LENGTH), 1);
+  });
+
+  test("stands still once the last slot's glow has gone", () => {
+    assert.ok(near(SETTLED, FIRST + (SLOTS - 1) * EVERY + CROSSING + GLOW));
+    assert.ok(SETTLED > LENGTH && SETTLED < LENGTH + GLOW);
+    assert.ok(ageAt(SLOTS - 1, SETTLED) - CROSSING >= GLOW - 1e-9);
   });
 });
 
-describe("stepAt", () => {
-  test("is arriving until the gate opens, then allocating, then full", () => {
-    assert.equal(stepAt(0, 0), "arriving");
-    assert.equal(stepAt(2.07, 0), "arriving");
-    assert.equal(stepAt(2.08, 0), "allocating");
-    assert.equal(stepAt(4, 39), "allocating");
-    assert.equal(stepAt(5.4, 40), "full");
+describe("tallyAt", () => {
+  test("counts nobody until the first entry has landed, then one more as each lands", () => {
+    const [served] = orders();
+    assert.deepEqual(tallyAt(served, 0), { people: 0, bots: 0 });
+    assert.deepEqual(tallyAt(served, FIRST + CROSSING - 0.001), { people: 0, bots: 0 });
+    for (let place = 0; place < SLOTS; place++) {
+      const landed = FIRST + place * EVERY + CROSSING + 0.001;
+      const { people, bots } = tallyAt(served, landed);
+      assert.equal(people + bots, place + 1);
+    }
+  });
+
+  test("never counts down, and ends on the outcome", () => {
+    for (const order of orders()) {
+      let last = 0;
+      for (let time = 0; time <= SETTLED + 1; time += 0.05) {
+        const { people, bots } = tallyAt(order, time);
+        assert.ok(people + bots >= last);
+        last = people + bots;
+      }
+      assert.deepEqual(tallyAt(order, LENGTH), outcome(order));
+      assert.deepEqual(tallyAt(order, SETTLED), outcome(order));
+    }
   });
 });
 
-describe("spotAt", () => {
-  const runners = setup(applicants(), 0);
-
-  test("puts the queue sixteen to a column and the slots five to a row", () => {
-    assert.deepEqual(queueSpot(0), [678, 339]);
-    assert.deepEqual(queueSpot(15), [678, 564]);
-    assert.deepEqual(queueSpot(16), [661, 339]);
-    assert.deepEqual(queueSpot(199), [678 - 12 * 17, 339 + 7 * 15]);
-    assert.deepEqual(slotSpot(0), [820, 337]);
-    assert.deepEqual(slotSpot(4), [988, 337]);
-    assert.deepEqual(slotSpot(39), [988, 561]);
+describe("the picture", () => {
+  test("lays the forty slots out eight to a row in five rows, 31 apart, right of the gate", () => {
+    assert.deepEqual(slotSpot(0), [416, 26]);
+    assert.deepEqual(slotSpot(7), [416 + 7 * 31, 26]);
+    assert.deepEqual(slotSpot(8), [416, 57]);
+    assert.deepEqual(slotSpot(39), [416 + 7 * 31, 26 + 4 * 31]);
+    const spots = Array.from({ length: SLOTS }, (_, place) => slotSpot(place));
+    assert.equal(new Set(spots.map(([x]) => x)).size, 8);
+    assert.equal(new Set(spots.map(([, y]) => y)).size, 5);
+    for (const [x, y] of spots) {
+      assert.ok(x - 10.5 > GATE_X && x + 10.5 < SHEET.width);
+      assert.ok(y - 10.5 > 0 && y + 10.5 < SHEET.height);
+    }
   });
 
-  test("keeps an applicant within four units of their place until they set off", () => {
-    const runner = runners[199];
-    const at = spotAt(runner, 0, spot());
-    assert.equal(at.progress, 0);
-    assert.ok(Math.hypot(at.x - runner.x, at.y - runner.y) <= 4 * Math.SQRT2);
+  test("draws the gate as twenty dots down the sheet, between the crowd and the slots", () => {
+    assert.equal(GATE_X, 332);
+    assert.deepEqual(GATE, { dots: 20, top: 21, step: 7 });
+    assert.ok(GATE.top + (GATE.dots - 1) * GATE.step < SHEET.height);
   });
 
-  test("has them standing in the queue once they have crossed", () => {
-    const runner = runners[120];
-    const at = spotAt(runner, runner.start + TO_QUEUE + 0.001, spot());
-    assert.equal(at.progress, 1);
-    const [x, y] = queueSpot(120);
-    assert.ok(Math.abs(at.x - x) < 1e-9 && Math.abs(at.y - y) < 1e-9);
+  test("takes an entry from where it stands to its slot", () => {
+    const [served] = orders();
+    const spot = { x: 0, y: 0 };
+    for (let place = 0; place < SLOTS; place++) {
+      const entry = served[place];
+      pathAt(entry, place, 0, spot);
+      assert.ok(near(spot.x, entry.x) && near(spot.y, entry.y));
+      pathAt(entry, place, 1, spot);
+      const [x, y] = slotSpot(place);
+      assert.ok(near(spot.x, x, 1e-6) && near(spot.y, y, 1e-6));
+    }
   });
 
-  test("takes a seated applicant from the queue to their slot in a straight line", () => {
-    const runner = runners[7];
-    const leaving = spotAt(runner, runner.seat, spot());
-    assert.deepEqual([leaving.x, leaving.y], queueSpot(7));
-    const halfway = spotAt(runner, runner.seat + TO_SLOT / 2, spot());
-    const [qx, qy] = queueSpot(7);
-    const [sx, sy] = slotSpot(7);
-    assert.ok(Math.abs(halfway.x - (qx + sx) / 2) < 1e-9 && Math.abs(halfway.y - (qy + sy) / 2) < 1e-9);
-    const there = spotAt(runner, runner.seat + TO_SLOT + 0.001, spot());
-    assert.deepEqual([there.x, there.y], slotSpot(7));
+  test("moves an entry steadily to the right, through the gate, bowing by no more than 36", () => {
+    const [, drawn] = orders();
+    const spot = { x: 0, y: 0 };
+    for (let place = 0; place < SLOTS; place++) {
+      const entry = drawn[place];
+      const [, slotY] = slotSpot(place);
+      let last = -Infinity;
+      let crossed = false;
+      for (let step = 0; step <= 100; step++) {
+        const progress = step / 100;
+        pathAt(entry, place, progress, spot);
+        assert.ok(spot.x >= last - 1e-9);
+        if (last < GATE_X && spot.x >= GATE_X) crossed = true;
+        last = spot.x;
+        const eased = progress * progress * (3 - 2 * progress);
+        const straight = entry.y + (slotY - entry.y) * eased;
+        assert.ok(Math.abs(spot.y - straight) <= 36 + 1e-9);
+      }
+      assert.ok(crossed);
+    }
   });
 
-  test("leaves those without a slot in the queue for good", () => {
-    const runner = runners[150];
-    const at = spotAt(runner, RUN_LENGTH, spot());
-    assert.ok(at.age < 0);
-    assert.deepEqual([at.x, at.y], queueSpot(150));
-  });
-
-  test("writes into the spot it is given", () => {
-    const into = spot();
-    assert.equal(spotAt(runners[0], 1, into), into);
+  test("writes into the point it is given, and makes no other", () => {
+    const [served] = orders();
+    const spot = { x: 0, y: 0 };
+    assert.equal(pathAt(served[0], 0, 0.5, spot), spot);
   });
 });

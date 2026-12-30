@@ -195,6 +195,12 @@
     --u: calc(min(100vw, 177.78svh) / 1600);
     --page-side: calc((100vw - 1600 * var(--u)) / 2);
     --bar: clamp(3rem, calc(66 * var(--u)), 4.5rem);
+    /*
+     * The same unit for the home page's sections from the featured project on, which stand under
+     * the bar as tall as it is now: the design's 834 units under its bar fill what the screen has
+     * left under ours, so a whole section is seen below the bar. Those sections take it as --u.
+     */
+    --sheet-u: min(100vw / 1600, (100svh - var(--bar-tall)) / 834);
     /* Height of the page's last line. The section above it fills the rest of the last screen. */
     --site-foot: 7.5rem;
     /*
@@ -1825,8 +1831,15 @@
     --t-small: max(0.75rem, 16 * var(--t));
     --t-body: max(0.8125rem, 18 * var(--t));
     --gutter: 1.25rem;
+    /*
+     * A section begins at its own top edge, where a link to it and the scroll's gentle pull both
+     * land. Its first line starts under the bar opened out, with --breath of clear space between.
+     * Under 1000px that is enough for the heading to start below the charm too, which hangs to
+     * 117px from the bar drawn in, over the middle of the screen.
+     */
+    --breath: 2.25rem;
     position: relative;
-    padding: calc(var(--bar) + 2rem) var(--gutter) 3.5rem;
+    padding: calc(var(--bar-tall) + var(--breath)) var(--gutter) 3.5rem;
   }
 
   .page-heading {
@@ -1860,6 +1873,35 @@
   }
 
   /*
+   * From 760px each of these sections is one screen: as tall as the screen, with all of it under
+   * the bar. What is in it is sized to fit, and its sheet fills the height, so each section says
+   * where its spare room goes. On a screen too short for that it is as tall as it needs.
+   */
+  @media (min-width: 760px) {
+    .featured,
+    .more,
+    .experience,
+    .skills,
+    .contact {
+      --breath: clamp(1rem, 2.6svh, 2rem);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 100svh;
+      padding-bottom: clamp(1rem, 2.6svh, 2.5rem);
+    }
+  }
+
+  @media (min-width: 760px) and (max-width: 999.98px) {
+    .featured,
+    .more,
+    .experience,
+    .skills,
+    .contact {
+      --breath: clamp(1rem, 3.8svh, 2.5rem);
+    }
+  }
+
+  /*
    * From 1024px the profile icons stand at the foot of the left edge. A layout that is not the
    * sheet keeps --rail clear for them, on both sides so it stays centred. The sheet's own margin
    * is wider than that already.
@@ -1880,12 +1922,14 @@
     .experience,
     .skills,
     .contact {
+      /* The sheet's unit, with the bar as tall as it is: all 834 units of the sheet are seen under it. */
+      --u: var(--sheet-u);
+      --page-side: calc((100vw - 1600 * var(--u)) / 2);
+      --t: var(--u);
       /* The sheet's own margin, and the room a screen wider than the sheet leaves beside it. */
       --gutter: calc(78 * var(--u) + var(--page-side));
-      display: grid;
       align-content: center;
-      min-height: 100svh;
-      padding: var(--bar) var(--gutter) 0;
+      padding: var(--bar-tall) var(--gutter) 0;
     }
 
     .page-heading {
@@ -1899,492 +1943,348 @@
 }
 
 /*
- * Featured project. FairShot by name beside the question it asks. Under a line, a live demo of
- * its idea: on the left the picture, a crowd, a queue, a gate and forty slots, with what a run is
- * doing said under it; on the right the two rules to choose from, how many slots each kind has,
- * and Replay and Pause. Under another line the research result in three figures beside what it
- * cost, and last the way to the code and to the projects page.
+ * Featured project. FairShot by name beside the question it asks and what it does about it. Under
+ * a line, a live demo of its idea: who is in it and the two buttons, then the same two hundred
+ * entries under two rules side by side, each a picture with its counts under it. Under another
+ * line the research result beside what it cost, kept apart from the demo so the demo's numbers
+ * are never taken for it. Last, how to read all of it, to be opened, and the way to the code and
+ * to the projects page.
  *
- * The picture is a canvas, drawn by lib/seats/board.ts. It has no ground of its own: the dots sit
- * on the page. Everything else is text. Below 750px the picture takes the full width and the four
- * buttons stand under it, two and two.
+ * The two pictures are canvases, drawn by lib/seats/board.ts. They have no ground of their own:
+ * the dots sit on the page. Everything else is text. Below 760px the two rules stand one over the
+ * other, and below 1000px the question stands under the name.
  */
 @layer components {
   .featured-sheet {
     display: grid;
-    gap: 1.75rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fs-head {
+    display: grid;
+    gap: 1.125rem;
+    padding-bottom: 1.75rem;
   }
 
   .fs-headline {
-    margin-top: 1.25rem;
-    font-size: clamp(1.375rem, 5.6vw, 1.875rem);
-    font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: -0.02em;
+    font-size: clamp(1.5rem, 6.6vw, 2.125rem);
+    line-height: 1.16;
+    letter-spacing: -0.035em;
     text-wrap: balance;
   }
 
-  /* A small mono label: what a part of the demo is. */
-  .fs-label {
+  .fs-intro {
+    margin-top: 0.5rem;
+    max-width: 44rem;
     color: var(--soft);
-    font-size: var(--t-label);
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: 0.03em;
+    font-size: max(1rem, 18 * var(--t));
+    line-height: 1.48;
+  }
+
+  /* What it is built with: one line, a point between each two. */
+  .fs-stack {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: 0.75rem;
+    color: var(--soft);
+    font-size: max(0.875rem, 15 * var(--t));
+    line-height: 1.7;
+  }
+
+  .fs-stack li:not(:last-child)::after {
+    content: "·";
+    margin-inline: 0.7em;
   }
 
   .fs-demo {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.875rem;
-    padding-top: 1.25rem;
     border-top: 1px solid var(--rule);
   }
 
-  /*
-   * On a phone the demo is one column, and its parts are set in the order they are used: the
-   * picture, what it is doing, the four buttons, then the counts.
-   */
-  .fs-live,
-  .fs-side,
-  .fs-stage {
-    display: contents;
-  }
-
-  .fs-status {
-    order: 1;
-  }
-
-  .fs-toggle {
-    order: 2;
-  }
-
-  .fs-actions {
-    order: 3;
-  }
-
-  .fs-rule-text {
-    order: 4;
-  }
-
-  .fs-filled {
-    order: 5;
-  }
-
-  .fs-run {
-    order: 6;
-  }
-
-  .fs-live-head {
+  /* Who is in the demo, and its two buttons. */
+  .fs-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1.25rem;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 1.125rem 0 0.75rem;
   }
 
-  /* "Live demo", after a red dot that breathes while the demo runs. */
-  .fs-live-label {
+  .fs-key {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+
+  .fs-key ul {
+    display: flex;
+    gap: inherit;
+  }
+
+  /* A dot before each: red for the demo itself and for the bots, the ink for the people. */
+  .fs-live,
+  .fs-key li {
     display: flex;
     align-items: center;
-    gap: 0.75em;
-    font-size: var(--t-label);
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: 0.03em;
+    gap: 0.6em;
   }
 
-  .fs-live-label::before {
+  .fs-live::before,
+  .fs-key li::before {
     content: "";
+    flex: none;
     width: 0.72em;
     height: 0.72em;
     border-radius: 50%;
     background: var(--action);
-    box-shadow: 0 0 0.6em 0.1em color-mix(in srgb, var(--action) 45%, transparent);
   }
 
-  .fs-live-note {
-    color: var(--soft);
-    font-size: var(--t-small);
-    line-height: 1.2;
-    word-spacing: 0.12em;
-  }
-
-  .fs-legend {
-    display: flex;
-    gap: 1.5rem;
-    margin-inline-start: auto;
-    font-size: var(--t-small);
-    line-height: 1.2;
-  }
-
-  .fs-legend li {
-    display: flex;
-    align-items: center;
-    gap: 0.55em;
-  }
-
-  .fs-legend li::before {
-    content: "";
-    width: 0.5em;
-    height: 0.5em;
-    border-radius: 50%;
+  .fs-key [data-kind="people"]::before {
     background: var(--ink);
   }
 
-  .fs-legend [data-kind="bots"]::before {
-    background: var(--action);
-  }
-
-  /* The picture: the canvas, and the names of its four parts over it. */
-  .fs-picture {
-    position: relative;
-    aspect-ratio: 960 / 309;
-    /* On a phone it runs from edge to edge, so its dots are as large as the screen allows. */
-    margin-inline: calc(-1 * var(--gutter));
-  }
-
-  .fs-picture canvas {
-    display: block;
+  .fs-live {
     width: 100%;
-    height: 100%;
-  }
-
-  .fs-zones li {
-    position: absolute;
-    top: 4.2%;
-    color: var(--soft);
-    font-size: max(0.5625rem, 13 * var(--t) * 0.72);
-    line-height: 1;
-    letter-spacing: 0.04em;
-    translate: -50% 0;
-  }
-
-  .fs-zones [data-zone="crowd"] {
-    left: 14.27%;
-  }
-
-  .fs-zones [data-zone="queue"] {
-    left: 51.67%;
-  }
-
-  .fs-zones [data-zone="gate"] {
-    left: 67.4%;
-  }
-
-  .fs-zones [data-zone="slots"] {
-    left: 86.25%;
-  }
-
-  /* The four buttons, two and two, right under the picture. */
-  .fs-side > .fs-label {
-    display: none;
-  }
-
-  .fs-toggle,
-  .fs-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px;
-  }
-
-  .fs-actions {
-    margin-top: calc(2px - 0.875rem);
-  }
-
-  .fs-toggle button,
-  .fs-actions button {
-    min-height: 2.75rem;
-    padding-inline: 0.5rem;
-    background: var(--panel-2);
-    color: var(--soft);
-    font-size: max(0.8125rem, 17 * var(--t));
+    font-size: var(--t-label);
     font-weight: 600;
-    line-height: 1.15;
+    line-height: 1.5;
+    letter-spacing: 0.07em;
+  }
+
+  .fs-slots {
+    color: var(--gold);
+    font-weight: 700;
+  }
+
+  .fs-controls {
+    display: flex;
+    gap: 0.375rem;
+  }
+
+  .fs-controls button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55em;
+    /* Wide enough for the longest of its three words, so the row never moves when the word changes. */
+    min-width: 5.5em;
+    min-height: 2.75rem;
+    padding: 0 1.125rem;
+    border: 1px solid color-mix(in srgb, var(--rule) 70%, var(--soft));
+    border-radius: 8px;
+    background: var(--panel-2);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1;
     cursor: pointer;
   }
 
-  .fs-actions button {
-    color: var(--ink);
+  .fs-controls button:hover {
+    border-color: var(--gold);
   }
 
-  /* The two rules are one box, and a lit half with a red foot stands under the one in use. */
-  .fs-toggle {
-    position: relative;
-    isolation: isolate;
-    gap: 0;
-    padding: 1px;
-    background: var(--panel-2);
+  .fs-controls button:disabled {
+    border-color: var(--rule);
+    opacity: 0.5;
+    cursor: default;
   }
 
-  .fs-toggle::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 1px 50% 1px 1px;
-    background: var(--lit);
-    box-shadow: inset 0 -2px var(--action);
-  }
-
-  .fs-toggle[data-mode="1"]::before {
-    translate: 100% 0;
-  }
-
-  .fs-toggle button {
-    background: transparent;
-  }
-
-  .fs-toggle button[aria-pressed="true"] {
-    color: var(--ink);
-  }
-
-  .fs-toggle button,
-  .fs-actions button {
-    transition:
-      background-color 0.2s,
-      color 0.2s;
-  }
-
-  .fs-actions button:hover {
-    background: var(--lit);
-  }
-
-  .fs-actions .fs-replay:hover {
-    background: var(--action-fill-hover);
-  }
-
-  .fs-actions .fs-replay {
+  .fs-controls .fs-replay {
+    border-color: transparent;
     background: var(--action-fill);
     color: var(--on-action);
   }
 
-  .fs-rule-text {
-    color: var(--soft);
-    font-size: var(--t-body);
-    line-height: 1.3;
+  .fs-controls .fs-replay:hover {
+    border-color: transparent;
+    background: var(--action-fill-hover);
   }
 
-  .fs-status {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    font-size: max(0.8125rem, 17 * var(--t));
-    line-height: 1.3;
+  .fs-replay svg {
+    width: 1em;
+    height: 1em;
   }
 
-  .fs-status-count {
-    color: var(--gold);
-    font-size: max(0.8125rem, 16 * var(--t));
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  .fs-filled {
+  /* The two rules: one over the other, with a line between. */
+  .fs-panels {
+    position: relative;
     display: grid;
-    gap: 0.75rem;
-    padding-top: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    margin: 1.125rem 0 1.625rem;
+  }
+
+  .fs-panel + .fs-panel {
+    padding-top: 1.375rem;
     border-top: 1px solid var(--rule);
   }
 
-  .fs-counts {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .fs-panel h3 {
+    font-size: clamp(1.25rem, 5.4vw, 1.625rem);
+    line-height: 1.2;
+    letter-spacing: -0.035em;
   }
 
-  .fs-counts div {
+  .fs-rule {
+    margin-top: 0.125rem;
+    color: var(--soft);
+    font-size: max(0.9375rem, 17 * var(--t));
+    line-height: 1.48;
+  }
+
+  .fs-panel canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 650 / 176;
+    margin: 0.375rem 0;
+  }
+
+  /* Who has a slot so far, and how many slots are filled. */
+  .fs-count {
     display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-  }
-
-  .fs-counts dd {
-    min-width: 1.9em;
-    font-size: clamp(2.5rem, 12vw, 3.25rem);
-    line-height: 0.9;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .fs-counts [data-kind="bots"] dd {
-    color: var(--action);
-  }
-
-  .fs-counts dt {
-    color: var(--soft);
-    font-size: var(--t-body);
-  }
-
-  .fs-bar {
-    display: grid;
-    grid-template-columns: repeat(40, 1fr);
-    gap: 0.64%;
-    height: 0.5625rem;
-  }
-
-  .fs-bar i {
-    background: color-mix(in srgb, var(--ink) 17%, var(--ground));
-  }
-
-  .fs-bar [data-kind="people"] {
-    background: var(--ink);
-  }
-
-  .fs-bar [data-kind="bots"] {
-    background: var(--action);
-  }
-
-  /* This run's share of slots. On a phone it stands under the counts, and is there from the start. */
-  .fs-run {
-    display: grid;
-    gap: 0.75rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--rule);
-  }
-
-  .fs-run-title {
-    font-size: max(1.25rem, 24 * var(--t));
-    font-weight: 600;
-    line-height: 1.1;
-  }
-
-  .fs-run dl {
-    display: grid;
-    gap: 1rem;
-  }
-
-  .fs-run dl div {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
-    gap: 0.5rem;
-  }
-
-  .fs-run dt {
-    color: var(--soft);
-    font-size: var(--t-body);
+    align-items: center;
+    gap: 0.625rem 1.25rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid color-mix(in srgb, var(--rule) 68%, transparent);
+    font-size: max(1rem, 18 * var(--t));
     line-height: 1.2;
   }
 
-  .fs-run dd {
-    font-size: max(1rem, 19 * var(--t));
-    font-weight: 600;
-    line-height: 1;
+  .fs-count span {
+    display: flex;
+    align-items: center;
+  }
+
+  .fs-count b {
+    /* Each count keeps the room of two figures, so the words after it stand still while it counts. */
+    min-width: 1.32em;
+    margin-inline: 0 0.25em;
+    font-size: 1.5rem;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
 
-  /* Small, so in the red that small text can be read in. */
-  .fs-run [data-kind="bots"] dd {
+  .fs-count [data-kind="bots"] b {
     color: var(--number);
   }
 
-  .fs-run-bar {
-    grid-column: 1 / -1;
-    height: max(0.375rem, 8 * var(--t));
-    background: color-mix(in srgb, var(--ink) 13%, var(--ground));
-  }
-
-  .fs-run-bar span {
-    display: block;
-    height: 100%;
-    background: var(--ink);
-  }
-
-  .fs-run [data-kind="bots"] .fs-run-bar span {
-    background: var(--action);
-  }
-
-  .fs-run-crowd {
+  .fs-count .fs-filled {
+    margin-inline-start: auto;
     color: var(--soft);
-    font-size: var(--t-small);
-    word-spacing: 0.12em;
+    font-size: 0.75rem;
+    white-space: nowrap;
   }
 
-  /* The research result and its cost, side by side where there is room. */
+  /* The research result and what it cost. */
   .fs-research {
     display: grid;
-    gap: 1.75rem;
-    padding-top: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding: 1.625rem 0;
     border-top: 1px solid var(--rule);
-  }
-
-  .fs-research-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.5rem 2rem;
-    color: var(--soft);
-    font-size: max(0.8125rem, 17 * var(--t));
-    line-height: 1.3;
   }
 
   .fs-research .eyebrow {
-    font-weight: 600;
+    font-size: var(--t-label);
+    letter-spacing: 0.07em;
   }
 
-  .fs-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: start;
-    gap: 1.25rem 0;
-    margin-top: 1.25rem;
-  }
-
-  .fs-metrics div + div {
-    margin-inline-start: 0.625rem;
-    padding-inline-start: 0.625rem;
-    border-inline-start: 1px solid var(--rule);
-  }
-
-  .fs-metrics dd {
-    font-size: clamp(1.25rem, 6vw, 3.25rem);
-    line-height: 1;
+  .fs-change {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.9em;
+    margin-top: 0.5625rem;
+    font-size: clamp(1.25rem, 5.6vw, 1.75rem);
+    line-height: 1.16;
     letter-spacing: -0.04em;
   }
 
-  .fs-metrics [data-gold] dd {
+  .fs-change-figures {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3em;
+    white-space: nowrap;
+  }
+
+  .fs-change-figures svg {
+    align-self: center;
+    width: 0.74em;
+    height: 0.74em;
+    stroke-width: 2.4;
+  }
+
+  .fs-change em {
+    font-style: normal;
+  }
+
+  .fs-result[data-gold] .fs-change em,
+  .fs-result strong {
     color: var(--gold);
   }
 
-  .fs-metrics dt {
+  .fs-result strong {
+    font-weight: 700;
+  }
+
+  .fs-result-text {
     margin-top: 0.5rem;
     color: var(--soft);
-    font-size: max(0.75rem, 18 * var(--t));
-    line-height: 1.25;
+    font-size: max(0.9375rem, 17 * var(--t));
+    line-height: 1.48;
   }
 
-  .fs-trade-cost {
-    margin-top: 0.875rem;
-    font-size: max(1.0625rem, 23 * var(--t));
-    font-weight: 600;
-    line-height: 1.25;
-  }
-
-  .fs-trade-limit {
-    margin-top: 0.5rem;
-    color: var(--soft);
-    font-size: max(0.9375rem, 19 * var(--t));
-    line-height: 1.35;
-  }
-
-  .fs-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 2rem;
-    padding-top: 1.25rem;
+  /* How to read it, to be opened, and under it the way to the code and to the projects page. */
+  .fs-last {
+    display: grid;
+    gap: 0.25rem;
+    padding-top: 0.5rem;
     border-top: 1px solid var(--rule);
-    color: var(--soft);
-    font-size: var(--t-small);
   }
 
-  .fs-foot p {
-    word-spacing: 0.3em;
+  .fs-read summary {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    width: fit-content;
+    min-height: 2.75rem;
+    color: var(--gold);
+    font-size: max(0.9375rem, 17 * var(--t));
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .fs-read summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* The summary's own arrow: it points down, and up while the text is open. */
+  .fs-read summary svg {
+    width: 0.74em;
+    height: 0.74em;
+    stroke-width: 2.2;
+  }
+
+  .fs-read[open] summary svg {
+    rotate: 180deg;
+  }
+
+  .fs-read p {
+    max-width: 85ch;
+    padding-bottom: 0.75rem;
+    color: var(--soft);
+    font-size: max(0.9375rem, 17 * var(--t));
+    line-height: 1.48;
   }
 
   .fs-foot ul {
     display: flex;
-    gap: 2.25rem;
-    color: var(--ink);
+    flex-wrap: wrap;
+    gap: 0 2.25rem;
     font-size: max(0.875rem, 17 * var(--t));
     font-weight: 500;
   }
@@ -2394,6 +2294,7 @@
     align-items: center;
     gap: 0.55em;
     min-height: 2.75rem;
+    white-space: nowrap;
   }
 
   .fs-foot a:hover,
@@ -2402,357 +2303,254 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .fs-live-label::before {
-      animation: fs-breathe 1.57s ease-in-out infinite alternate;
+    .fs-controls button {
+      transition:
+        border-color 0.2s,
+        background-color 0.2s;
     }
 
-    .fs-demo[data-paused="true"] .fs-live-label::before {
-      animation-play-state: paused;
-    }
-
-    .fs-run-bar span {
-      transition: width 0.12s linear;
-    }
-
-    .fs-toggle::before {
-      transition: translate 0.2s ease-out;
+    .fs-read summary svg {
+      transition: rotate 0.2s ease-out;
     }
   }
 
-  @keyframes fs-breathe {
-    from {
-      box-shadow: 0 0 0.4em 0 color-mix(in srgb, var(--action) 20%, transparent);
-    }
-
-    to {
-      box-shadow: 0 0 0.8em 0.22em color-mix(in srgb, var(--action) 60%, transparent);
-    }
-  }
-
-  /* From 750px the picture is large enough to carry the run's share of slots where the crowd stood. */
-  @media (min-width: 750px) {
-    .fs-stage {
-      display: block;
-      position: relative;
-    }
-
-    .fs-status,
-    .fs-toggle,
-    .fs-actions,
-    .fs-rule-text,
-    .fs-filled,
-    .fs-run {
-      order: 0;
-    }
-
-    .fs-metrics div + div {
-      margin-inline-start: 1.5rem;
-      padding-inline-start: 1.5rem;
-    }
-
-    .fs-picture {
-      margin-inline: 0;
-    }
-
-    .fs-zones li {
-      font-size: max(0.625rem, 13 * var(--t));
-    }
-
-    .fs-run {
-      position: absolute;
-      top: 0;
-      left: 1.1%;
-      width: 33.6%;
-      height: 95.5%;
-      align-content: space-between;
-      gap: 0;
-      padding: 5.5% 0 2%;
-      border: 0;
-      opacity: 0;
-    }
-
-    .fs-run[data-shown="true"] {
-      opacity: 1;
-    }
-
-    /* It stands where the crowd was, so the crowd's name goes with the crowd. */
-    .fs-stage[data-open="true"] [data-zone="crowd"] {
-      opacity: 0;
-    }
-
-    .fs-run-title {
-      font-size: clamp(1rem, 2.6vw, 1.5rem);
-    }
-
-    .fs-actions {
-      gap: 0.75rem;
-      margin-top: 0;
-    }
-  }
-
-  @media (min-width: 750px) and (prefers-reduced-motion: no-preference) {
-    .fs-run,
-    .fs-zones [data-zone="crowd"] {
-      transition: opacity 0.55s ease-in-out;
-    }
-  }
-
-  /* One screen, as designed. Every length is the sheet's. */
-  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
-    .featured {
-      --gutter: calc(86 * var(--u) + var(--page-side));
-    }
-
-    .featured-sheet {
-      grid-template-rows: 163fr 401fr 207fr 63fr;
-      gap: 0;
-      height: calc(834 * var(--u));
-    }
-
+  /* From 760px the two rules stand side by side with a line between them, and so do the result and its cost. */
+  @media (min-width: 760px) {
     .fs-head {
-      display: grid;
-      grid-template-columns: calc(690 * var(--u)) 1fr;
-      align-items: end;
-    }
-
-    .fs-head .page-heading {
-      margin-bottom: calc(18 * var(--u));
-      margin-inline-start: -0.085em;
-      font-size: calc(92 * var(--u));
-    }
-
-    .fs-headline {
-      margin: 0 0 calc(29 * var(--u));
-      font-size: calc(30 * var(--u));
-      line-height: 1.4;
-      text-wrap: nowrap;
-    }
-
-    .fs-headline span {
-      display: block;
-    }
-
-    .fs-demo {
-      grid-template-columns: calc(936 * var(--u)) calc(421 * var(--u));
-      gap: 0 calc(66 * var(--u));
-      padding: 0;
-    }
-
-    .fs-live,
-    .fs-side {
-      display: grid;
-      align-content: start;
-    }
-
-    .fs-live {
-      grid-template-rows: calc(54 * var(--u)) calc(309 * var(--u)) calc(38 * var(--u));
-    }
-
-    .fs-live-head {
-      flex-wrap: nowrap;
-      gap: 0;
-      padding-top: calc(10 * var(--u));
-    }
-
-    .fs-live-label {
-      gap: calc(12 * var(--u));
-      width: calc(127 * var(--u));
-      padding-inline-start: calc(1 * var(--u));
-    }
-
-    .fs-live-label::before {
-      width: calc(10 * var(--u));
-      height: calc(10 * var(--u));
-    }
-
-    .fs-legend {
-      gap: calc(46 * var(--u));
-      margin-inline-end: calc(16 * var(--u));
-    }
-
-    .fs-picture {
-      /* The canvas shows a little more than the column on either side, for the glows. */
-      width: calc(960 * var(--u));
-      height: calc(309 * var(--u));
-      margin-inline: calc(-10 * var(--u)) calc(-14 * var(--u));
-    }
-
-    /* The run's share of slots, placed where the design has it. */
-    .fs-run {
-      display: block;
-      left: calc(4 * var(--u));
-      width: calc(298 * var(--u));
-      height: calc(295 * var(--u));
-      padding: calc(15 * var(--u)) 0 0;
-    }
-
-    .fs-run-title {
-      margin-top: calc(23 * var(--u));
-      font-size: calc(24 * var(--u));
-    }
-
-    .fs-run dl {
-      gap: calc(35 * var(--u));
-      margin-top: calc(28 * var(--u));
-    }
-
-    .fs-run dl div {
-      gap: calc(11 * var(--u)) 0;
-    }
-
-    .fs-run-crowd {
-      margin-top: calc(35 * var(--u));
-    }
-
-    .fs-status {
-      align-items: center;
-      padding-inline-end: calc(10 * var(--u));
-      padding-bottom: calc(16 * var(--u));
-    }
-
-    /* The line between the picture and the rules. */
-    .fs-side {
-      position: relative;
-      grid-template-rows: calc(54 * var(--u)) calc(59 * var(--u)) calc(55 * var(--u)) auto;
-    }
-
-    .fs-side::before {
-      content: "";
-      position: absolute;
-      top: calc(23 * var(--u));
-      bottom: calc(28 * var(--u));
-      left: calc(-32 * var(--u));
-      width: 1px;
-      background: var(--rule);
-    }
-
-    .fs-side > .fs-label {
-      display: block;
-      align-self: center;
-      padding-top: calc(10 * var(--u));
-    }
-
-    .fs-toggle {
-      align-self: end;
-      height: calc(53 * var(--u));
-    }
-
-    .fs-toggle button {
-      min-height: 0;
-    }
-
-    .fs-rule-text {
-      align-self: center;
-      padding-bottom: calc(3 * var(--u));
-    }
-
-    .fs-filled {
-      gap: 0;
-      padding-top: calc(22 * var(--u));
-    }
-
-    .fs-counts {
-      grid-template-columns: calc(217 * var(--u)) 1fr;
-      margin-top: calc(21 * var(--u));
-    }
-
-    .fs-counts div {
-      gap: 0;
-    }
-
-    .fs-counts dd {
-      flex: none;
-      width: calc(98 * var(--u));
-      min-width: 0;
-      font-size: calc(54 * var(--u));
+      padding-bottom: clamp(1rem, 2.6svh, 1.75rem);
     }
 
     .fs-bar {
-      height: calc(9 * var(--u));
-      margin-top: calc(14 * var(--u));
+      padding: clamp(0.5rem, 1.8svh, 1.125rem) 0 clamp(0.25rem, 1.1svh, 0.75rem);
     }
 
-    .fs-actions {
-      gap: calc(13 * var(--u));
-      height: calc(43 * var(--u));
-      margin-top: calc(20 * var(--u));
+    .fs-key {
+      gap: 0.5rem 1.25rem;
+      font-size: 1rem;
     }
 
-    .fs-actions button {
-      min-height: 0;
+    .fs-live {
+      width: auto;
     }
 
-    .fs-research {
-      grid-template-columns: calc(834 * var(--u)) 1fr;
-      gap: 0;
-      padding: 0;
+    .fs-panels {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6%;
+      margin: clamp(0.375rem, 1.3svh, 0.875rem) 0 clamp(0.625rem, 1.8svh, 1.625rem);
     }
 
-    .fs-research-head {
-      flex-wrap: nowrap;
-      gap: 0;
-      padding-top: calc(22 * var(--u));
-    }
-
-    .fs-research-head .eyebrow {
-      width: calc(219 * var(--u));
-    }
-
-    .fs-metrics {
-      grid-template-columns: calc(246 * var(--u)) calc(257 * var(--u)) auto;
-      gap: 0;
-      margin-top: calc(34 * var(--u));
-    }
-
-    .fs-metrics div + div {
-      margin-inline-start: 0;
-      padding-inline-start: calc(33 * var(--u));
-    }
-
-    .fs-metrics dd {
-      font-size: calc(54 * var(--u));
-      line-height: calc(54 * var(--u));
-    }
-
-    .fs-metrics dt {
-      margin-top: calc(13 * var(--u));
-    }
-
-    /* What it cost, past a line of its own. */
-    .fs-trade {
-      position: relative;
-      padding: calc(78 * var(--u)) 0 0 calc(37 * var(--u));
-    }
-
-    .fs-trade::before {
+    .fs-panels::after {
       content: "";
       position: absolute;
-      top: calc(77 * var(--u));
-      left: 0;
+      top: 0;
+      left: 50%;
       width: 1px;
-      height: calc(93 * var(--u));
+      height: 100%;
       background: var(--rule);
     }
 
-    .fs-trade-cost {
-      margin-top: calc(11 * var(--u));
+    .fs-panel + .fs-panel {
+      padding-top: 0;
+      border-top: 0;
     }
 
-    .fs-trade-limit {
-      margin-top: calc(9 * var(--u));
+    .fs-panel h3 {
+      font-size: clamp(1.25rem, min(2.5vw, 3svh), 1.625rem);
+    }
+
+    .fs-panel canvas {
+      margin: clamp(0.25rem, 0.9svh, 0.75rem) 0;
+    }
+
+    .fs-count {
+      gap: 0.25rem clamp(0.75rem, 2.2vw, 2.25rem);
+    }
+
+    .fs-count b {
+      font-size: clamp(1.375rem, 2.9vw, 1.75rem);
+    }
+
+    .fs-count .fs-filled {
+      font-size: clamp(0.6875rem, 1.3vw, 0.875rem);
+    }
+
+    .fs-research {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 5%;
+      padding: clamp(0.75rem, 2.2svh, 1.625rem) 0 clamp(0.5rem, 1.6svh, 1.625rem);
+    }
+
+    .fs-change {
+      font-size: clamp(1.25rem, 2.15vw, 1.75rem);
+    }
+
+    /* The summary on the left, the two links on the right, and the text it opens under both. */
+    .fs-last {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 0 2rem;
+      padding-top: 0.25rem;
+    }
+
+    .fs-read:not([open]) {
+      grid-column: 1;
+    }
+
+    .fs-read[open] {
+      grid-column: 1 / -1;
+      grid-row: 1 / span 2;
     }
 
     .fs-foot {
-      flex-wrap: nowrap;
-      padding: 0;
+      grid-column: 2;
+      grid-row: 1;
+    }
+  }
+
+  /* From 1000px the question stands beside the name, and the name is sized to its column. */
+  @media (min-width: 1000px) {
+    .fs-head {
+      grid-template-columns: 38% minmax(0, 1fr);
+      align-items: center;
+      gap: 6%;
+      padding-bottom: clamp(0.75rem, 1.8svh, 1.75rem);
+    }
+
+    .fs-head .page-heading {
+      font-size: clamp(3rem, 6.1vw, 5.25rem);
+    }
+
+    .fs-headline {
+      font-size: clamp(1.5rem, 2.25vw, 2.125rem);
+    }
+
+    .fs-intro {
+      font-size: clamp(1rem, 1.6vw, 1.125rem);
+    }
+
+    .fs-intro {
+      margin-top: 0.375rem;
+    }
+
+    .fs-stack {
+      margin-top: 0.375rem;
+    }
+  }
+
+  /* The sheet: every length in its units, and all of it in one screen. */
+  @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    .featured-sheet {
+      padding-top: calc(30 * var(--u));
+    }
+
+    .fs-head {
+      gap: 6%;
+      padding-bottom: calc(22 * var(--u));
+    }
+
+    .fs-head .page-heading {
+      margin-inline-start: -0.085em;
+      font-size: calc(86 * var(--u));
+    }
+
+    .fs-headline {
+      font-size: calc(31 * var(--u));
+      text-wrap: nowrap;
+    }
+
+    .fs-intro {
+      margin-top: calc(8 * var(--u));
+      max-width: none;
+      font-size: var(--t-body);
+    }
+
+    .fs-stack {
+      margin-top: calc(8 * var(--u));
+      line-height: 1.5;
+      word-spacing: 0.18em;
+    }
+
+    .fs-bar {
+      padding: calc(13 * var(--u)) 0 calc(9 * var(--u));
+    }
+
+    .fs-key {
+      gap: calc(20 * var(--u));
+      font-size: max(0.875rem, 16 * var(--u));
+    }
+
+    .fs-live {
+      margin-inline-end: calc(18 * var(--u));
+    }
+
+    .fs-controls {
+      gap: calc(6 * var(--u));
+    }
+
+    .fs-controls button {
+      min-height: calc(40 * var(--u));
+      padding: 0 calc(18 * var(--u));
+      border-radius: calc(8 * var(--u));
+      font-size: max(0.8125rem, 15 * var(--u));
+    }
+
+    .fs-panels {
+      margin: calc(9 * var(--u)) 0 calc(20 * var(--u));
+    }
+
+    .fs-panel h3 {
+      font-size: calc(26 * var(--u));
+    }
+
+    .fs-rule {
+      margin-top: calc(2 * var(--u));
+    }
+
+    .fs-panel canvas {
+      margin: calc(9 * var(--u)) 0;
+    }
+
+    .fs-count {
+      gap: 7%;
+      padding-top: calc(9 * var(--u));
+    }
+
+    .fs-count b {
+      font-size: calc(31 * var(--u));
+    }
+
+    .fs-count .fs-filled {
+      font-size: var(--t-label);
+    }
+
+    .fs-research {
+      padding: calc(20 * var(--u)) 0 calc(18 * var(--u));
+    }
+
+    .fs-change {
+      margin-top: calc(9 * var(--u));
+      font-size: calc(30 * var(--u));
+    }
+
+    .fs-result-text {
+      margin-top: calc(7 * var(--u));
+    }
+
+    .fs-last {
+      padding-top: calc(4 * var(--u));
+    }
+
+    .fs-read summary,
+    .fs-foot a {
+      min-height: calc(44 * var(--u));
+    }
+
+    .fs-read p {
+      padding-bottom: calc(12 * var(--u));
     }
 
     .fs-foot ul {
-      gap: calc(38 * var(--u));
-    }
-
-    .fs-foot a {
-      min-height: 0;
+      gap: 0 calc(38 * var(--u));
     }
   }
 }
@@ -2767,7 +2565,7 @@
  * 290 tall. The words in it are the page's text, placed over it in shares of that box and sized in
  * shares of its width, --p, so they stay where the drawing expects them at any size.
  *
- * Below 900px the projects stand one under another.
+ * Below 760px the projects stand one under another.
  */
 @layer components {
   .more-sheet {
@@ -3131,8 +2929,8 @@
     }
   }
 
-  /* A tablet held upright has room for a demo beside its project's words. */
-  @media (min-width: 640px) and (max-width: 899.98px) {
+  /* A wide phone held on its side has room for a demo beside its project's words. */
+  @media (min-width: 640px) and (max-width: 759.98px) {
     .more-item {
       grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
       grid-template-areas:
@@ -3159,8 +2957,8 @@
     }
   }
 
-  /* From 900px the three stand side by side, and the button to the projects page is beside the heading. */
-  @media (min-width: 900px) {
+  /* From 760px the three stand side by side, and the button to the projects page is beside the heading. */
+  @media (min-width: 760px) {
     .more-head {
       display: flex;
       align-items: end;
@@ -4200,7 +3998,7 @@
  * --less, which the picture sets as the faster query finishes and again as the turn ends. The
  * picture runs round by itself and has no controls.
  *
- * Below 850px it reads as an article: the job, the change in a line, the picture at full width,
+ * Below 760px it reads as an article: the job, the change in a line, the picture at full width,
  * then the counts, the internships and the degrees.
  */
 @layer components {
@@ -4480,8 +4278,8 @@
     line-height: 1.35;
   }
 
-  /* From 850px the counts stand beside the picture, and its controls are part of it. */
-  @media (min-width: 850px) {
+  /* From 760px the counts stand beside the picture. */
+  @media (min-width: 760px) {
     .xp-job {
       grid-template-columns: minmax(0, 469fr) minmax(0, 904fr);
       gap: 0 4.5%;
@@ -4548,6 +4346,29 @@
     .xp-education ul {
       grid-template-columns: minmax(0, 450fr) minmax(0, 404fr);
       gap: 0 4.9%;
+    }
+  }
+
+  /*
+   * An upright tablet: the left column is a little wider, so the counts and the earlier jobs keep
+   * to short lines. His title stands over where and when, and the degrees one under the other.
+   */
+  @media (min-width: 760px) and (max-width: 999.98px) {
+    .xp-job,
+    .xp-records {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 0 4.5%;
+    }
+
+    .xp-role {
+      display: grid;
+      justify-content: start;
+      gap: 0.125rem;
+    }
+
+    .xp-education ul {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
     }
   }
 
@@ -4688,7 +4509,7 @@
  * lib/skills/board.ts, which lies over the rows' grounds and under their words. Along the foot,
  * what is shown in a sentence, and its count.
  *
- * Below 900px there are no columns and no lines. The tabs wrap, and under them is the list of the
+ * Below 760px there are no columns and no lines. The tabs wrap, and under them is the list of the
  * skills of the project whose turn it is, column by column. A skill held there stays lit and the
  * rest of the list dims.
  */
@@ -4823,7 +4644,7 @@
   }
 
   /* In the list, while one skill is held the others stay where they are and go quiet. */
-  @media (max-width: 899.98px) {
+  @media (max-width: 759.98px) {
     .sk-item[data-active="false"] .sk-row {
       border-inline-start-color: var(--rule);
       background: var(--panel);
@@ -4844,8 +4665,8 @@
     }
   }
 
-  /* From 900px: the tabs in a row, the skills in five columns under them, and the lines between. */
-  @media (min-width: 900px) {
+  /* From 760px: the tabs in a row, the skills in five columns under them, and the lines between. */
+  @media (min-width: 760px) {
     .sk-top {
       display: flex;
       align-items: end;
@@ -5074,7 +4895,7 @@
    * Every one of these runs under two names, taken in turn by data-beat: a new name is what starts
    * an animation again, so the fills play at each change without any element being made anew.
    */
-  @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  @media (min-width: 760px) and (prefers-reduced-motion: no-preference) {
     .sk-map[data-run="go"] :is(.sk-item[data-active="true"], .sk-tab[data-lit="true"]) :is(.sk-fill, .sk-tab-fill) {
       animation: sk-fill 0.18s ease-in-out calc(var(--delay) - 0.03s) both;
     }
@@ -5337,13 +5158,21 @@
  * width, and everything under it is centred.
  */
 @layer components {
+  /*
+   * The last section is never shorter than the screen, on a phone either, so that its top can
+   * reach the top of the screen. What room is left over goes between its parts.
+   */
   .contact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100svh;
     overflow: hidden;
   }
 
   .contact-sheet {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
     justify-items: center;
     gap: 1.5rem;
     text-align: center;
@@ -5556,6 +5385,13 @@
       justify-self: end;
     }
 
+    /* Under 1000px the charm hangs inside the page's edge, and the label stops short of it. */
+    @media (max-width: 999.98px) {
+      .contact-sheet > .eyebrow {
+        padding-inline-end: 2.25rem;
+      }
+    }
+
     .contact-picture {
       position: absolute;
       z-index: -1;
@@ -5699,6 +5535,131 @@
 }
 
 /*
+ * One screen each on a tablet. Where the sheet is not used, from 760px wide, each section from
+ * More work on is still as tall as the screen, with all of it under the bar: its heading eases
+ * off on a short screen, its spaces are shares of the screen's height, and what room is left over
+ * goes between its parts. The featured project does the same under its own heading, above.
+ */
+@layer components {
+  @media (min-width: 760px) and (not ((min-width: 1200px) and (min-aspect-ratio: 4/3))) {
+    .featured-sheet,
+    .more-sheet,
+    .xp-sheet,
+    .sk-sheet {
+      align-content: space-between;
+    }
+
+    :is(.more, .skills, .contact) .page-heading {
+      font-size: clamp(2.5rem, min(9.4vw, 8.6svh), 5.25rem);
+    }
+
+    .xp-head .page-heading {
+      font-size: clamp(2.25rem, min(9.4vw, 8.6svh), 5.25rem);
+    }
+
+    :is(.featured, .more, .experience, .skills) .eyebrow + .page-heading {
+      margin-top: clamp(0.5rem, 1.6svh, 1rem);
+    }
+
+    /* More work. */
+    .more-sheet {
+      gap: clamp(0.75rem, 2.2svh, 2rem);
+    }
+
+    .more-list {
+      gap: clamp(1.25rem, 2.6vw, 2rem);
+    }
+
+    .more-item-head {
+      padding-top: clamp(0.625rem, 1.7svh, 1.25rem);
+    }
+
+    .more-summary {
+      margin-top: clamp(0.375rem, 1svh, 0.75rem);
+    }
+
+    .demo {
+      margin-top: clamp(0.25rem, 1svh, 0.75rem);
+    }
+
+    /* A picture is never taller than a fifth of the screen, and keeps its shape. */
+    .demo-picture {
+      width: min(100%, 21svh * 444 / 290);
+    }
+
+    .more-stack {
+      margin-top: clamp(0.5rem, 1.6svh, 1.5rem);
+      padding-top: clamp(0.5rem, 1.3svh, 1rem);
+    }
+
+    .more-building {
+      padding-top: clamp(0.625rem, 1.6svh, 1.25rem);
+    }
+
+    /* Experience. */
+    .xp-sheet {
+      gap: clamp(0.75rem, 1.6svh, 1.75rem);
+    }
+
+    .xp-company,
+    .xp-role {
+      padding-bottom: clamp(0.625rem, 1.5svh, 1.25rem);
+    }
+
+    .xp-systems {
+      padding-top: clamp(0.875rem, 2svh, 1.5rem);
+    }
+
+    .xp-systems dl {
+      gap: clamp(0.625rem, 1.7svh, 1.25rem);
+      margin-top: clamp(0.75rem, 1.8svh, 1.25rem);
+    }
+
+    .xp-systems dd {
+      margin-top: clamp(0.25rem, 0.7svh, 0.5rem);
+    }
+
+    .query {
+      padding-top: clamp(0.875rem, 2svh, 1.5rem);
+    }
+
+    .xp-records section {
+      padding-top: clamp(0.75rem, 1.9svh, 1.5rem);
+    }
+
+    .xp-records ul {
+      gap: clamp(0.375rem, 1.1svh, 1rem);
+      margin-top: clamp(0.5rem, 1.4svh, 1.125rem);
+    }
+
+    /* Skills. */
+    .sk-sheet {
+      gap: clamp(0.75rem, 1.8svh, 1.25rem);
+    }
+
+    .sk-map {
+      --row: clamp(2.5rem, 5.6svh, 3.5rem);
+    }
+
+    .sk-grid {
+      margin-top: clamp(1.5rem, 3.6svh, 3.25rem);
+    }
+
+    .sk-head {
+      margin-bottom: clamp(0.5rem, 1.4svh, 1rem);
+    }
+
+    .sk-column ul {
+      gap: clamp(0.25rem, 0.7svh, 0.4375rem);
+    }
+
+    .sk-row {
+      padding-block: clamp(0.25rem, 0.75svh, 0.5rem);
+    }
+  }
+}
+
+/*
  * Navigation. One glass surface fixed to the top of the screen, which SiteBar brings in once the
  * hero has gone. It has two shapes, and the scroll chooses between them. Opened out it is a bar as
  * wide as the screen: his name, the sections, the projects page and the resume, over a hairline,
@@ -5815,8 +5776,27 @@
   initial-value: transparent;
 }
 
+/*
+ * How far the bar has come in, from 0 to 1, registered so it can be eased: its opacity and its
+ * small drop both follow it.
+ */
+@property --bar-in {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 @layer components {
   .site-bar {
+    /*
+     * Whether the bar may be seen is SiteBar's to say, from where the page is: data-shown. --bar-in
+     * eases to 1 as it comes in and back to 0 as it goes. --bar-cap is the most of it that may
+     * show: SiteBar lowers it as the page nears the hero on the way back, to nothing by the time
+     * the hero's bottom edge reaches the screen. So the fade is never seen over the hero, however
+     * fast the page moves, and nothing here can show the bar while it is hidden.
+     */
+    --bar-in: 0;
+    --bar-cap: 1;
     /*
      * The page's side margin, as the sections under the hero set theirs at each width. His name
      * starts on it and the last link ends on it, so the bar's words are as wide as what is under it.
@@ -5903,9 +5883,8 @@
     --open-mark: var(--ground);
   }
 
-  /* Whatever has the keyboard's focus can be seen. */
-  .site-bar[data-shown="true"],
-  .site-bar:has(:focus-visible) {
+  .site-bar[data-shown="true"] {
+    --bar-in: 1;
     visibility: visible;
   }
 
@@ -5938,14 +5917,13 @@
     backdrop-filter: blur(22px) saturate(155%);
     box-shadow: var(--open-shadow);
     pointer-events: auto;
-    opacity: 0;
-    translate: -50% -0.75rem;
+    opacity: min(var(--bar-in), var(--bar-cap));
+    translate: -50% calc((var(--bar-in) - 1) * 0.75rem);
   }
 
-  .site-bar[data-shown="true"] .site-bar-glass,
-  .site-bar:has(:focus-visible) .site-bar-glass {
-    opacity: 1;
-    translate: -50% 0;
+  /* Hidden, the cord is not drawn apart through a change of theme either: it has no part in it. */
+  .site-bar:not([data-shown="true"]) .site-bar-cord {
+    view-transition-name: none;
   }
 
   .site-bar[data-state="compact"] .site-bar-glass {
@@ -6499,12 +6477,15 @@
    */
   @media (prefers-reduced-motion: no-preference) {
     .site-bar {
-      transition: visibility 0s 0.25s;
+      transition:
+        visibility 0s 0.25s,
+        --bar-in 0.25s ease-out;
     }
 
-    .site-bar[data-shown="true"],
-    .site-bar:has(:focus-visible) {
-      transition-delay: 0s;
+    .site-bar[data-shown="true"] {
+      transition:
+        visibility 0s,
+        --bar-in 0.25s ease-out;
     }
 
     .site-bar-glass {
@@ -6513,9 +6494,7 @@
         border-radius calc(480 * var(--ms)) var(--morph),
         margin-top calc(515 * var(--ms)) var(--morph),
         height calc(505 * var(--ms)) var(--morph),
-        box-shadow calc(480 * var(--ms)) var(--morph),
-        opacity 0.25s ease-out,
-        translate 0.25s ease-out;
+        box-shadow calc(480 * var(--ms)) var(--morph);
     }
 
     .site-bar-glass::before,
@@ -6667,9 +6646,10 @@
     }
   }
 
+  /* On the sheet the bar keeps to the sections' margin, in the sections' own unit. */
   @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
     .site-bar {
-      --lead: calc(78 * var(--u) + var(--page-side));
+      --lead: calc(78 * var(--sheet-u) + (100vw - 1600 * var(--sheet-u)) / 2);
     }
   }
 
@@ -6705,20 +6685,6 @@
   @media (min-width: 1100px) {
     :root:has(.work) .site-bar {
       --lead: calc(var(--rail) + clamp(1.5rem, 2.8vw, 2.5rem));
-    }
-  }
-
-  /*
-   * On a narrow screen the charm hangs over the page's right edge. A link to a section stops the
-   * page a little short of the section's top, so the first line of it is clear of the charm.
-   */
-  @media (max-width: 999.98px) {
-    .featured,
-    .more,
-    .experience,
-    .skills,
-    .contact {
-      scroll-margin-top: 1.75rem;
     }
   }
 

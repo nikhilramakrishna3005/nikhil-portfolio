@@ -1,6 +1,5 @@
 /** All copy and links for the site. Facts come from AGENTS.md; add nothing that is not there. */
 
-import type { Step } from "@/lib/seats/simulate";
 import type { ShotName } from "@/lib/work/shots";
 
 export type Link = { label: string; href: string };
@@ -284,53 +283,49 @@ export type WorkCopy = {
 /** Text with {names} in it, which a component fills in. */
 export type Template = string;
 
-/** One of the demo's two rules: its name on its button, and what it does in a sentence. */
-export type RuleCopy = { name: string; rule: string };
+/** One of the demo's two rules, as its panel shows it: its name, what it does in a sentence, and what is read out for its picture. */
+export type RuleCopy = { name: string; rule: string; picture: string };
 
-/** The seat demo. Its numbers are its own. The research result is quoted apart from it. */
+/** The FairShot demo: two rules side by side. Its numbers are its own. The research result is quoted apart from it. */
 export type SeatsCopy = {
-  /** Says what the demo is, and what kind, so its numbers are not taken for research. */
+  /** Says what the demo is, so its numbers are not taken for research. */
   label: string;
-  note: string;
-  /** Text read out for the picture. */
-  picture: string;
+  /** Who is in it, and how many slots each rule has to give. */
+  legend: { people: string; bots: string; slots: string };
+  /** First come, first served, then the random draw. */
+  panels: [RuleCopy, RuleCopy];
+  /** Follow the two counts under each picture. */
   kinds: { people: string; bots: string };
-  /** The four parts of the picture, named over each. */
-  zones: { crowd: string; queue: string; gate: string; slots: string };
-  /** Names the two rules. First come, first served, then the random draw. */
-  rule: string;
-  modes: [RuleCopy, RuleCopy];
-  /** Names the two counts and the bar under them. */
-  filled: string;
-  replay: string;
+  /** How many slots are filled. Takes {count}. */
+  filled: Template;
+  /** The one button that holds the run and lets it go on, and what it says once the run is over. */
   pause: string;
   play: string;
-  /** Shown where the crowd stood once the gate has opened: the share of slots each kind has so far. */
-  run: { label: string; title: string; crowd: string };
-  /** One line under the picture for each step of a run. Where two are given, one is for each rule. */
-  status: Record<Exclude<Step, "full">, [string, string]> & { full: string };
-  /** How many slots are filled. Takes {count}. */
-  count: Template;
-  /** Read out once a run the visitor started has finished. Takes {rule}, {people} and {bots}. */
+  done: string;
+  replay: string;
+  /** Read out for each rule once a run the visitor started has finished. Takes {rule}, {people} and {bots}. */
   report: Template;
 };
 
-/** A figure from the research, with what it measures. `gold` marks FairShot's own. */
-export type Metric = { value: string; label: string; gold?: boolean };
+/** A result as a change from one figure to another, with a sentence under it. `figures` are the sentence's key numbers. */
+export type Change = { label: string; title: string; from: string; to: string; text: string; figures?: Figures };
 
-/** The featured project: its name, a question, the demo to try, and the research result with what it cost. */
+/** The featured project: its name, a question, the demo to watch, and the research result with what it cost. */
 export type FeaturedCopy = {
   eyebrow: string;
   project: Researched;
-  /** The question beside the name, in the lines a wide screen sets it in. */
-  headline: string[];
+  /** The question beside the name, and what the project does about it. */
+  headline: string;
+  intro: string;
+  /** What it is built with, as this section lists it. */
+  stack: string[];
   demo: SeatsCopy;
-  /** The research result: what was measured, and three figures. It is never shown without the trade-off. */
-  research: { label: string; note: string; metrics: Metric[] };
+  /** The research result. It is never shown without the trade-off. */
+  research: Change;
   /** What the result cost, and where it stops working. */
-  tradeOff: { label: string; cost: string; limit: string };
-  /** The line at the foot: the project and its field. */
-  foot: string;
+  tradeOff: Change;
+  /** What the demo and the figures under it each show, to be opened and read. `to` is read out for the arrow between two figures. */
+  read: { summary: string; text: string[]; to: string };
   /** Its repository, and the projects page. */
   code: Link;
   details: Link;
@@ -532,47 +527,55 @@ export const site: Site = {
   featured: {
     eyebrow: "02 / FEATURED PROJECT",
     project: fairShot,
-    headline: ["What if getting an appointment didn’t", "depend on how fast you clicked?"],
+    headline: "Can people beat bots to an appointment?",
+    intro: "Bots can book faster than people. I built FairShot to give every entry an equal chance by drawing names at random.",
+    stack: ["Java", "Spring Boot", "PostgreSQL", "React", "Docker", "k6"],
     demo: {
       label: "LIVE DEMO",
-      note: "Illustrative simulation / 200 applicants / 40 slots",
-      picture:
-        "FairShot. Two hundred applicants compete for forty appointment slots. Compare first come, first served with a random draw.",
-      kinds: { people: "People", bots: "Bots" },
-      zones: { crowd: "CROWD", queue: "QUEUE", gate: "GATE", slots: "SLOTS" },
-      rule: "ALLOCATION RULE",
-      modes: [
-        { name: "First come, first served", rule: "The fastest applicants get the slots." },
-        { name: "Random draw", rule: "Every entry has an equal chance." },
+      legend: { people: "160 people", bots: "40 bots", slots: "40 slots per rule" },
+      panels: [
+        {
+          name: "First come, first served",
+          rule: "The fastest 40 entries get the slots.",
+          picture: "Two hundred dots, 160 people and 40 bots, cross a gate one at a time to fill forty slots. The fastest entries go first.",
+        },
+        {
+          name: "FairShot · Random draw",
+          rule: "All 200 entries have the same chance.",
+          picture: "The same two hundred dots cross a gate one at a time to fill forty slots. They go in the order of a random draw.",
+        },
       ],
-      filled: "SLOTS FILLED",
-      replay: "Replay",
+      kinds: { people: "people", bots: "bots" },
+      filled: "{count} / 40 filled",
       pause: "Pause",
       play: "Play",
-      run: { label: "THIS RUN", title: "Share of slots", crowd: "160 people / 40 bots" },
-      status: {
-        arriving: ["Applicants are arriving…", "Collecting entries for the draw…"],
-        allocating: ["Accepting applicants in arrival order…", "Allocating slots by random draw…"],
-        full: "All 40 slots filled.",
-      },
-      count: "{count} / 40",
-      report: "{rule} — {people} people and {bots} bots.",
+      done: "Done",
+      replay: "Replay",
+      report: "{rule}: {people} people and {bots} bots.",
     },
     research: {
-      label: "RESEARCH RESULTS",
-      note: "Human booking rate in a separate simulation with patient customers",
-      metrics: [
-        { value: "18.8%", label: "First come, first served" },
-        { value: "27.7%", label: "FairShot", gold: true },
-        { value: "+47.3%", label: "Relative improvement" },
-      ],
+      label: "RESEARCH / SEPARATE SIMULATION",
+      title: "Human booking rate",
+      from: "18.8%",
+      to: "27.7%",
+      text: "With patient customers, FairShot raised the human booking rate by 47.3% relative to first come, first served.",
+      figures: ["47.3%"],
     },
     tradeOff: {
       label: "THE TRADE-OFF",
-      cost: "Median wait rose from 5 to 157 seconds.",
-      limit: "The queue failed when customers left within a minute.",
+      title: "Median wait",
+      from: "5 s",
+      to: "157 s",
+      text: "The queue failed when customers left within a minute.",
     },
-    foot: "FairShot / Reservation systems",
+    read: {
+      summary: "How to read the results",
+      to: "to",
+      text: [
+        "The two panels replay the same 200 simulated applicants. Each dot on the left represents an entry. The first rule awards the 40 slots to the fastest arrivals. FairShot randomly selects 40 entries without replacement. Replay uses the same arrivals and draw so you can follow individual changes.",
+        "The live counts show who got a slot in this example. The percentages below the demo come from a separate study and measure the fraction of human applicants who booked successfully.",
+      ],
+    },
     code: { label: "Code", href: `${github}/FairShot` },
     details: { label: "Full project details", href: pages.projects },
   },

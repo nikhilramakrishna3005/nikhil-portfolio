@@ -9,8 +9,8 @@ const { desk } = manifest.images;
 /** How the desk scene's points are drawn. */
 export const deskRules: ParticleRules = {
   groups: manifest.groups,
-  dotSize: manifest.dotSize,
   lensLight: manifest.lensLight,
+  lightFill: manifest.lightFill,
 };
 
 export const deskFiles = {

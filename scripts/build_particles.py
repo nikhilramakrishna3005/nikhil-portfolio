@@ -44,6 +44,13 @@ shares are worked out from, and the scene ends up with fewer points than that. H
 lenses and hands are placed first, from the same random numbers as ever, and do not move when
 the furniture is measured again.
 
+The two themes share the points and their places. The dark theme reads a size and a strength
+for each, and the light theme reads its own pair (on_paper): there he is a finished drawing in
+ink, his hair a solid mass, his skin a mid tone, his clothes even fields of dots, and the things
+around him pale. His hair and his trousers need more dots for that than the dark theme has, so
+they get fill that only the light theme shows (FILLS). It comes after every other point in the
+file and has no strength on the dark theme, which draws exactly what it drew without it.
+
 The hero's portrait is not made here. The page draws it in square pixels from
 lib/portrait/portrait-pixels.json, and those squares become this scene's points as it scrolls.
 
@@ -78,6 +85,13 @@ G = {name: i for i, name in enumerate(GROUPS)}
 NONE = 255
 # Index order inside the file: lenses first, then the rest of the head, then everything else.
 ORDER = ["lenses", "face", "hair", "hands", "keyboard", "body", "chair", "desk", "phone", "monitor"]
+# Fill that only the light theme shows: each of these groups, and the group it fills. On paper his
+# hair is a solid mass and his trousers are dense, which the points above are too few for. These
+# come after every one of them in the file and have no strength on the dark theme, so the points
+# the dark theme draws are the ones it always drew, in the order it always had them.
+FILLS = {"hairFill": "hair", "bodyFill": "body"}
+ALL_GROUPS = GROUPS + list(FILLS)
+GA = {name: i for i, name in enumerate(ALL_GROUPS)}
 
 # Points in the scene.
 DEFAULT_COUNT = 20000
@@ -117,7 +131,8 @@ LENS_LIGHT = {"shade_gamma": 1.5, "min_shade": 0.15, "min_alpha": 0.6}
 #                      tint, lift how far a fully lit dot takes the light's colour, and how much
 #                                 of the way to full strength it is lifted on the dark theme, so
 #                                 dots that are bright already stay as they are. On the light
-#                                 theme it is only coloured
+#                                 theme it is only coloured, and only if it is one of `furniture`:
+#                                 he is ink alone there
 #                      rim_tint, rim_lift   the same for the rim of light along an edge that faces
 #                                 the screen, on top of that
 #                      most       no dot takes more of the colour than this
@@ -153,9 +168,8 @@ LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (
 
 # Dot size from tone. A dot in one of SIZED_GROUPS fills this share of its cell:
 #     fill * cover(v),   cover(v) = base + (1 - base) * v ^ power,   v = its strength, 0..1
-# The stored size is the dark-theme diameter, cell * fill * cover(brightness). On the light
-# theme the same dot is drawn at size * cover(ink) / cover(brightness).
-# Dots of the other groups have the stored size on both themes.
+# The stored size is the dark-theme diameter, cell * fill * cover(brightness). The light theme
+# has a strength and a diameter of its own for every dot, stored beside them: on_paper sets both.
 #
 # A high base keeps the dots close to one size, so tone comes from strength and the field reads
 # as an even print. `fill` is the widest a dot gets, so neighbours never touch.
@@ -391,6 +405,62 @@ DESK = {
     "cell_caps": {"hair": 1.8, "face": 2.4, "hands": 2.4, "body": 4.6},
     "hidden_cap": 3.6,
     "max_dot": 4.6,
+    # The light theme: him as a finished drawing in forest ink on paper, and the things around him
+    # drawn lightly, so he is what the eye lands on. Every dot keeps its place. What changes is
+    # how strong it is and how large, part by part, and his hair and trousers get fill of their own
+    # that only this theme shows (FILLS). See on_paper.
+    #   skin      face, hands and neck. A dot's strength is floor + (1 - floor) * tone ^ gamma, the
+    #             tone being what the photo gave it, so lit skin is a mid tone and brows, eyes and
+    #             beard stay darkest. Its size follows its strength, times `size`, and it is never
+    #             wider than `fit` of the way to its neighbours
+    #   lenses    what is seen through his glasses, lens dots and face dots alike: strength as for
+    #             skin, and a dot is drawn as wide as the first of `size` of its spacing where the
+    #             photo is lightest and the second where it is darkest, so his eyes show
+    #   frames    his glasses: face dots within `reach` of a lens where the photo is darker than
+    #             `dark` are at full strength and as wide as `fit` of their spacing, so the frames
+    #             close up into a line
+    #   hair      a solid mass. `own`: the least strength of the dots it has. Its fill is dotted
+    #             every `pitch`, and `edge` times as closely within `band` of the hair's edge, where
+    #             the dots are small and stand apart; further in they overlap and close up, `solid`
+    #             times their spacing wide. On a highlight of a curl a dot is `curl` smaller, so
+    #             the mass has a little of the hair's own texture. `shut` closes the gaps between
+    #             curls, a tuft smaller than `least` square pixels gets no fill, nothing is set
+    #             nearer the edge than `inset`, and a dot's spacing counts for no more than `widest`
+    #             pitches, so one that stands alone is not a blot
+    #   contour   his outline, where his clothes meet the background: its strength, and its dots'
+    #             width against the furniture's
+    #   sweater, trousers   the cloth's fill. `tone` is the range of the photo's shading that runs
+    #             from the first to the second of `strength`, so folds and shadow are darker.
+    #             A dot is `dot` wide, `swell` more in the darkest shade than in the lightest, and
+    #             never wider than `fit` of the way to its neighbours, nor than `apart` of the way
+    #             to the nearest one as the page draws it, so no two touch. The trousers are the part
+    #             of him inside `region`, with new dots set between the ones they had until no
+    #             place in them is further than `gap` from a dot, so they are dense and dark with
+    #             the knees and folds lighter. A hole in them smaller than `holes` square pixels is
+    #             filled like the rest
+    #   shoes     one mid tone: strength, size against what they had, `fit`, and the strength of
+    #             the lines inside them
+    #   furniture the chair, the desk, the keyboard, the phone and the monitor with its stand.
+    #             `line`: the strength of an outline and its dots' width against his. `fill`: a fill
+    #             dot's strength is what it had times the first, kept between the next two, and
+    #             its width what it had times the last
+    "paper": {
+        "skin": {"face": {"floor": 0.55, "gamma": 0.85, "size": 1.12, "fit": 1.0},
+                 "hands": {"floor": 0.55, "gamma": 0.75, "size": 1.10, "fit": 0.95},
+                 "neck": {"floor": 0.45, "gamma": 0.85, "size": 0.85, "fit": 0.70}},
+        "lenses": {"floor": 0.45, "gamma": 0.8, "size": (0.80, 1.20)},
+        "frames": {"reach": 3.0, "dark": 0.24, "fit": 1.25, "most": 2.4},
+        "hair": {"own": 0.90, "pitch": 3.3, "band": 5.0, "edge": 2.6, "solid": 1.45, "loose": 0.85,
+                 "curl": 0.35, "shut": 3.0, "least": 80.0, "inset": 0.8, "widest": 1.15, "strength": (0.90, 0.98)},
+        "contour": {"strength": 0.98, "size": 1.10},
+        "sweater": {"tone": (0.45, 0.95), "strength": (0.52, 0.84), "dot": 3.0, "swell": 0.16, "fit": 0.62, "apart": 0.98},
+        "trousers": {"region": [(520, 556), (545, 566), (568, 575), (590, 578), (610, 568), (626, 553), (640, 540),
+                                (680, 534), (764, 536), (1010, 518), (1010, 1000), (520, 1000)],
+                     "tone": (0.55, 1.0), "strength": (0.66, 0.98), "dot": 3.0, "swell": 0.2, "fit": 0.74,
+                     "apart": 0.98, "gap": 3.9, "holes": 200.0},
+        "shoes": {"strength": 0.55, "size": 1.0, "fit": 0.85, "seam": 0.80},
+        "furniture": {"line": (0.55, 0.85), "fill": (0.45, 0.10, 0.30, 0.85)},
+    },
     # Mask check: (part, kind, coordinates, minimum share that must be kept).
     "parts": [
         ("head", "box", (640, 60, 740, 200), 0.98),
@@ -1207,7 +1277,7 @@ def finish_points(pts: dict, labels: np.ndarray, tone: dict, cfg: dict,
 
     depth = np.where(his, sample(depth_map(first, tone["dark"], S), x, y, S), sample(depth_map(labels, tone["dark"], S), x, y, S))
     return {"x": x, "y": y, "diam": diam, "diam_light": diam_light, "dark": bd, "light": bl, "depth": depth,
-            "group": group, "kind": kind, "in_lens": is_lens, "w": w, "h": h}
+            "group": group, "kind": kind, "in_lens": is_lens, "seam": np.zeros(len(x), dtype=bool), "w": w, "h": h}
 
 
 def add_lines(P: dict, lines: dict, labels: np.ndarray, tone: dict, cfg: dict) -> dict:
@@ -1232,6 +1302,8 @@ def add_lines(P: dict, lines: dict, labels: np.ndarray, tone: dict, cfg: dict) -
         "depth": sample(depth_map(labels, tone["dark"], S), xy[:, 0], xy[:, 1], S),
         "group": np.array([G[paths[k]["group"]] for k in of]),
         "kind": np.array([paths[k]["kind"] for k in of]), "in_lens": np.zeros(n, dtype=bool),
+        # A line of his with a tone of its own is one inside his shoes, not his outline.
+        "seam": np.array([paths[k]["tone"] is not None for k in of]),
     }
     out = {k: np.concatenate([P[k], add[k].astype(P[k].dtype)]) for k in add}
     # Lenses first, then by group, and along a Hilbert curve inside each group.
@@ -1239,6 +1311,230 @@ def add_lines(P: dict, lines: dict, labels: np.ndarray, tone: dict, cfg: dict) -
     order = np.lexsort((hilbert(out["x"] / P["w"], out["y"] / P["h"]), rank))
     out = {k: v[order] for k, v in out.items()}
     out["w"], out["h"] = P["w"], P["h"]
+    return out
+
+
+# --------------------------------------------------------------------------
+# The light theme
+# --------------------------------------------------------------------------
+
+def neighbours(xy: np.ndarray, among: np.ndarray | None = None) -> np.ndarray:
+    """How far each point is from its three nearest neighbours, on average. `among` are others that count as neighbours too."""
+    every = xy if among is None or len(among) == 0 else np.concatenate([xy, among])
+    dist, _ = cKDTree(every).query(xy, k=4, workers=-1)
+    return dist[:, 1:].mean(axis=1)
+
+
+def fill_between(region: np.ndarray, held: np.ndarray, gap: float, S: int, iters: int = 8) -> np.ndarray:
+    """New points in `region`, set among the points `held`, which stay where they are, until no place
+    in it is further than `gap` from a point. Each goes where there is the most room, so they come
+    out evenly; then the new ones settle between their neighbours, by the same relaxation as stipple.
+    Returns them in source pixels."""
+    ys, xs = np.nonzero(region)
+    sites = np.stack([(xs + 0.5) / S, (ys + 0.5) / S], axis=1)
+    if len(sites) == 0:
+        return np.zeros((0, 2), dtype=np.float64)
+    tree = cKDTree(sites)
+    room, _ = cKDTree(held).query(sites, workers=-1)
+    new = []
+    while True:
+        j = int(np.argmax(room))
+        if room[j] < gap:
+            break
+        new.append(sites[j])
+        # Only places nearer to this point than to any other have less room now.
+        near = np.asarray(tree.query_ball_point(sites[j], room[j]), dtype=np.int64)
+        room[near] = np.minimum(room[near], np.hypot(*(sites[near] - sites[j]).T))
+    if not new:
+        return np.zeros((0, 2), dtype=np.float64)
+    pts = np.array(new)
+    for _ in range(iters):
+        every = np.concatenate([held, pts])
+        _, idx = cKDTree(every).query(sites, workers=-1)
+        sw = np.bincount(idx, minlength=len(every))[len(held):]
+        sx = np.bincount(idx, weights=sites[:, 0], minlength=len(every))[len(held):]
+        sy = np.bincount(idx, weights=sites[:, 1], minlength=len(every))[len(held):]
+        live = sw > 0
+        pts[live, 0] = sx[live] / sw[live]
+        pts[live, 1] = sy[live] / sw[live]
+    # A centroid can drift just off a concave region. Put any such point back on its nearest pixel.
+    off = ~at(region, pts, S)
+    if off.any():
+        _, j = tree.query(pts[off])
+        pts[off] = sites[j]
+    return pts
+
+
+def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, tone: dict, lines: dict,
+             cfg: dict, quiet: bool = False) -> dict:
+    """How every point is drawn on the light theme, and the fill that only that theme shows.
+
+    Until here a point's light strength and size are those of a plain positive of the photo, which
+    leaves his grey sweater and his hair as a few faint dots between heavy outlines. This makes a
+    drawing of him instead, part by part, by cfg["paper"]: his hair a solid mass, his face and
+    hands a mid tone with the features dark, his glasses' frames closed up, his sweater an even
+    field of mid-tone dots that deepen in the folds, his trousers dense and dark with the knees and
+    folds lighter, his shoes a mid tone, and one dark line where his clothes meet the background.
+    The furniture is drawn lightly: a thin pale outline and a few faint dots inside it.
+
+    No point moves and none of what the dark theme reads is touched: only `light` and `diam_light`
+    are set. The fill is added after every other point, in the groups of FILLS, with no strength on
+    the dark theme."""
+    S, t, ln = cfg["scale"], cfg["paper"], cfg["lines"]
+    shape = labels.shape
+    xy = np.stack([P["x"], P["y"]], axis=1)
+    group, kind = P["group"], P["kind"]
+    was, wide = P["light"].copy(), P["diam_light"].copy()
+    light, diam = was.copy(), wide.copy()
+    spacing = neighbours(xy)
+    here = lambda raster: at(raster, xy, S)
+    share = lambda v, lo, hi: np.clip((np.asarray(v, dtype=np.float64) - lo) / (hi - lo), 0.0, 1.0)
+
+    # The parts of him. His neck is skin, though it is in the body's group.
+    body = group == G["body"]
+    line, seam = kind == K_LINE, P["seam"]
+    shoes_at = fill_holes(close_(poly(shape, cfg["shoe_region"], S) & (tone["lum"] > 0.5), 2 * S))
+    trousers_at = poly(shape, t["trousers"]["region"], S) & ~shoes_at
+    neck = body & here(neck_skin(rgb, labels, cfg)) & ~line
+    shoes = body & here(shoes_at)
+    trousers = body & here(trousers_at) & ~shoes
+    cloth = {"trousers": trousers & ~line & ~neck, "sweater": body & ~trousers & ~shoes & ~neck & ~line}
+
+    # Skin: a mid tone, with the features dark. Each dot is as large as its new strength makes it.
+    for name, sel in (("face", group == G["face"]), ("hands", group == G["hands"]), ("neck", neck)):
+        rule = t["skin"][name]
+        light[sel] = rule["floor"] + (1.0 - rule["floor"]) * np.power(was[sel], rule["gamma"])
+        diam[sel] = np.minimum(wide[sel] * cover(light[sel]) / cover(was[sel]) * rule["size"], spacing[sel] * rule["fit"])
+
+    # Through his glasses: skin and eyes, like the rest of his face. The dots there are small and
+    # close, lens dots and face dots among each other, and too faint on paper at the size the dark
+    # theme has them. So each is as wide as its share of the way to its neighbours, by its tone:
+    # skin seen through the glass stays open, and his eyes and their shadow close up.
+    rule = t["lenses"]
+    glass = group == G["lenses"]
+    sel = glass | (P["in_lens"] & (group == G["face"]))
+    light[sel] = rule["floor"] + (1.0 - rule["floor"]) * np.power(was[sel], rule["gamma"])
+    drawn = spacing[sel] * (rule["size"][0] + (rule["size"][1] - rule["size"][0]) * was[sel])
+    diam[sel] = drawn / np.where(glass[sel], min(LIVE["dot_scale"], LIVE["lens_scale"]), LIVE["dot_scale"])
+
+    # His glasses: the dark of the frames, around the lenses, closes up into a line.
+    rule = t["frames"]
+    lens = labels == G["lenses"]
+    frames = dilate(poly(shape, cfg["lens_rois"], S), int(round(rule["reach"] * S))) & ~lens & (tone["lum"] < rule["dark"])
+    sel = (group == G["face"]) & here(frames)
+    light[sel] = 1.0
+    diam[sel] = np.maximum(diam[sel], np.minimum(spacing[sel] * rule["fit"], rule["most"]))
+
+    # Hair: inside its mass the dots it has are all dark, and no wider than the fill around them,
+    # below. A strand that lies apart from it keeps its tone.
+    rule = t["hair"]
+    region = close_(labels == G["hair"], int(round(rule["shut"] * S))) & ~np.isin(labels, [G["face"], G["lenses"]])
+    region = drop_small(region, int(round(rule["least"] * S * S)))
+    inside = cv2.distanceTransform(region.astype(np.uint8), cv2.DIST_L2, 5) / S     # source pixels in from its edge
+    solid_at = lambda px, py: rule["loose"] + (rule["solid"] - rule["loose"]) * smoothstep(
+        1.5, rule["band"], sample(inside.astype(np.float32), px, py, S))
+    sel = group == G["hair"]
+    within = sel & here(region)
+    light[within] = np.maximum(was[within], rule["own"])
+    diam[sel] = np.minimum(wide[sel], rule["pitch"] * solid_at(xy[sel, 0], xy[sel, 1]))
+
+    # His outline, and the lines inside his shoes.
+    sel = body & line & ~seam
+    light[sel] = t["contour"]["strength"]
+    diam[sel] = ln["dot"] * t["contour"]["size"]
+    light[body & seam] = t["shoes"]["seam"]
+
+    # The furniture: a thin pale outline, and a few faint dots inside it.
+    rule = t["furniture"]
+    sel = kind == K_EDGE
+    light[sel], diam[sel] = rule["line"][0], ln["dot"] * rule["line"][1]
+    sel = kind == K_FLAT
+    light[sel] = np.clip(was[sel] * rule["fill"][0], rule["fill"][1], rule["fill"][2])
+    diam[sel] = wide[sel] * rule["fill"][3]
+
+    # His shoes: one mid tone.
+    rule = t["shoes"]
+    sel = shoes & ~line
+    light[sel] = rule["strength"]
+    diam[sel] = np.minimum(wide[sel] * rule["size"], spacing[sel] * rule["fit"])
+
+    # The trousers' fill: new dots between the ones they have, inside his outline and clear of every line.
+    rule = t["trousers"]
+    held = cloth["trousers"]
+    every_line = np.concatenate([path["points"] for path in lines["paths"]])
+    allowed = fill_holes((labels == G["body"]) & trousers_at & lines["figure"], int(round(rule["holes"] * S * S)))
+    allowed &= lines["distance"] >= ln["margin"] * ln["spacing"]
+    more = fill_between(allowed, np.concatenate([xy[held], lines["dots"]["xy"]]), rule["gap"], S)
+
+    # Cloth: an even field of dots. The photo's shading runs from the lighter strength to the darker.
+    # A new dot is shaded as the ones around it were: by the tone of the patch it stands for.
+    mask = (labels != NONE).astype(np.float32)
+    sigma = cfg["tone_blur"][1] * S
+    shading = blur(tone["light"] * mask, sigma) / np.maximum(blur(mask, sigma), 1e-3)
+    more_was = q8(strength_for(sample(shading, more[:, 0], more[:, 1], S), "light"))
+    new = {}
+    for name, sel in cloth.items():
+        rule = t[name]
+        extra = more if name == "trousers" else np.zeros((0, 2))
+        both = np.concatenate([xy[sel], extra])
+        tones = np.concatenate([was[sel], more_was if name == "trousers" else np.zeros(0)])
+        shade = share(tones, *rule["tone"])
+        lo, hi = rule["strength"]
+        near = neighbours(both, lines["dots"]["xy"])
+        nearest = cKDTree(both).query(both, k=2, workers=-1)[0][:, 1]
+        away, _ = cKDTree(every_line).query(both, workers=-1)
+        # No dot is so wide that it crowds a line: the same gap the fill has always kept.
+        room = np.maximum(2.0 * (away - ln["dot"] * t["contour"]["size"] / 2.0 - ln["gap"] * ln["spacing"]), 0.6)
+        size = np.minimum(rule["dot"] * (1.0 + rule["swell"] * (shade - 0.5)), near * rule["fit"])
+        # Nor does it touch the dot next to it, at the size the page draws them.
+        size = np.minimum(np.minimum(size, nearest * rule["apart"] / LIVE["dot_scale"]), room)
+        strength = lo + (hi - lo) * shade
+        n = int(sel.sum())
+        light[sel], diam[sel] = strength[:n], size[:n]
+        if len(extra):
+            new["bodyFill"] = {"xy": extra, "light": strength[n:], "diam": size[n:]}
+
+    # The hair's fill: dotted closely near its edge, where the dots are small and stand apart, and
+    # overlapping into one mass further in.
+    rule = t["hair"]
+    weight = np.where(region & (inside >= rule["inset"]), np.where(inside < rule["band"], rule["edge"], 1.0), 0.0).astype(np.float32)
+    count = int(round(float(weight.sum()) / (S * S) / (0.866 * rule["pitch"] ** 2)))
+    pts = stipple(weight, count, S, np.random.default_rng(SEED + 22))
+    near = neighbours(pts)
+    deep = smoothstep(1.5, rule["band"], sample(inside.astype(np.float32), pts[:, 0], pts[:, 1], S))
+    curl = np.clip(sample(blur(tone["dark"], 1.0 * S), pts[:, 0], pts[:, 1], S) / cfg["hair_tone"]["dark"][1], 0.0, 1.0)
+    lo, hi = rule["strength"]
+    new["hairFill"] = {
+        "xy": pts,
+        "light": lo + (hi - lo) * deep,
+        "diam": np.minimum(near, rule["pitch"] * rule["widest"]) * solid_at(pts[:, 0], pts[:, 1]) * (1.0 - rule["curl"] * curl * deep),
+    }
+
+    out = dict(P)
+    out["light"], out["diam_light"] = q8(light), diam
+    for name in FILLS:
+        if name not in new:
+            continue
+        f = new[name]
+        fx, fy = f["xy"][:, 0], f["xy"][:, 1]
+        m = len(fx)
+        order = np.argsort(hilbert(fx / P["w"], fy / P["h"]), kind="stable")
+        add = {
+            "x": fx, "y": fy,
+            # Not seen on the dark theme: no strength, and the smallest size the file can hold.
+            "diam": np.zeros(m), "dark": np.zeros(m),
+            "diam_light": f["diam"], "light": q8(f["light"]),
+            # It moves with what it fills when the scene turns toward the pointer.
+            "depth": sample(depth_map(first, tone["dark"], S), fx, fy, S),
+            "group": np.full(m, GA[name]), "kind": np.full(m, K_MAIN), "in_lens": np.zeros(m, dtype=bool),
+            "seam": np.zeros(m, dtype=bool),
+        }
+        for key, values in add.items():
+            out[key] = np.concatenate([out[key], values[order].astype(out[key].dtype)])
+    if not quiet:
+        print("  light theme: " + ", ".join(f"{name} {len(new[name]['xy'])}" for name in FILLS if name in new)
+              + f" fill points; sweater {int(cloth['sweater'].sum())}, trousers {int(cloth['trousers'].sum())}, "
+              + f"shoes {int((shoes & ~line).sum())}, frames {int(((group == G['face']) & here(frames)).sum())}")
     return out
 
 
@@ -1911,14 +2207,16 @@ def save_lines(lines: dict, rgb_src: np.ndarray, P: dict, cfg: dict) -> None:
 # Output
 # --------------------------------------------------------------------------
 
-HEADER = struct.Struct("<4sHHIHHfH10x")   # 32 bytes
+VERSION = 2
+HEADER = struct.Struct("<4sHHIHHfH2xf4x")   # 32 bytes
 ATTRS = [("x", "uint16"), ("y", "uint16"), ("size", "uint8"), ("brightness", "uint8"),
-         ("ink", "uint8"), ("depth", "int8"), ("group", "uint8")]
+         ("ink", "uint8"), ("depth", "int8"), ("group", "uint8"), ("inkSize", "uint8")]
 
 
 def write_bin(path: Path, P: dict) -> dict:
     n = len(P["x"])
     size_max = float(P["diam"].max() / P["h"])
+    ink_size_max = float(P["diam_light"].max() / P["h"])
     arrays = {
         "x": np.round(np.clip(P["x"] / P["w"], 0, 1) * 65535).astype("<u2"),
         "y": np.round(np.clip(P["y"] / P["h"], 0, 1) * 65535).astype("<u2"),
@@ -1927,22 +2225,23 @@ def write_bin(path: Path, P: dict) -> dict:
         "ink": np.clip(np.round(P["light"] * 255), 0, 255).astype(np.uint8),
         "depth": np.clip(np.round(P["depth"] * 127), -127, 127).astype(np.int8),
         "group": P["group"].astype(np.uint8),
+        "inkSize": np.clip(np.round(P["diam_light"] / P["h"] / ink_size_max * 255), 1, 255).astype(np.uint8),
     }
-    blob = HEADER.pack(b"NRKP", 1, HEADER.size, n, P["w"], P["h"], size_max, len(GROUPS))
+    blob = HEADER.pack(b"NRKP", VERSION, HEADER.size, n, P["w"], P["h"], size_max, len(ALL_GROUPS), ink_size_max)
     offsets = {}
     for key, _ in ATTRS:
         offsets[key] = len(blob)
         blob += arrays[key].tobytes()
     blob += b"\0" * (-len(blob) % 4)
     path.write_bytes(blob)
-    return {"sizeMax": size_max, "offsets": offsets, "bytes": len(blob)}
+    return {"sizeMax": size_max, "inkSizeMax": ink_size_max, "offsets": offsets, "bytes": len(blob)}
 
 
 def read_bin(path: Path) -> dict:
     """Read a file back exactly as the site will, so renders come from the stored data."""
     blob = path.read_bytes()
-    magic, version, hsize, n, w, h, size_max, _ = HEADER.unpack_from(blob, 0)
-    assert magic == b"NRKP" and version == 1
+    magic, version, hsize, n, w, h, size_max, _, ink_size_max = HEADER.unpack_from(blob, 0)
+    assert magic == b"NRKP" and version == VERSION
     off = hsize
     out = {}
     for key, dtype in ATTRS:
@@ -1951,18 +2250,21 @@ def read_bin(path: Path) -> dict:
         out[key] = a
     return {
         "x": out["x"] / 65535.0 * w, "y": out["y"] / 65535.0 * h,
-        "diam": out["size"] / 255.0 * size_max * h,
+        "diam": out["size"] / 255.0 * size_max * h, "diam_light": out["inkSize"] / 255.0 * ink_size_max * h,
         "dark": out["brightness"] / 255.0, "light": out["ink"] / 255.0,
         "depth": out["depth"] / 127.0, "group": out["group"].astype(np.uint8), "w": w, "h": h,
     }
 
 
 def theme_diameter(P: dict, theme: str) -> np.ndarray:
-    """Dot diameters for a theme, worked out from the stored values alone."""
-    if theme == "dark":
-        return P["diam"]
-    sized = np.isin(P["group"], [G[g] for g in SIZED_GROUPS])
-    return np.where(sized, P["diam"] * cover(P["light"]) / cover(P["dark"]), P["diam"])
+    """Dot diameters for a theme: each has its own stored."""
+    return P["diam"] if theme == "dark" else P["diam_light"]
+
+
+def without_fills(P: dict) -> dict:
+    """The points without the light theme's fill: all that the dark theme has."""
+    keep = P["group"] < len(GROUPS)
+    return {key: value[keep] if isinstance(value, np.ndarray) else value for key, value in P.items()}
 
 
 def live_tone(s: np.ndarray) -> np.ndarray:
@@ -2060,6 +2362,8 @@ def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.nd
 
     Returns straight-alpha RGBA float, 0..1.
     """
+    if theme == "dark":
+        P = without_fills(P)
     height = int(round(width * P["h"] / P["w"]))
     k = width / P["w"]
     lens = P["group"] == G["lenses"]
@@ -2094,6 +2398,9 @@ def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.nd
     lv = LIVE["light"]
     lit, edge = (a * lv["at_rest"] for a in screen_light(P))
     t = np.minimum(lv["tint"] * lit + lv["rim_tint"] * edge, lv["most"])[:, None]
+    if theme == "light":
+        # On paper he is ink alone: the light colours only the things around him.
+        t = np.where(np.isin(P["group"], [G[g] for g in LIVE["furniture"]])[:, None], t, 0.0)
     colour = colour * (1.0 - t) + np.array(lv["colour"][theme], dtype=np.float64) / 255.0 * t
     if theme == "dark":
         room = 1.0 - strength
@@ -2179,6 +2486,7 @@ def cover_mask(P: dict, width: int) -> np.ndarray:
     The page uses it as a CSS mask so the heading behind the head does not show through
     the gaps between dots. Gaps inside the hair and the shirt are filled.
     """
+    P = without_fills(P)      # the same outline on both themes
     ss = 4
     k = width * ss / P["w"]
     W, H = width * ss, int(round(width * P["h"] / P["w"])) * ss
@@ -2281,6 +2589,7 @@ def build_desk(count: int, remask: bool = False, quiet: bool = False, debug: boo
     if not quiet:
         moved = int((at(first, np.stack([P["x"], P["y"]], axis=1), S) != P["group"]).sum())
         print(f"  {len(fill['x'])} fill points inside the lines; {moved} points are in another group than the first pass gave their pixel")
+    P = on_paper(P, rgb, labels, first, tone, lines, cfg, quiet)
     if debug:
         save_lines(lines, rgb_src, P, cfg)
         for key in ("dark", "light"):
@@ -2321,22 +2630,25 @@ def main() -> None:
     before = {n: sha256(p) for n, p in originals.items()}
 
     manifest = {
-        "version": 1,
-        "groups": GROUPS,
+        "version": VERSION,
+        "groups": ALL_GROUPS,
         "header": {"bytes": HEADER.size, "layout": "magic 'NRKP', u16 version, u16 headerBytes, u32 count, "
-                   "u16 width, u16 height, f32 sizeMax, u16 groupCount, 10 bytes padding; little-endian"},
+                   "u16 width, u16 height, f32 sizeMax, u16 groupCount, 2 bytes padding, f32 inkSizeMax, "
+                   "4 bytes padding; little-endian"},
         "attributes": [{"name": k, "type": t} for k, t in ATTRS],
         "notes": {
             "layout": "After the header, one whole array per attribute, in the order listed.",
             "x, y": "0..65535 across the image width and height, origin top left.",
-            "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height. On the light "
-                    "theme, dots of the groups in dotSize.groups are drawn at size * cover(ink / 255) / "
-                    "cover(brightness / 255), with cover(v) = base + (1 - base) * v ^ power. "
-                    "Dots of the other groups have the same diameter on both themes.",
+            "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height.",
+            "inkSize": "Dot diameter on the light theme = inkSize / 255 * inkSizeMax * image height.",
             "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark "
-                          "theme: such dots are dark hair and cloth, which show on the light theme only.",
-            "ink": "Dot strength on the light theme, 0..255. Dark areas are strong, so the light "
-                   "theme is a positive image and not a negative.",
+                          "theme: such dots are dark hair and cloth, and the fill, which show on the light "
+                          "theme only.",
+            "ink": "Dot strength on the light theme, 0..255. The light theme is a drawing of its own and "
+                   "not a negative: his hair is solid, his skin a mid tone, his clothes even fields of "
+                   "dots, and the furniture is pale.",
+            "lightFill": "Groups whose points only the light theme shows, and the group each one fills. "
+                         "They come after every other point, with brightness 0.",
             "colour": "Dots are the theme's ink colour and lens dots are violet #B79CFF, with strength as "
                       "alpha. On the light theme a lens dot is mix(violet, ink, t) with "
                       "t = minShade + (1 - minShade) * s ^ shadeGamma, at alpha minAlpha + (1 - minAlpha) * s, "
@@ -2346,12 +2658,12 @@ def main() -> None:
                      "points inside a lens are skin and eyes seen through the glass, and lens points are "
                      "the violet reflection.",
             "bounds": "Box around all points as [left, top, right, bottom], 0..1 of the image.",
-            "order": "Lenses first, then " + ", ".join(ORDER[1:]) + ". Inside a group points follow a "
-                     "Hilbert curve.",
+            "order": "Lenses first, then " + ", ".join(ORDER[1:]) + ", then the fill: " + ", ".join(FILLS)
+                     + ". Inside a group points follow a Hilbert curve.",
         },
         "lensLight": {"shadeGamma": LENS_LIGHT["shade_gamma"], "minShade": LENS_LIGHT["min_shade"],
                       "minAlpha": LENS_LIGHT["min_alpha"]},
-        "dotSize": {"base": COVER["base"], "power": COVER["power"], "groups": SIZED_GROUPS},
+        "lightFill": FILLS,
         "images": {},
     }
 
@@ -2374,11 +2686,12 @@ def main() -> None:
         others = int((~is_lens & in_lens).sum())
         through = int((B["P"]["in_lens"] & (B["P"]["group"] != G["lenses"])).sum())
 
-        counts = {g: int((P["group"] == G[g]).sum()) for g in GROUPS}
+        counts = {g: int((P["group"] == GA[g]).sum()) for g in ALL_GROUPS}
         dl = theme_diameter(P, "light")
         seen = P["dark"] > 0
         manifest["images"][name] = {
             "file": f"{name}.bin", "count": count, "width": P["w"], "height": P["h"], "sizeMax": info["sizeMax"],
+            "inkSizeMax": info["inkSizeMax"],
             "bounds": [round(float(P["x"].min() / P["w"]), 4), round(float(P["y"].min() / P["h"]), 4),
                        round(float(P["x"].max() / P["w"]), 4), round(float(P["y"].max() / P["h"]), 4)],
             "bytes": info["bytes"], "offsets": info["offsets"],
@@ -2387,7 +2700,8 @@ def main() -> None:
             "stills": {t: f"{name}-{t}.webp" for t in THEMES},
             "cover": save_cover(name, P),
         }
-        share = lambda *gs: sum(counts[g] for g in gs) / count * 100
+        drawn = count - sum(counts[g] for g in FILLS)
+        share = lambda *gs: sum(counts[g] for g in gs) / drawn * 100
         print(f"  {count} points, {info['bytes'] / 1024:.0f} KB")
         print("  " + ", ".join(f"{g} {c}" for g, c in counts.items() if c))
         print(f"  head {share('face', 'hair', 'lenses'):.1f}%, hands and keyboard {share('hands', 'keyboard'):.1f}%, "
@@ -2395,7 +2709,7 @@ def main() -> None:
         pc = lambda a: ", ".join(f"{v:.2f}" for v in np.percentile(a, [1, 25, 50, 75, 99]))
         print(f"  dot diameter in source pixels (1st, 25th, 50th, 75th, 99th percentile): "
               f"dark {pc(P['diam'][seen])}; light {pc(dl)}; largest {P['diam'].max():.2f} / {dl.max():.2f}")
-        print(f"  points not seen on the dark theme (dark hair and cloth, seen on the light theme): {int((~seen).sum())}")
+        print(f"  points not seen on the dark theme (dark hair and cloth, and the fill, seen on the light theme): {int((~seen).sum())}")
         print(f"  lens points outside a lens: {stray}; face points seen through the lenses: {through}")
         all_ok &= stray == 0 and others == through
 

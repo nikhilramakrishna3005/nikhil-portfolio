@@ -1,21 +1,49 @@
+import { Fragment } from "react";
 import { Arrow } from "@/components/arrow";
 import { Eyebrow } from "@/components/eyebrow";
 import { SeatsDemo } from "@/components/seats-demo";
 import { SiteLink } from "@/components/site-link";
-import { ids, pages, site } from "@/content/site";
+import { ids, pages, site, type Change } from "@/content/site";
+import { splitFigures } from "@/lib/text";
 
 /**
- * The featured project: FairShot by name beside the question it asks, a live demo of its idea,
- * and under it the result of the real research with what it cost, kept apart so the demo's
- * numbers are never taken for it. On a wide screen all of it is one screen.
+ * A result from the research: what was measured, the figure it went from and the one it went to,
+ * and a sentence under them. FairShot's own figures are in gold where `gold` says so.
+ */
+function Result({ change, gold, to }: { change: Change; gold?: boolean; to: string }) {
+  return (
+    <div className="fs-result" data-gold={gold || undefined}>
+      <Eyebrow text={change.label} gold={gold} />
+      <p className="fs-change font-wide">
+        <span>{change.title}</span>
+        <span className="fs-change-figures">
+          {change.from}
+          <Arrow className="-rotate-90" />
+          <span className="sr-only">{to}</span>
+          <em>{change.to}</em>
+        </span>
+      </p>
+      <p className="fs-result-text">
+        {splitFigures(change.text, change.figures).map((piece, index) =>
+          piece.figure ? <strong key={index}>{piece.text}</strong> : <Fragment key={index}>{piece.text}</Fragment>,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The featured project: FairShot by name beside the question it asks, a live demo of its idea
+ * under two rules side by side, and under it the result of the real research with what it cost,
+ * kept apart so the demo's numbers are never taken for it. How to read the two is there to be
+ * opened. On a tablet or wider all of it is one screen.
  * Sizes and positions are set in app/globals.css under "Featured project".
  */
 export function Featured() {
-  const { eyebrow, project, headline, demo, research, tradeOff, foot, code, details } = site.featured;
-  const [what, field] = foot.split(" / ");
+  const { eyebrow, project, headline, intro, stack, demo, research, tradeOff, read, code, details } = site.featured;
 
   return (
-    <section id={ids.featured} className="featured" aria-labelledby="featured-heading">
+    <section id={ids.featured} className="featured" aria-labelledby="featured-heading" data-stop>
       <div className="featured-sheet">
         <header className="fs-head">
           <div>
@@ -24,59 +52,52 @@ export function Featured() {
               {project.name}
             </h2>
           </div>
-          <p className="fs-headline font-wide">
-            {headline.map((line) => (
-              <span key={line}>{line} </span>
-            ))}
-          </p>
+          <div>
+            <p className="fs-headline font-wide">{headline}</p>
+            <p className="fs-intro">{intro}</p>
+            <ul className="fs-stack">
+              {stack.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
         </header>
 
         <SeatsDemo copy={demo} />
 
+        {/* The benefit is never shown without what it cost and where it stops working. */}
         <div className="fs-research">
-          <div className="fs-results">
-            <p className="fs-research-head">
-              <span className="eyebrow font-mono" data-gold>
-                {research.label}
-              </span>
-              <span>{research.note}</span>
-            </p>
-            {/* The benefit is never shown without what it cost and where it stops working. */}
-            <dl className="fs-metrics">
-              {research.metrics.map((metric) => (
-                <div key={metric.label} data-gold={metric.gold || undefined}>
-                  <dd className="font-wide">{metric.value}</dd>
-                  <dt>{metric.label}</dt>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <div className="fs-trade">
-            <p className="eyebrow font-mono">{tradeOff.label}</p>
-            <p className="fs-trade-cost">{tradeOff.cost}</p>
-            <p className="fs-trade-limit">{tradeOff.limit}</p>
-          </div>
+          <Result change={research} gold to={read.to} />
+          <Result change={tradeOff} to={read.to} />
         </div>
 
-        <footer className="fs-foot">
-          <p>
-            {what} <span aria-hidden="true">/</span> {field}
-          </p>
-          <ul>
-            <li>
-              <a href={code.href}>
-                {code.label}
-                <Arrow className="-rotate-135" />
-              </a>
-            </li>
-            <li>
-              <SiteLink href={details.href} page={pages.home}>
-                {details.label}
-                <Arrow className="-rotate-90" />
-              </SiteLink>
-            </li>
-          </ul>
-        </footer>
+        <div className="fs-last">
+          <details className="fs-read">
+            <summary>
+              {read.summary}
+              <Arrow />
+            </summary>
+            {read.text.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </details>
+          <footer className="fs-foot">
+            <ul>
+              <li>
+                <a href={code.href}>
+                  {code.label}
+                  <Arrow className="-rotate-135" />
+                </a>
+              </li>
+              <li>
+                <SiteLink href={details.href} page={pages.home}>
+                  {details.label}
+                  <Arrow className="-rotate-90" />
+                </SiteLink>
+              </li>
+            </ul>
+          </footer>
+        </div>
       </div>
     </section>
   );

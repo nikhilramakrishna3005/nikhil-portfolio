@@ -49,14 +49,16 @@ The home page, in order. Every section after the hero has a numbered label over 
 
 The full projects are on `/projects`.
 
-Navigation is one glass bar fixed to the top of the screen. It comes in once the hero has left the screen, and it has two shapes:
+Navigation is one glass bar fixed to the top of the screen. While any of the hero is on the screen the bar, its cord and the charm are hidden: invisible, inert and out of the pointer's way. It comes in once the hero's bottom edge is a bar's height above the top of the screen, and scrolling done inside the hero does not count toward its shape. A page with no hero, like `/projects`, always has it. It has two shapes:
 
 - Opened out, after scrolling down about 36px: as wide as the screen, with his name, the sections, Projects and Resume. A red line slides under the section being read, and a thin line along its foot shows how far down the page is.
 - Drawn in, after scrolling up about 44px: a small capsule in the middle with "NRK" and a Menu button, which opens it out again.
 
 A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes, with a sun or a moon on it for the theme it changes to and a keychain charm on its end: a pull on the charm or the cord, a click, Enter or Space changes the theme, and the hero keeps its own switch. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
 
-On a wide screen each section from Featured on is one screen tall. Keep it so.
+From 760px wide, each section from Featured on is exactly one screen tall, and its first line starts under the bar opened out, with space between. Keep it so. On a phone they are taller, and Contact is never shorter than the screen.
+
+When a scroll with the wheel or a finger ends within about 22% of a screen of a section's top, the page eases to that top. The tops are the hero's, the start of "What I do" and each section after it, never a place inside one. A scroll that leaves a top is never pulled back. Nothing is pulled with the keyboard, while the cord is held, or under reduced motion. A link to a section lands on its top exactly.
 
 ## Pictures and controls
 
@@ -68,7 +70,7 @@ The pictures run by themselves and have no visible controls. A demo or an animat
 
 The exceptions, and the only ones:
 
-- FairShot's demo keeps its rule toggle, Replay and Pause.
+- FairShot's demo keeps Pause, which turns to Play and to a disabled "Done" at the end, and Replay. It shows both rules side by side, starts the first time it is scrolled to, and runs once.
 - Each More Work demo keeps its one action button. The three loop by themselves, and More Work has no Pause.
 
 Where motion is not welcome, each picture stands still on its finished frame, and nothing takes turns.
@@ -95,7 +97,7 @@ Never invent or add metrics. If a detail is not here, leave it out or ask.
 - Intern, Mercedes-Benz R&D, Apr to Jul 2021: 6 ProdFlix widgets for factory workers.
 - Intern, GOGAME, Jan to Mar 2021.
 - MS Computer Science, George Washington University, Dec 2026. B.Tech Computer Science, CHRIST University, 2021.
-- FairShot: random-draw reservation queue. Java, Spring Boot, PostgreSQL, React. Research prototype, simulated users only. Repo: fairshot.
+- FairShot: random-draw reservation queue. Java, Spring Boot, PostgreSQL, React, Docker, k6. Research prototype, simulated users only. Repo: fairshot.
   - Approved results: when simulated customers are patient, 27.7% of simulated people got a booking, instead of 18.8% with first come, first served. These rates are for simulated people only; bots are measured separately. The median wait for a booking rose from 5 to 157 seconds. If customers leave within a minute, the queue fails.
   - The same result as one more figure: a relative improvement of +47.3%. It is shown beside the two rates it comes from, never alone.
   - The live demo on the home page is its own illustrative simulation, and is labelled so: 200 applicants, 160 people and 40 bots, for 40 slots. Its counts are not research results.

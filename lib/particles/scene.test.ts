@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { parsePointCloud } from "./format.ts";
 import { deskLevels, findScreen, sceneLife } from "./scene.ts";
-import { buildShape, type ParticleRules } from "./shape.ts";
+import { buildShape, KIND, type ParticleRules } from "./shape.ts";
 
 /* The light of the monitor's screen, on the desk scene as it is published. */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url));
 const manifest = JSON.parse(read("../../public/particles/particles.json").toString("utf8"));
-const rules: ParticleRules = { groups: manifest.groups, dotSize: manifest.dotSize, lensLight: manifest.lensLight };
+const rules: ParticleRules = { groups: manifest.groups, lensLight: manifest.lensLight, lightFill: manifest.lightFill };
 const file = read("../../public/particles/desk.bin");
 const cloud = parsePointCloud(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
 const shape = buildShape(cloud, rules, deskLevels);
@@ -108,5 +108,69 @@ describe("sceneLife: the light of the screen", () => {
     const [left, , right] = box("hands");
     const middle = (left + right) / 2;
     assert.ok(mean(shares("hands", 0, (x) => x > middle)) > mean(shares("hands", 0, (x) => x <= middle)));
+  });
+});
+
+describe("the desk scene on the two themes", () => {
+  const index = (name: string) => rules.groups.indexOf(name);
+  const fill = Object.keys(rules.lightFill).map(index);
+  const isFill = (point: number) => fill.includes(shape.group[point]);
+
+  test("the file is the one particles.json describes", () => {
+    const { desk } = manifest.images;
+    assert.equal(cloud.count, desk.count);
+    assert.equal(file.byteLength, desk.bytes);
+    assert.ok(Math.abs(cloud.sizeMax - desk.sizeMax) < 1e-9 && Math.abs(cloud.inkSizeMax - desk.inkSizeMax) < 1e-9);
+    const counts: Record<string, number> = {};
+    for (const group of cloud.group) counts[rules.groups[group]] = (counts[rules.groups[group]] ?? 0) + 1;
+    assert.deepEqual(counts, desk.groupCounts);
+  });
+
+  test("the fill comes last, fills his hair and his trousers, and is not there on the dark theme", () => {
+    assert.deepEqual(rules.lightFill, { hairFill: "hair", bodyFill: "body" });
+    const first = [...shape.group.keys()].find(isFill) ?? shape.count;
+    assert.ok(first > 0 && first < shape.count);
+    for (let point = 0; point < shape.count; point++) {
+      assert.equal(isFill(point), point >= first);
+      if (!isFill(point)) continue;
+      // No strength on the dark theme, so the shader drops it there. It takes no light and does not type.
+      assert.equal(shape.look[point * 4 + 2], 0);
+      assert.ok(shape.look[point * 4 + 3] > 0.5 && shape.look[point * 4 + 1] > 0);
+      for (let slot = 0; slot < 4; slot++) assert.equal(life[point * 4 + slot], 0);
+    }
+    // It lies inside what it fills.
+    for (const [name, host] of Object.entries(rules.lightFill)) {
+      const [left, top, right, bottom] = box(host);
+      const own = box(name);
+      assert.ok(own[0] >= left - 0.01 && own[1] >= top - 0.01 && own[2] <= right + 0.01 && own[3] <= bottom + 0.01, name);
+    }
+  });
+
+  test("on paper he is ink alone: the screen's light colours only the things around him", () => {
+    const things = ["chair", "desk", "keyboard", "phone", "monitor"].map(index);
+    for (let point = 0; point < shape.count; point++) {
+      assert.equal(shape.kind[point * KIND + 2], things.includes(shape.group[point]) ? 1 : 0);
+    }
+  });
+
+  test("on paper his hair is the darkest of him, his clothes are darker than the furniture, and the furniture is pale", () => {
+    const ink = (name: string, keep: (x: number, y: number) => boolean = () => true) => {
+      const found: number[] = [];
+      for (let i = 0; i < shape.count; i++) {
+        if (shape.group[i] === index(name) && keep(shape.position[i * 3], shape.position[i * 3 + 1])) found.push(shape.look[i * 4 + 3]);
+      }
+      return found;
+    };
+    const least = (values: number[]) => values.reduce((low, value) => Math.min(low, value), 1);
+    assert.ok(mean(ink("hairFill")) > 0.9);
+    assert.ok(mean(ink("bodyFill")) > mean(ink("body", (_, y) => y < box("hands")[1])));
+    for (const name of ["face", "hands"]) {
+      assert.ok(mean(ink(name)) > 0.55 && mean(ink(name)) < 0.9, `${name} is a mid tone`);
+      assert.ok(least(ink(name)) >= 0.4, `${name} has no dot too faint to read`);
+    }
+    for (const name of ["chair", "desk", "monitor", "phone"]) {
+      assert.ok(most(ink(name)) <= 0.6, `${name} is pale`);
+      assert.ok(mean(ink(name)) < mean(ink("body")), `${name} is paler than his clothes`);
+    }
   });
 });

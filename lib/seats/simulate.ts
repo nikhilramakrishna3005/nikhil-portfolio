@@ -1,167 +1,158 @@
 /**
- * The FairShot demo: two hundred applicants, every fifth a bot, compete for forty appointment
- * slots. They leave a crowd, wait in a queue, pass a gate and take a slot. Two rules decide who
- * gets in:
+ * The FairShot demo: two hundred entries, every fifth a bot, for forty appointment slots, under
+ * two rules shown side by side:
  *
- * - first come, first served: the fastest applicants get the slots.
- * - random draw: every entry has an equal chance.
+ * - first come, first served: the fastest forty entries get the slots.
+ * - random draw: forty entries are drawn, and every entry has the same chance.
+ *
+ * Both panels show the same two hundred entries standing in the same places. Only the order they
+ * are let through in differs: by speed in one, by their number in the draw in the other. One at a
+ * time, the first forty of that order cross a gate to a slot.
  *
  * Everything here is worked out from the seed alone: no clock, no Math.random, nothing kept between
- * calls. The same seed always gives the same crowd and the same draw. The speeds are made up to
- * show the idea. They are not measurements, and the outcome is not a FairShot research result.
+ * calls. The same seed always gives the same crowd, the same draw and the same run, so Replay shows
+ * the same entries again. The speeds are made up to show the idea. They are not measurements, and
+ * the outcome is not a FairShot research result.
  *
  * This file has no imports and only type syntax that can be stripped, so Node can run its tests as is.
  */
 
 /** 0 is first come, first served. 1 is the random draw. */
-export type Mode = 0 | 1;
+export type Rule = 0 | 1;
 
 /** The crowd the page shows. */
 export const SEED = 231;
-export const APPLICANTS = 200;
+export const ENTRIES = 200;
 export const SLOTS = 40;
-/** Every fifth applicant is a bot: 40 of the 200. */
+/** Every fifth entry is a bot: 40 of the 200. */
 export const BOT_EVERY = 5;
 
 /*
- * The run's clock, in seconds. The gate opens, then lets one applicant through every SLOT_EVERY.
- * An applicant takes TO_QUEUE to reach the queue and TO_SLOT to go from the gate to a slot.
+ * The run's clock, in seconds. The first entry sets off at FIRST and one more every EVERY after
+ * it. Each takes CROSSING to reach its slot, which glows for GLOW once it is taken. LENGTH is the
+ * whole run: the fortieth entry has landed a moment before it, and the run is then done.
  */
-export const GATE_OPENS = 2.08;
-export const SLOT_EVERY = 0.072;
-export const TO_QUEUE = 0.68;
-export const TO_SLOT = 0.49;
-/** An applicant sets off for the queue this many seconds for each unit of their speed. */
-export const START_PER_SPEED = 1.24;
-/** Left alone, the demo starts the other rule this long after a run began. */
-export const RUN_LENGTH = 6.5;
-/** By now every slot is taken, and the result can be said. */
-export const SETTLED = 5.38;
-/** An applicant who gets no slot never reaches one. */
-const NEVER = 99;
+export const FIRST = 0.42;
+export const EVERY = 0.105;
+export const CROSSING = 1.08;
+export const GLOW = 0.33;
+export const LENGTH = 5.6;
+/** The last slot's glow has gone: from here on the picture stands still. */
+export const SETTLED = FIRST + (SLOTS - 1) * EVERY + CROSSING + GLOW;
 
-export type Applicant = {
+/*
+ * The picture, in its own units: a sheet 650 by 176. The crowd stands on the left, twenty to a
+ * row. The gate is a dotted line down the middle, and the slots are on the right, eight to a row.
+ */
+export const SHEET = { width: 650, height: 176 };
+export const GATE_X = 332;
+/** The gate's dots: how many, where the first is, and how far apart. */
+export const GATE = { dots: 20, top: 21, step: 7 };
+const CROWD = { x: 17, y: 24, across: 20, dx: 12.2, dy: 14 };
+const GRID = { x: 416, y: 26, across: 8, step: 31 };
+/** How far an entry's path bows up or down on the way across, at most. */
+const BOW = 36;
+
+export type Entry = {
   bot: boolean;
-  /** Where they stand in the crowd, in the picture's own units. */
+  /** Where it stands in the crowd. */
   x: number;
   y: number;
-  /** How long they take to get going. Bots are much faster than people. */
+  /** How long it takes to get going. Bots are much faster than people. */
   speed: number;
-  /** Their number in the draw. */
+  /** Its number in the draw. */
   draw: number;
-  /** Where they are in their idle sway, in radians. */
+  /** Which way its path bows on the way to a slot, as an angle, and how far. */
   phase: number;
-};
-
-export type Runner = Applicant & {
-  /** Their place in the order the gate works through. */
-  i: number;
-  /** When they leave the crowd, and when they pass the gate. */
-  start: number;
-  seat: number;
 };
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const ease = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** The crowd for a seed: where each applicant stands, how fast they are and what they draw. */
-export function applicants(seed: number = SEED): Applicant[] {
+/**
+ * The crowd for a seed: who is a bot, how fast each entry is, what it draws, and where it stands.
+ * The entries are stood in the order of their phase, which mixes people and bots through the crowd.
+ */
+export function entries(seed: number = SEED): Entry[] {
   let state = seed;
   // The Lehmer generator the design uses, so this crowd is the design's crowd.
   const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
-  return Array.from({ length: APPLICANTS }, (_, i) => {
-    const bot = i % BOT_EVERY === 0;
-    const r = Math.sqrt((i + 0.5) / APPLICANTS);
-    const a = i * 2.39996;
-    const x = 213 + 117 * r * Math.cos(a);
-    const y = 451 + 120 * r * Math.sin(a);
+  const crowd: Entry[] = Array.from({ length: ENTRIES }, (_, id) => {
+    const bot = id % BOT_EVERY === 0;
     const speed = random() * (bot ? 0.37 : 1) + (bot ? 0 : 0.09);
     const draw = random();
     const phase = random() * 6.28;
-    return { bot, x, y, speed, draw, phase };
+    return { bot, x: 0, y: 0, speed, draw, phase };
   });
+  crowd
+    .slice()
+    .sort((a, b) => a.phase - b.phase)
+    .forEach((entry, place) => {
+      entry.x = CROWD.x + (place % CROWD.across) * CROWD.dx;
+      entry.y = CROWD.y + Math.floor(place / CROWD.across) * CROWD.dy;
+    });
+  return crowd;
 }
 
-/** The crowd in the order a rule lets it through the gate, with each applicant's times. */
-export function setup(pool: Applicant[], mode: Mode): Runner[] {
-  const order = pool.slice().sort((a, b) => (mode ? a.draw - b.draw : a.speed - b.speed));
-  return order.map((applicant, i) => ({
-    ...applicant,
-    i,
-    start: applicant.speed * START_PER_SPEED,
-    seat: i < SLOTS ? GATE_OPENS + i * SLOT_EVERY : NEVER,
-  }));
+/** The crowd in the order a rule lets it through: the fastest first, or the lowest draw first. */
+export function ordered(crowd: Entry[], rule: Rule): Entry[] {
+  return crowd.slice().sort((a, b) => (rule ? a.draw - b.draw : a.speed - b.speed));
+}
+
+/** The same crowd in both orders: first come, first served, then the random draw. */
+export function orders(seed: number = SEED): [Entry[], Entry[]] {
+  const crowd = entries(seed);
+  return [ordered(crowd, 0), ordered(crowd, 1)];
+}
+
+/** Slot `place`: eight to a row. */
+export function slotSpot(place: number): [number, number] {
+  return [GRID.x + (place % GRID.across) * GRID.step, GRID.y + Math.floor(place / GRID.across) * GRID.step];
+}
+
+/** Seconds since the entry at `place` in the order set off. Negative until it does. */
+export function ageAt(place: number, time: number): number {
+  return time - FIRST - place * EVERY;
+}
+
+/**
+ * How far the entry at `place` is from the crowd to its slot at `time`, 0 to 1. Only the first
+ * forty of the order ever leave: the rest stay where they stand.
+ */
+export function progressAt(place: number, time: number): number {
+  return place >= SLOTS ? 0 : clamp(ageAt(place, time) / CROSSING);
+}
+
+export type Point = { x: number; y: number };
+
+/**
+ * Where an entry is, `progress` of the way from where it stands to slot `place`: eased along the
+ * line between the two, and bowed up or down by its phase, most at the middle.
+ */
+export function pathAt(entry: Entry, place: number, progress: number, into: Point): Point {
+  const [slotX, slotY] = slotSpot(place);
+  const eased = ease(progress);
+  into.x = mix(entry.x, slotX, eased);
+  into.y = mix(entry.y, slotY, eased) + Math.sin(progress * Math.PI) * Math.sin(entry.phase) * BOW;
+  return into;
 }
 
 export type Tally = { people: number; bots: number };
 
-/** Who has a slot by `time`: a slot counts once its applicant has arrived in it. */
-export function filledBy(runners: Runner[], time: number): Tally {
+/** Who has a slot by `time`: a slot counts once its entry has arrived in it. */
+export function tallyAt(order: Entry[], time: number): Tally {
   let people = 0;
   let bots = 0;
-  for (const runner of runners) {
-    if (time < runner.seat + TO_SLOT) continue;
-    if (runner.bot) bots++;
+  for (let place = 0; place < SLOTS && place < order.length; place++) {
+    if (progressAt(place, time) < 1) continue;
+    if (order[place].bot) bots++;
     else people++;
   }
   return { people, bots };
 }
 
 /** Who ends up with the slots under this order. */
-export function outcome(runners: Runner[]): Tally {
-  const bots = runners.slice(0, SLOTS).filter((runner) => runner.bot).length;
-  return { people: SLOTS - bots, bots };
-}
-
-/** What a run is doing: applicants still arriving, the gate letting them in, or every slot taken. */
-export type Step = "arriving" | "allocating" | "full";
-
-export function stepAt(time: number, filled: number): Step {
-  if (time < GATE_OPENS) return "arriving";
-  return filled >= SLOTS ? "full" : "allocating";
-}
-
-/*
- * Where things are in the picture, in the design's units. It was drawn on a sheet 1600 wide: the
- * crowd around 213, 451, the queue in columns ending at 678, the gate at 723, the slots from 820.
- */
-export const GATE_X = 723;
-export const CROWD = { x: 213, y: 451 };
-
-/** Place `i` in the queue: sixteen to a column, the columns filling from the gate outward. */
-export function queueSpot(i: number): [number, number] {
-  return [678 - Math.floor(i / 16) * 17, 339 + (i % 16) * 15];
-}
-
-/** Slot `i`: five to a row. */
-export function slotSpot(i: number): [number, number] {
-  return [820 + (i % 5) * 42, 337 + Math.floor(i / 5) * 32];
-}
-
-export type Spot = {
-  x: number;
-  y: number;
-  /** How far from the crowd to the queue they are, 0 to 1. */
-  progress: number;
-  /** Seconds since they passed the gate. Negative until then. */
-  age: number;
-};
-
-/** Where a runner is at `time`: swaying in the crowd, on the way to the queue, waiting, or crossing to a slot. */
-export function spotAt(runner: Runner, time: number, into: Spot): Spot {
-  const [qx, qy] = queueSpot(runner.i);
-  const progress = clamp((time - runner.start) / TO_QUEUE);
-  const u = ease(progress);
-  into.progress = progress;
-  into.age = time - runner.seat;
-  into.x = mix(runner.x + Math.sin(time * 1.8 + runner.phase) * 4, qx, u);
-  into.y = mix(runner.y + Math.cos(time * 1.6 + runner.phase) * 4, qy, u) + Math.sin(progress * Math.PI) * 18 * Math.sin(runner.phase);
-  if (into.age >= 0) {
-    const [sx, sy] = slotSpot(runner.i);
-    const a = clamp(into.age / TO_SLOT);
-    into.x = mix(qx, sx, a);
-    into.y = mix(qy, sy, a);
-  }
-  return into;
+export function outcome(order: Entry[]): Tally {
+  return tallyAt(order, LENGTH);
 }
