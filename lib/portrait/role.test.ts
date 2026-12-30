@@ -5,6 +5,7 @@ import { site } from "../../content/site.ts";
 import { readPixels, type PixelFile } from "./pixels.ts";
 import {
   collarRow,
+  crownOf,
   hairRow,
   GLYPH_COLS,
   GLYPH_ROWS,
@@ -138,6 +139,28 @@ describe("hairRow", () => {
   test("finds the top of his hair at the grid's first row, which has more than two squares", () => {
     assert.equal(hairRow(file), 0);
     assert.equal(hairRow({ ...file, grid: ["0".repeat(file.cols), "1" + "0".repeat(file.cols - 1), ...file.grid.slice(2)] }), 2);
+  });
+});
+
+describe("crownOf", () => {
+  const outline: { grid: string[] } = JSON.parse(readFileSync(new URL("./portrait-silhouette.json", import.meta.url), "utf8"));
+  const crown = crownOf(file, outline);
+
+  test("is his hair from its first row to the last row over his face", () => {
+    assert.equal(crown.row, hairRow(file));
+    // Rows 0 to 21: the first square lighter than his hair, his forehead, is on row 22.
+    assert.equal(crown.from.length, 22);
+    assert.equal(crown.to.length, 22);
+    assert.ok([...file.grid[22]].some((cell) => cell > "1"));
+    assert.ok(file.grid.slice(0, 22).every((line) => [...line].every((cell) => cell <= "1")));
+  });
+
+  test("says where the outline starts and ends on each row, and it is wider toward his forehead", () => {
+    assert.deepEqual([crown.from[0], crown.to[0]], [21, 40]);
+    assert.deepEqual([crown.from[8], crown.to[8]], [14, 53]);
+    assert.deepEqual([crown.from[18], crown.to[18]], [5, 61]);
+    assert.ok(crown.to[18] - crown.from[18] > crown.to[8] - crown.from[8]);
+    crown.from.forEach((from, r) => assert.equal(outline.grid[crown.row + r].slice(from, crown.to[r]).includes("0"), false, `row ${r} is whole`));
   });
 });
 

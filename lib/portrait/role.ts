@@ -115,6 +115,21 @@ export function hairRow(file: PixelFile): number {
   return file.grid.findIndex((line) => [...line].filter((cell) => cell !== "0").length > 2);
 }
 
+/** The hair over his forehead: for each row of the grid from `row` down, the column its outline starts on and the one it ends before. */
+export type Crown = { row: number; from: number[]; to: number[] };
+
+/**
+ * The top of his head, from the first row of his hair down to the last row over his face. His face
+ * starts on the first row that has a square lighter than the darkest: his hair and the shadows
+ * are the darkest level, "1". `outline` is the cells inside the outline of his hair and head.
+ */
+export function crownOf(file: PixelFile, outline: { grid: string[] }): Crown {
+  const row = hairRow(file);
+  const face = file.grid.findIndex((line) => [...line].some((cell) => cell > "1"));
+  const rows = outline.grid.slice(row, Math.max(face, row));
+  return { row, from: rows.map((line) => line.indexOf("1")), to: rows.map((line) => line.lastIndexOf("1") + 1) };
+}
+
 /**
  * The portrait down to the foot of his collar: every row under it emptied, so the stray squares
  * there do not show among the letters of his role, which is written under it. The grid keeps its

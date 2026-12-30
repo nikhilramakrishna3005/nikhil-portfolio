@@ -58,6 +58,7 @@ import {
 } from "./flow.ts";
 import {
   bandAlpha,
+  crownLine,
   flowFrame,
   gridCol,
   gridRow,
@@ -69,6 +70,7 @@ import {
   type HeroBox,
 } from "./frame.ts";
 import { channels, FLOW_PALETTES, overlaid, screened } from "./palette.ts";
+import { crownOf } from "../portrait/role.ts";
 import file from "../portrait/portrait-pixels.json" with { type: "json" };
 import silhouette from "../portrait/portrait-silhouette.json" with { type: "json" };
 
@@ -725,6 +727,62 @@ describe("where the flow goes on the page", () => {
     const frame = flowFrame(live["1905x955"]);
     near(frame.vAlong, 1, 0.02, "along");
     assert.ok(frame.vAcross > 1.1 && frame.vAcross <= frame.unit);
+  });
+});
+
+describe("where the flow meets the portrait on a phone", () => {
+  const crown = crownOf(file, silhouette);
+  /** The phone's hero, measured in a browser: the standard phone, one with Safari's bars showing, and a wide one. */
+  const phones: Record<string, HeroBox> = {
+    "390x844": { width: 390, height: 844, left: 57, right: 333, top: 207, bottom: 543, cell: 4, ceiling: 192.2, floor: 559 },
+    "390x664": { width: 390, height: 664, left: 92, right: 299, top: 176, bottom: 428, cell: 3, ceiling: 168.4, floor: 435 },
+    "430x750": { width: 430, height: 750, left: 112, right: 319, top: 221, bottom: 473, cell: 3, ceiling: 206.1, floor: 486 },
+  };
+  /** The row of the portrait's grid the line is on. */
+  const rowOf = (box: HeroBox, y: number) => (y - box.top) / box.cell - 0.5;
+
+  for (const [name, box] of Object.entries(phones)) {
+    test(`at ${name} both ends of it are at the outer edge of his hair, over his forehead`, () => {
+      const level = flowFrame(box);
+      const frame = flowFrame({ ...box, crown });
+      const row = rowOf(box, frame.cy);
+      assert.ok(Number.isInteger(Math.round(row * 1e6) / 1e6), "the middle of a row");
+      // In his hair, with rows of it to spare over his face, which starts where the crown ends.
+      assert.ok(row >= crown.row && row <= crown.row + crown.from.length - 1 - 3, `row ${row}`);
+      // Neither end is inside his hair on that row. A row lower, one would be, unless that is too near his face.
+      const converges = (frame.vx - box.left) / box.cell;
+      const starts = (frame.rx - box.left) / box.cell;
+      const at = Math.round(row) - crown.row;
+      assert.ok(converges <= crown.from[at] && starts >= crown.to[at], "outside his hair");
+      const lower = at + 1;
+      assert.ok(lower > crown.from.length - 1 - 3 || converges > crown.from[lower] || starts < crown.to[lower], "and no lower than it need be");
+      // Well above where it was: level with his eyes.
+      assert.ok(frame.cy < level.cy - 20 * box.cell);
+    });
+
+    test(`at ${name} only the line moves: the flow is as large and as long as it is level with the portrait`, () => {
+      const level = flowFrame(box);
+      const frame = flowFrame({ ...box, crown });
+      for (const key of Object.keys(level) as (keyof FlowFrame)[]) {
+        if (key === "cy" || key === "bandTopFade" || key === "bandBottomFade") continue;
+        assert.equal(frame[key], level[key], key);
+      }
+      // Still nothing over the name, and all of a dot on the line itself.
+      assert.equal(bandAlpha(frame, box.ceiling), 0);
+      assert.equal(bandAlpha(frame, frame.cy), 1);
+    });
+  }
+
+  test("the less room beside the portrait, the further in the flow ends and the higher in his hair it meets it", () => {
+    const rows = Object.values(phones).map((box) => Math.round(rowOf(box, flowFrame({ ...box, crown }).cy)));
+    assert.deepEqual(rows, [8, 17, 18]);
+  });
+
+  test("the line is never under the last rows of hair over his face, however far out the flow ends", () => {
+    const box = phones["430x750"];
+    near(rowOf(box, crownLine(box, crown, -500, 5000)), crown.row + crown.from.length - 1 - 3, 1e-9, "the lowest row");
+    // And never over the top of his hair, however far in.
+    near(rowOf(box, crownLine(box, crown, (box.left + box.right) / 2, (box.left + box.right) / 2)), crown.row, 1e-9, "the first row");
   });
 });
 

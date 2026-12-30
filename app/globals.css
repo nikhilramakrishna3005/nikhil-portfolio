@@ -439,6 +439,10 @@
      * way they were first drawn: the name on three lines, his whole head under it, his role and
      * the text under his collar. Only the band from 600 to 640 pixels is still laid out so. Phones
      * narrower than that have their own measures further down, and so does everything wider.
+     *
+     * A phone's portrait still takes its cell from these, and the phones' block has them a second
+     * time for that, as --ph-first lengths. A change to the name, the portrait's place or --under
+     * here has to be made there too, or left out of there on purpose.
      */
     --gutter: 1.25rem;
     --leading: 0.82;
@@ -945,24 +949,35 @@
 
   /*
    * Phones, narrower than 600 pixels: a lighter hero, with everything in it as one group in the
-   * middle of the screen. The name is smaller, his role is on one line, and the two actions are
-   * two quiet outlined buttons. Down the screen: the name, the portrait, the role, the tagline,
-   * the divider, the two actions on one row, and the links.
+   * middle of the screen. The name is smaller and starts at the left margin as it does everywhere,
+   * his role is on one line, and the two actions are two quiet outlined buttons. Down the screen:
+   * the name, the portrait, the role, the tagline, the divider, the two actions on one row, and
+   * the links.
    *
-   * The group is measured first. What does not change with the screen's height is added up, and
+   * The portrait's cell is the one the hero's first lengths give a phone: those at the top of
+   * "Hero", with the name a 4.33rd of the text's width, the portrait's place under it, and the
+   * role on two lines over the text and two rows of actions. This layout changes the hero's own
+   * lengths, so they are worked out again here under --ph-first names, as they are written there.
+   * So the portrait is the size it always was on every phone. It is never made larger to fill room
+   * the rest of the group leaves, and that group is smaller than the one the cell was fitted to,
+   * so the cell always fits.
+   *
+   * Then the group is measured. What does not change with the screen's height is added up, and
    * what the screen has left over is the space: --ph-u is one unit of it. Three units are over the
    * name and three under the links, so the group stands in the middle. One is between the name and
    * the top of his hair and one between his collar and the role, 1.1 between the role and the
    * tagline's letters, 1.5 from the tagline's baseline to the divider, 1.25 from the divider to
    * the actions and a quarter between the actions and the links: 12.1 in all. The links' words
    * stand in the middle of a row taller than they are, so the space under that row is --ph-air
-   * less than three units, and the group looks as far from the foot of the screen as from its top.
+   * less than the space over the name, and the group looks as far from the foot of the screen as
+   * from its top.
    *
-   * The portrait's cell is the most whole pixels at which it is no wider than three quarters of
-   * the screen, or as many fewer as it takes for the group to fit with a unit of --ph-u-fit, which
-   * still leaves it air. It is never under three pixels: a shorter screen has less space instead,
-   * down to a unit of --ph-u-least, and on a screen too short even for that the hero is taller
-   * than the screen.
+   * The unit is measured with the name counted at --ph-name-room, the room of a name a 5.55th of
+   * the text's width, which is more than it takes. What it leaves of that is not shared among the
+   * gaps: half goes over the name and half under the links. So --ph-edge, the space at either end,
+   * is three units and that half. On a shorter screen there is less space, down to a unit of
+   * --ph-u-least, and the ends give their halves back first. On a screen too short even for that
+   * the hero is taller than the screen.
    *
    * These are set on the page as well as on the hero, because the page's glow is centred behind
    * the role and has to know where that is. Each is worked out where it is used: 100cqw is the
@@ -974,9 +989,10 @@
     .hero {
       --ph-screen: 100svh;
       --ph-across: calc(100cqw - 2.5rem);
-      /* The name: its longest line fills 78% of the width the text has. Its letters end 2.38 of its size under its top. */
-      --ph-name: calc(var(--ph-across) / 5.55);
+      /* The name: its longest line fills 70% of the width the text has. Its letters end 2.38 of its size under its top. */
+      --ph-name: calc(var(--ph-across) / 6.186);
       --ph-name-drop: calc(var(--ph-name) * 2.38);
+      --ph-name-room: calc(var(--ph-across) / 5.55 * 2.38);
       /*
        * The tagline takes two lines where the text is at least 16.9 of its size across, and three
        * where it is narrower: it is held to three there, so its height is known. Two lines need
@@ -989,21 +1005,28 @@
       --ph-row: 2.5rem;
       --ph-links: 2.75rem;
       --ph-air: 1rem;
-      --ph-u-fit: 0.625rem;
       --ph-u-least: 0.45rem;
       --ph-hair-rows: calc(var(--collar-end, 84) - 1 - var(--hair-row, 0));
       --ph-role-rows: var(--line-rows, 7);
       /* Everything in the group but the portrait, the role and the space. */
       --ph-rest: calc(var(--ph-name-drop) + var(--ph-tag-ink) + 1px + var(--ph-row) + var(--ph-links) - var(--ph-air));
-      /* The largest cell at which the group fits with that much space, the role taken as tall as the screen's width lets it be. */
-      --ph-fit: calc(
-        (var(--ph-screen) - var(--ph-rest) - (var(--ph-role-rows) - 3 / 14) * var(--ph-role-most) - 12.1 * var(--ph-u-fit) - 1.5px) /
-          (var(--ph-hair-rows) + 11 / 14)
-      );
+
+      /*
+       * The first lengths, for the portrait's cell. The top of his hair under a name of three
+       * lines: --name-top and 2.385 of the name's size to its baseline, then --clear. The square
+       * the head fills, and the 0.815 of it that was the portrait's place. Everything that was
+       * under the role, the tagline on two lines. And the rows from the grid's top to the foot of
+       * the role on two lines.
+       */
+      --ph-first-hair: calc(0.75rem + 2.575 * var(--ph-across) / 4.33);
+      --ph-first-frame: clamp(96cqw, (var(--ph-screen) - var(--ph-first-hair) - 17rem) / 0.679, 148cqw);
+      --ph-first-place: calc(0.815 * var(--ph-first-frame));
+      --ph-first-under: calc(8.5rem + 2.5 * var(--ph-tag));
+      --ph-first-rows: calc(var(--collar-end, 84) + 1 + var(--stack-rows, 16) * var(--role-scale, 1.3));
 
       /* Where CSS has no round(): as they come. PixelPortrait rounds the cells itself. */
       --ph-role-most: calc(var(--ph-across) / var(--line-cols, 97));
-      --ph-cell: max(3px, min(75cqw / var(--cols, 69), var(--ph-fit)));
+      --ph-cell: min(var(--ph-first-frame) / var(--cols, 69), var(--ph-first-place) / var(--rows, 93));
       --ph-role-cell: min(var(--ph-cell) * var(--role-scale, 1.3), var(--ph-role-most));
       --ph-square: calc(var(--ph-cell) * 11 / 14);
       --ph-square-in: calc(var(--ph-cell) / 7);
@@ -1015,19 +1038,31 @@
       /* His squares from hair to collar, and the role's, at those cells. And the space, in units. */
       --ph-portrait-tall: calc(var(--ph-hair-rows) * var(--ph-cell) + var(--ph-square));
       --ph-role-tall: calc((var(--ph-role-rows) - 1) * var(--ph-role-cell) + var(--ph-role-square));
-      --ph-u: max(var(--ph-u-least), (var(--ph-screen) - var(--ph-rest) - var(--ph-portrait-tall) - var(--ph-role-tall)) / 12.1);
-      --ph-name-y: calc(3 * var(--ph-u));
+      --ph-over: calc(var(--ph-screen) - var(--ph-rest) - var(--ph-portrait-tall) - var(--ph-role-tall));
+      --ph-u: max(var(--ph-u-least), (var(--ph-over) - var(--ph-name-room) + var(--ph-name-drop)) / 12.1);
+      --ph-edge: max(3 * var(--ph-u), (var(--ph-over) - 6.1 * var(--ph-u)) / 2);
+      --ph-name-y: var(--ph-edge);
       /* Where the role's squares end, and the middle of them. */
       --ph-role-foot: calc(var(--ph-role-y) + var(--ph-role-in) + var(--ph-role-tall));
       --ph-role-mid: calc(var(--ph-role-y) + var(--ph-role-in) + var(--ph-role-tall) / 2);
     }
 
-    /* On whole pixels, as PixelPortrait draws: the role's cell is as many as fit it across the text's width. */
+    /*
+     * On whole pixels, as PixelPortrait draws. The portrait's cell is the most that place held, its
+     * grid in the middle of the place, and it steps down from there, never under three pixels, only
+     * as far as it took for what was under it to fit on the screen. The role's cell is as many as
+     * fit it across the text's width.
+     */
     @supports (width: round(down, 1px, 1px)) {
       :root,
       .hero {
         --ph-role-most: round(down, var(--ph-across) / var(--line-cols, 97), 1px);
-        --ph-cell: max(3px, min(round(down, 75cqw / var(--cols, 69), 1px), round(down, var(--ph-fit), 1px)));
+        --ph-first-cell: round(down, min(var(--ph-first-frame) / var(--cols, 69), var(--ph-first-place) / var(--rows, 93)), 1px);
+        --ph-first-top: calc(
+          var(--ph-first-hair) - 0.0512 * var(--ph-first-frame) + (var(--ph-first-place) - var(--rows, 93) * var(--ph-first-cell)) / 2
+        );
+        --ph-first-fit: calc((var(--ph-screen) - var(--ph-first-top) - var(--ph-first-under)) / var(--ph-first-rows));
+        --ph-cell: min(var(--ph-first-cell), max(3px, round(down, var(--ph-first-fit), 1px)));
         --ph-role-cell: min(round(var(--ph-cell) * var(--role-scale, 1.3), 1px), var(--ph-role-most));
         --ph-square: round(var(--ph-cell) * 11 / 14, 1px);
         --ph-square-in: round(var(--ph-cell) / 7, 1px);
@@ -1044,7 +1079,7 @@
     }
 
     .hero {
-      --name-fit: 5.55;
+      --name-fit: 6.186;
       --name-y: var(--ph-name-y);
       --tag-size: var(--ph-tag);
       --role-cols: var(--line-cols);
@@ -1056,20 +1091,11 @@
       /* The tagline's letters start 1.1 units under the role's squares. */
       --role-foot: var(--ph-role-foot);
       --tag-gap: calc(1.1 * var(--ph-u) - var(--tag-above));
-      --bottom: max(0.25rem, 3 * var(--ph-u) - var(--ph-air));
+      --bottom: max(0.25rem, var(--ph-edge) - var(--ph-air));
       /* The portrait's place is the screen across: its grid is in the middle of it. */
       --frame-size: 100cqw;
-    }
-
-    /*
-     * Each line of the name in the middle, over the portrait. font-wide draws a heading a little to
-     * the left, to line its capitals up with text under it. Here nothing lines up with its left
-     * edge, so that is given back, and the lines are centred on the screen exactly.
-     */
-    .hero-name {
-      left: calc(var(--gutter) + 0.075em);
-      width: var(--across);
-      text-align: center;
+      /* ParticleFlow reads this: the flow meets the portrait at his hair here, not level with the middle of it. */
+      --flow-line: hair;
     }
 
     .role-pixels[data-shape="line"] {

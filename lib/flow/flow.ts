@@ -230,7 +230,7 @@ export type FlowFrame = {
   height: number;
   /** A CSS pixel of the hero in the prototype's: how much larger the portrait is here than there. */
   unit: number;
-  /** The line the flow runs along: the middle of the portrait, down to the collar. */
+  /** The line the flow runs along: the middle of the portrait, down to the collar, or on a phone the hair over his forehead. */
   cy: number;
   /** The middle of the portrait across. */
   cx: number;
