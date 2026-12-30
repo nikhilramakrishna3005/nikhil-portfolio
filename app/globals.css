@@ -1516,24 +1516,30 @@
     /*
      * Phones: the heading, a close crop of him under it, the text under that.
      * The picture is as tall as it takes for this share of it, from the top, to fill the space,
-     * and this point across it sits mid-screen: the middle of what is drawn, which runs from the
-     * back of his chair, 0.3169 across the picture, to the far end of his desk, 0.8627 across. So
-     * there is as much of the screen to the left of the dots as to the right of them.
+     * and this point across it sits mid-screen: half way between him and his monitor. The first
+     * of his dots, at his back, are 0.3475 across the picture, and the last of the monitor's
+     * 0.7907 across, each to the edge of its dot. The back of his chair and the far end of his
+     * desk are further out, and may run off the screen.
      *
-     * That is --drawn of the picture's width. On a tall phone the space would make it wider than
-     * the screen, and the chair and the monitor would run off it. There the picture is as large as
-     * leaves --clear-x on either side of the dots, keeps its foot on the text, and the room it
-     * gives up is over his head.
+     * From him to his monitor is --pair of the picture's width. On a tall phone the space would
+     * make that wider than the screen, and the monitor would run off it. There the picture is as
+     * large as leaves --clear-x between the monitor and the edge of the screen, and no smaller than
+     * --least of what the space would make it. It keeps its foot on the text, and the room it gives
+     * up is over his head.
      */
     --crop: 0.56;
-    --centre: 0.5898;
-    --drawn: 0.5458;
-    --clear-x: 0.75rem;
+    --centre: 0.5691;
+    --pair: 0.444;
+    --clear-x: 0.5rem;
+    --least: 0.9;
     /* Which panel the picture shows: 0 the first, 1 the second. The picture moves it. */
     --on: 0;
     /* The width a panel has. Its type is sized from it. */
     --text-w: calc(100cqw - 2 * var(--gutter));
-    --scene-h: min(100cqh / var(--crop), (100cqw - 2 * var(--clear-x)) / var(--drawn) / var(--desk-aspect));
+    --scene-h: min(
+      100cqh / var(--crop),
+      max(var(--least) * 100cqh / var(--crop), (100cqw - 2 * var(--clear-x)) / var(--pair) / var(--desk-aspect))
+    );
     --scene-w: calc(var(--scene-h) * var(--desk-aspect));
     --scene-x: calc(50cqw - var(--centre) * var(--scene-w));
     --scene-y: calc(100cqh - var(--crop) * var(--scene-h));
