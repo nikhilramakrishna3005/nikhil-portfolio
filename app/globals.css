@@ -182,8 +182,10 @@
     --figure-top: calc(var(--figure-hair) - var(--figure) * 0.051);
     /*
      * How far down the figure the light sits and how wide it is, against the figure. His shoulders
-     * are at about 0.9. On phones the text lies there, and the light is dim enough to sit behind it:
-     * over its brightest point the muted text still has more than 4.5:1 on both themes.
+     * are at about 0.9. Between 600 and 640 pixels across the text lies there, and the light is dim
+     * enough to sit behind it: over its brightest point the muted text still has more than 4.5:1 on
+     * both themes. Narrower and wider than that, the light is centred behind his role instead: the
+     * narrower under "Hero" below, the wider just under here.
      */
     --glow-drop: 0.9;
     --glow-spread: 0.85;
@@ -432,7 +434,12 @@
  */
 @layer components {
   .hero {
-    /* Phones: the name on three lines, his whole head under it, his role and the text under his collar. */
+    /*
+     * The lengths every width starts from. As they stand they lay out the narrowest screens the
+     * way they were first drawn: the name on three lines, his whole head under it, his role and
+     * the text under his collar. Only the band from 600 to 640 pixels is still laid out so. Phones
+     * narrower than that have their own measures further down, and so does everything wider.
+     */
     --gutter: 1.25rem;
     --leading: 0.82;
     --name-lines: 3;
@@ -648,7 +655,7 @@
     opacity: calc(1 - var(--leaving));
   }
 
-  /* Phones have the two-line role. */
+  /* The role on two lines, where these lengths lay the hero out. Phones and everything from 640 pixels have it on one. */
   .role-pixels[data-shape="line"] {
     --shape-cols: var(--line-cols);
     --shape-rows: var(--line-rows);
@@ -762,9 +769,10 @@
   }
 
   /*
-   * The text in front. It starts under the role: the tagline there, in the middle. On phones the two
-   * actions and the links follow at the foot of the screen, each on a row of its own, and whatever
-   * room is left lies between the tagline and them, where the divider is.
+   * The text in front. It starts under the role: the tagline there, in the middle. On narrow screens
+   * the two actions and the links follow, each on a row of its own. As first drawn they stand at the
+   * foot of the screen, and whatever room is left lies between the tagline and them, where the
+   * divider is. Under 600 pixels they follow the tagline as part of one group: see "Phones" below.
    */
   .hero-front {
     --tag-top: calc(var(--role-foot) + var(--tag-gap));
@@ -803,9 +811,9 @@
    * under it. ParticleFlow reads where the line is and runs its comet along it, and like the comet
    * it fades as the page starts to scroll.
    *
-   * On a phone that room is whatever the screen leaves, so the line is only drawn where it stands
-   * well clear of the text above and the action below: with less than 36 pixels of room it is left
-   * out. From tablets up the screen keeps the room for it, as set there.
+   * As first drawn that room is whatever the screen leaves, so the line is only drawn where it
+   * stands well clear of the text above and the action below: with less than 36 pixels of room it
+   * is left out. Phones and tablets up keep the room for it, as set there.
    */
   .hero-rule {
     container: hero-rule / size;
@@ -933,6 +941,218 @@
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation-duration: 0.3s;
+  }
+
+  /*
+   * Phones, narrower than 600 pixels: a lighter hero, with everything in it as one group in the
+   * middle of the screen. The name is smaller, his role is on one line, and the two actions are
+   * two quiet outlined buttons. Down the screen: the name, the portrait, the role, the tagline,
+   * the divider, the two actions on one row, and the links.
+   *
+   * The group is measured first. What does not change with the screen's height is added up, and
+   * what the screen has left over is the space: --ph-u is one unit of it. Three units are over the
+   * name and three under the links, so the group stands in the middle. One is between the name and
+   * the top of his hair and one between his collar and the role, 1.1 between the role and the
+   * tagline's letters, 1.5 from the tagline's baseline to the divider, 1.25 from the divider to
+   * the actions and a quarter between the actions and the links: 12.1 in all. The links' words
+   * stand in the middle of a row taller than they are, so the space under that row is --ph-air
+   * less than three units, and the group looks as far from the foot of the screen as from its top.
+   *
+   * The portrait's cell is the most whole pixels at which it is no wider than three quarters of
+   * the screen, or as many fewer as it takes for the group to fit with a unit of --ph-u-fit, which
+   * still leaves it air. It is never under three pixels: a shorter screen has less space instead,
+   * down to a unit of --ph-u-least, and on a screen too short even for that the hero is taller
+   * than the screen.
+   *
+   * These are set on the page as well as on the hero, because the page's glow is centred behind
+   * the role and has to know where that is. Each is worked out where it is used: 100cqw is the
+   * hero's own width there, and the screen's on the page. The numbers of the portrait's grid and
+   * of the role are the hero's own, and the page takes the same ones as written here.
+   */
+  @media (max-width: 599.98px) {
+    :root,
+    .hero {
+      --ph-screen: 100svh;
+      --ph-across: calc(100cqw - 2.5rem);
+      /* The name: its longest line fills 78% of the width the text has. Its letters end 2.38 of its size under its top. */
+      --ph-name: calc(var(--ph-across) / 5.55);
+      --ph-name-drop: calc(var(--ph-name) * 2.38);
+      /*
+       * The tagline takes two lines where the text is at least 16.9 of its size across, and three
+       * where it is narrower: it is held to three there, so its height is known. Two lines need
+       * 16.4. Its letters reach 0.71 of its size over the first baseline.
+       */
+      --ph-tag: clamp(1.275rem, 0.6rem + 3.12cqw, 1.5rem);
+      --ph-tag-third: clamp(0px, (16.9 * var(--ph-tag) - var(--ph-across)) * 1000, 1.25 * var(--ph-tag));
+      --ph-tag-ink: calc(1.96 * var(--ph-tag) + var(--ph-tag-third));
+      /* The row of the two actions, the row of links, and the room in that row under its words. */
+      --ph-row: 2.5rem;
+      --ph-links: 2.75rem;
+      --ph-air: 1rem;
+      --ph-u-fit: 0.625rem;
+      --ph-u-least: 0.45rem;
+      --ph-hair-rows: calc(var(--collar-end, 84) - 1 - var(--hair-row, 0));
+      --ph-role-rows: var(--line-rows, 7);
+      /* Everything in the group but the portrait, the role and the space. */
+      --ph-rest: calc(var(--ph-name-drop) + var(--ph-tag-ink) + 1px + var(--ph-row) + var(--ph-links) - var(--ph-air));
+      /* The largest cell at which the group fits with that much space, the role taken as tall as the screen's width lets it be. */
+      --ph-fit: calc(
+        (var(--ph-screen) - var(--ph-rest) - (var(--ph-role-rows) - 3 / 14) * var(--ph-role-most) - 12.1 * var(--ph-u-fit) - 1.5px) /
+          (var(--ph-hair-rows) + 11 / 14)
+      );
+
+      /* Where CSS has no round(): as they come. PixelPortrait rounds the cells itself. */
+      --ph-role-most: calc(var(--ph-across) / var(--line-cols, 97));
+      --ph-cell: max(3px, min(75cqw / var(--cols, 69), var(--ph-fit)));
+      --ph-role-cell: min(var(--ph-cell) * var(--role-scale, 1.3), var(--ph-role-most));
+      --ph-square: calc(var(--ph-cell) * 11 / 14);
+      --ph-square-in: calc(var(--ph-cell) / 7);
+      --ph-role-square: calc(var(--ph-role-cell) * 11 / 14);
+      --ph-role-in: calc(var(--ph-role-cell) / 7);
+      --ph-hair-y: calc(var(--ph-name-y) + var(--ph-name-drop) + var(--ph-u));
+      --ph-role-y: calc(var(--ph-hair-y) + var(--ph-portrait-tall) + var(--ph-u) - var(--ph-role-in));
+
+      /* His squares from hair to collar, and the role's, at those cells. And the space, in units. */
+      --ph-portrait-tall: calc(var(--ph-hair-rows) * var(--ph-cell) + var(--ph-square));
+      --ph-role-tall: calc((var(--ph-role-rows) - 1) * var(--ph-role-cell) + var(--ph-role-square));
+      --ph-u: max(var(--ph-u-least), (var(--ph-screen) - var(--ph-rest) - var(--ph-portrait-tall) - var(--ph-role-tall)) / 12.1);
+      --ph-name-y: calc(3 * var(--ph-u));
+      /* Where the role's squares end, and the middle of them. */
+      --ph-role-foot: calc(var(--ph-role-y) + var(--ph-role-in) + var(--ph-role-tall));
+      --ph-role-mid: calc(var(--ph-role-y) + var(--ph-role-in) + var(--ph-role-tall) / 2);
+    }
+
+    /* On whole pixels, as PixelPortrait draws: the role's cell is as many as fit it across the text's width. */
+    @supports (width: round(down, 1px, 1px)) {
+      :root,
+      .hero {
+        --ph-role-most: round(down, var(--ph-across) / var(--line-cols, 97), 1px);
+        --ph-cell: max(3px, min(round(down, 75cqw / var(--cols, 69), 1px), round(down, var(--ph-fit), 1px)));
+        --ph-role-cell: min(round(var(--ph-cell) * var(--role-scale, 1.3), 1px), var(--ph-role-most));
+        --ph-square: round(var(--ph-cell) * 11 / 14, 1px);
+        --ph-square-in: round(var(--ph-cell) / 7, 1px);
+        --ph-role-square: round(var(--ph-role-cell) * 11 / 14, 1px);
+        --ph-role-in: round(var(--ph-role-cell) / 7, 1px);
+        --ph-hair-y: round(down, var(--ph-name-y) + var(--ph-name-drop) + var(--ph-u), 1px);
+        --ph-role-y: round(down, var(--ph-hair-y) + var(--ph-portrait-tall) + var(--ph-u) - var(--ph-role-in), 1px);
+      }
+    }
+
+    /* The page's light, at the size it had, centred behind his role. */
+    :root {
+      --glow-y: var(--ph-role-mid);
+    }
+
+    .hero {
+      --name-fit: 5.55;
+      --name-y: var(--ph-name-y);
+      --tag-size: var(--ph-tag);
+      --role-cols: var(--line-cols);
+      --role-rows: var(--line-rows);
+      --hero-cell: var(--ph-cell);
+      --hero-grid-top: calc(var(--ph-hair-y) - var(--hair-row) * var(--ph-cell) - var(--ph-square-in));
+      --role-cell: var(--ph-role-cell);
+      --role-y: var(--ph-role-y);
+      /* The tagline's letters start 1.1 units under the role's squares. */
+      --role-foot: var(--ph-role-foot);
+      --tag-gap: calc(1.1 * var(--ph-u) - var(--tag-above));
+      --bottom: max(0.25rem, 3 * var(--ph-u) - var(--ph-air));
+      /* The portrait's place is the screen across: its grid is in the middle of it. */
+      --frame-size: 100cqw;
+    }
+
+    /*
+     * Each line of the name in the middle, over the portrait. font-wide draws a heading a little to
+     * the left, to line its capitals up with text under it. Here nothing lines up with its left
+     * edge, so that is given back, and the lines are centred on the screen exactly.
+     */
+    .hero-name {
+      left: calc(var(--gutter) + 0.075em);
+      width: var(--across);
+      text-align: center;
+    }
+
+    .role-pixels[data-shape="line"] {
+      display: block;
+    }
+
+    .role-pixels[data-shape="stack"] {
+      display: none;
+    }
+
+    /* Nothing here stretches: what the screen has over is already shared out as the space. */
+    .hero-front {
+      grid-template-rows: auto auto auto auto;
+      align-content: start;
+    }
+
+    /* Held to three lines where two would not be sure to fit: 15.5 of its size across is too narrow for two. */
+    .hero-tagline {
+      max-width: clamp(15.5em, (var(--across) - 16.9em) * 1000 + 15.5em, 24em);
+    }
+
+    /* The divider is always drawn here: 1.5 units under the tagline's baseline, 1.25 over the actions. */
+    .hero-rule {
+      container-type: normal;
+      display: block;
+      min-height: 0;
+      height: calc(2.75 * var(--ph-u) - var(--tag-below) + 1px);
+    }
+
+    .hero-rule > span {
+      display: block;
+      margin-top: calc(1.5 * var(--ph-u) - var(--tag-below));
+    }
+
+    .hero-actions {
+      flex-wrap: nowrap;
+      gap: 0.75rem;
+      height: var(--ph-row);
+      margin-bottom: calc(0.25 * var(--ph-u));
+    }
+
+    /*
+     * The two actions, alike and quiet: the page's own ink for the words and for a thin line round
+     * them, and nothing filled. 40 pixels tall. Under the pointer or a finger the line is the full
+     * ink, with a breath of it behind the words.
+     */
+    .hero-actions :is(.action, .text-link) {
+      display: inline-flex;
+      gap: 0.5rem;
+      min-height: var(--ph-row);
+      padding: calc((var(--ph-row) - 1.6em - 2px) / 2) 0.875rem;
+      border: 1px solid color-mix(in srgb, var(--ink) 42%, transparent);
+      background: none;
+      color: var(--ink);
+      font-size: 0.9375rem;
+      font-weight: 500;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .hero-actions .action {
+      align-items: center;
+    }
+
+    .hero-actions .action > span {
+      display: block;
+      padding: 0;
+    }
+
+    .hero-actions .action > .action-end {
+      width: auto;
+      border: 0;
+      overflow: visible;
+    }
+
+    .hero-actions :is(.action, .text-link):is(:hover, :active) {
+      border-color: var(--ink);
+      background: color-mix(in srgb, var(--ink) 8%, transparent);
+    }
+
+    .hero-actions .action:hover .action-arrow {
+      translate: 0 0.125rem;
+    }
   }
 
   /*
@@ -1577,7 +1797,9 @@
    * What SignalLayer draws over the scene: one canvas as large as the held screen, inside the
    * particle field's stage so it lies over the dots. lib/what/signal.ts places it over .what-pin
    * and sets --mx, --my and --k: where the monitor's screen is, and the size of one unit of the
-   * design. The two labels lean as the screen does, and change over with the panels.
+   * design. The two labels lean as the screen does. Only one is ever shown: --shows says which, 0
+   * the first panel's and 1 the second's, and --level how much of it. When the panels change over
+   * it fades out all the way before the other fades in, so the two are never read through each other.
    */
   .field-stage {
     --scene: 1;
@@ -1589,6 +1811,8 @@
 
   .signal {
     --on: 0;
+    --shows: 0;
+    --level: 1;
     --k: 0.78;
     position: absolute;
     top: var(--lead);
@@ -1626,11 +1850,11 @@
     position: absolute;
     top: calc(11px * var(--k));
     left: calc(12px * var(--k));
-    opacity: calc(1 - var(--on));
+    opacity: calc((1 - var(--shows)) * var(--level));
   }
 
   .signal-screen span[data-for="1"] {
-    opacity: var(--on);
+    opacity: calc(var(--shows) * var(--level));
   }
 
   /* Upright tablets and narrow windows: the whole scene, and the two texts side by side under it. */

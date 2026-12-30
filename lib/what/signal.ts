@@ -22,6 +22,8 @@ import {
   SCENE,
   SCREEN_LOOP,
   screenEdge,
+  screenOn,
+  screenStep,
   shownAt,
   spark,
   sweep,
@@ -71,6 +73,9 @@ export class Signal extends Board<SignalUI> {
   /** 0 with the first panel on, 1 with the second. */
   private on = 0;
   private written = -1;
+  /** What the monitor's screen has on it: one panel's label and network, and how much of them shows. */
+  private screen = screenOn(0);
+  private writtenScreen = -1;
   /** Told which panel is on, whenever that changes: the particle field, which tints its dots with the monitor's light. */
   private watchers = new Set<(on: number) => void>();
   private hover = -1;
@@ -105,6 +110,8 @@ export class Signal extends Board<SignalUI> {
     this.clock = 0;
     this.on = Math.max(this.ui.kept, 0);
     this.written = -1;
+    this.screen = screenOn(this.on);
+    this.writtenScreen = -1;
     const canvas = this.canvas;
     const opening = canvas?.closest<HTMLElement>(".opening") ?? null;
     this.wrap = canvas?.parentElement ?? null;
@@ -138,7 +145,7 @@ export class Signal extends Board<SignalUI> {
     this.sized?.disconnect();
     this.sized = null;
     for (const element of [this.pin, this.wrap]) element?.style.removeProperty("--on");
-    for (const property of ["top", "height", "--k", "--mx", "--my"]) this.wrap?.style.removeProperty(property);
+    for (const property of ["top", "height", "--k", "--mx", "--my", "--shows", "--level"]) this.wrap?.style.removeProperty(property);
     super.end();
   }
 
@@ -154,6 +161,7 @@ export class Signal extends Board<SignalUI> {
     if (this.reduced) {
       // Nothing moves, so the picture changes over at once.
       this.on = Math.max(kept, 0);
+      this.screen = screenOn(this.on);
       this.write();
       this.stage?.redraw();
     }
@@ -206,8 +214,18 @@ export class Signal extends Board<SignalUI> {
     wrap.style.setProperty("--my", `${(this.oy + MONITOR.y * this.k).toFixed(2)}px`);
   }
 
-  /** Tells the page which panel is on: the lines over the panels fill from it, and the screen's two labels change over. */
+  /**
+   * Tells the page which panel is on: the lines over the panels fill from it. And which of the
+   * screen's two labels it shows, and how much of it: one goes out before the other comes in.
+   */
   private write() {
+    const level = Math.round(this.screen.level * 1000) / 1000;
+    const screen = this.screen.shows * 2 + level;
+    if (screen !== this.writtenScreen) {
+      this.writtenScreen = screen;
+      this.wrap?.style.setProperty("--shows", String(this.screen.shows));
+      this.wrap?.style.setProperty("--level", String(level));
+    }
     const value = Math.round(this.on * 1000) / 1000;
     if (value === this.written) return;
     this.written = value;
@@ -248,6 +266,7 @@ export class Signal extends Board<SignalUI> {
     this.clock += dt;
     const wanted = this.hover >= 0 ? this.hover : this.ui.kept >= 0 ? this.ui.kept : shownAt((this.clock % LOOP) / LOOP);
     this.on += (wanted - this.on) * follow(dt);
+    this.screen = screenStep(this.screen, wanted, dt);
     this.write();
     return true;
   }
@@ -270,12 +289,12 @@ export class Signal extends Board<SignalUI> {
       this.light(c, tones, light.x, light.y, light.r, light.rest + light.swell * pulse, light.stretch);
     }
 
-    // The screen, then each network as far as its panel is on.
+    // The screen, then the network of the panel it shows. The two are never drawn together.
     c.save();
     c.transform(1, MONITOR.skewY, MONITOR.skewX, 1, MONITOR.x, MONITOR.y);
     box(c, 0, 0, MONITOR.width, MONITOR.height, SCREEN);
     for (let i = 0; i < 2; i++) {
-      const strength = i ? on : 1 - on;
+      const strength = i === this.screen.shows ? this.screen.level : 0;
       if (strength <= 0.003) continue;
       const layers = LAYERS[i];
       c.globalAlpha = strength;

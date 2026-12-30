@@ -27,8 +27,8 @@ const role = (lines: string[][]) => readPixels(textFile(lines, file.gapRatio), R
 const words = roleWords(site.role);
 
 /**
- * Everything drawn in square pixels, by name. The role has two shapes: on one line where the
- * screen is wide enough, and one word over the other on phones.
+ * Everything drawn in square pixels, by name. The role has two shapes: on one line, and one word
+ * over the other. app/globals.css says which is shown where.
  */
 export const drawings = {
   portrait: picture,

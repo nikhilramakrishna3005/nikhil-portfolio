@@ -14,10 +14,15 @@ import {
   onLine,
   packet,
   pulseAt,
+  SCREEN_IN,
+  SCREEN_OUT,
   screenEdge,
+  screenOn,
+  screenStep,
   shownAt,
   spark,
   sweep,
+  type Screen,
 } from "./cycle.ts";
 
 describe("shownAt", () => {
@@ -247,5 +252,101 @@ describe("follow", () => {
     assert.equal(follow(0), 0);
     assert.ok(follow(0.5) > 0.999);
     assert.ok(follow(1 / 60) > 0.2 && follow(1 / 60) < 0.25);
+  });
+});
+
+describe("the monitor's screen", () => {
+  const frame = 1 / 60;
+  /** Runs the screen for `seconds`, with `wanted` read at each frame, and returns every state it passed through. */
+  const run = (from: Screen, wanted: (t: number) => number, seconds: number, step = frame) => {
+    const states: Screen[] = [];
+    let screen = from;
+    for (let t = 0; t < seconds; t += step) {
+      screen = screenStep(screen, wanted(t), step);
+      states.push(screen);
+    }
+    return states;
+  };
+  const whole = (screen: Screen, panel: number) => screen.shows === panel && screen.level === 1;
+
+  test("stays as it is while the panel it shows is on", () => {
+    assert.deepEqual(screenStep(screenOn(0), 0, frame), screenOn(0));
+    assert.deepEqual(screenStep(screenOn(1), 1, frame), screenOn(1));
+  });
+
+  test("fades what it has out in about 180ms, then the other in over about 220ms", () => {
+    const states = run(screenOn(0), () => 1, 0.5);
+    const gone = states.findIndex((state) => state.shows === 1);
+    const back = states.findIndex((state) => whole(state, 1));
+    assert.ok(Math.abs((gone + 1) * frame - SCREEN_OUT) <= frame);
+    assert.ok(Math.abs((back + 1) * frame - SCREEN_OUT - SCREEN_IN) <= frame);
+    // Until then it still shows the first, less and less, and from then the second, more and more.
+    for (let i = 1; i < gone; i++) assert.ok(states[i].level < states[i - 1].level);
+    for (let i = gone + 1; i <= back; i++) assert.ok(states[i].level > states[i - 1].level);
+  });
+
+  test("goes back the same way", () => {
+    const states = run(screenOn(1), () => 0, 0.5);
+    assert.ok(whole(states.at(-1)!, 0));
+    assert.ok(states.some((state) => state.shows === 1 && state.level < 0.1));
+  });
+
+  test("changes over once each way in the loop, taking no longer than the two fades", () => {
+    // The loop itself, at 60 and at 24 frames a second, from the first panel round to the first again
+    // and a second more, for the screen to finish the change the loop ends on.
+    for (const step of [1 / 60, 1 / 24]) {
+      const states = run(screenOn(0), (t) => shownAt((t % 8) / 8), 9, step);
+      let changes = 0;
+      let started = -1;
+      const took: number[] = [];
+      states.forEach((state, i) => {
+        const before = states[i - 1] ?? screenOn(0);
+        assert.ok(state.level >= 0 && state.level <= 1);
+        if (state.shows !== before.shows) {
+          changes++;
+          // It only changes from nothing showing, or within the one step that brought it to nothing.
+          assert.ok(before.level * SCREEN_OUT <= step);
+        }
+        if (before.level === 1 && state.level < 1) started = i;
+        if (before.level < 1 && state.level === 1) took.push((i - started + 1) * step);
+      });
+      assert.equal(changes, 2);
+      assert.equal(took.length, 2);
+      for (const seconds of took) assert.ok(seconds <= SCREEN_OUT + SCREEN_IN + 2 * step);
+      assert.ok(whole(states.at(-1)!, 0));
+    }
+  });
+
+  test("does not turn back half way through the loop's change", () => {
+    // The second panel is on its way and only part of the way there: the screen keeps to it.
+    const states = run(screenOn(0), (t) => Math.min(0.3 + t, 0.6), 0.6);
+    assert.ok(states.at(-1)!.shows === 1 && states.at(-1)!.level === 1);
+    assert.equal(states.filter((state, i) => i > 0 && state.shows !== states[i - 1].shows).length, 1);
+  });
+
+  test("follows a change of mind from where it has got to", () => {
+    // Half way out, the first panel is wanted again: it comes back, and the second never shows.
+    const out = run(screenOn(0), () => 1, 0.09).at(-1)!;
+    assert.equal(out.shows, 0);
+    assert.ok(out.level > 0.3 && out.level < 0.7);
+    const back = run(out, () => 0, 0.3);
+    assert.ok(back.every((state) => state.shows === 0));
+    assert.ok(whole(back.at(-1)!, 0));
+    // Half way in, the first is wanted again: the second goes out first.
+    const half = run({ shows: 1, level: 0.5, wanted: 1, to: 1 }, () => 0, 0.5);
+    assert.ok(half[0].shows === 1 && half[0].level < 0.5);
+    assert.ok(whole(half.at(-1)!, 0));
+  });
+
+  test("starts to change once the loop is a fifth of the way from the panel it shows", () => {
+    assert.equal(screenStep(screenOn(0), 0.15, frame).level, 1);
+    assert.ok(screenStep(screenOn(0), 0.25, frame).level < 1);
+    assert.ok(screenStep(screenOn(1), 0.75, frame).level < 1);
+  });
+
+  test("carries what is left of a step over the change", () => {
+    const next = screenStep({ shows: 0, level: 0.05, wanted: 1, to: 1 }, 1, 0.02);
+    assert.equal(next.shows, 1);
+    assert.ok(Math.abs(next.level - (0.02 - 0.05 * SCREEN_OUT) / SCREEN_IN) < 1e-9);
   });
 });

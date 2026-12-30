@@ -53,6 +53,45 @@ export function shownAt(t: number): number {
 /** How quickly the picture follows a change of panel: the share of the way left that it covers in `dt` seconds. */
 export const follow = (dt: number) => 1 - Math.exp(-dt * 16);
 
+/**
+ * What is on the monitor's screen: the label and the network of one panel, `shows`, and how much
+ * of them shows, `level`, 0 to 1. The screen never shows two at once. When the panels change over,
+ * what it has fades out, all the way, and only then does the other panel's fade in. `wanted` is
+ * the panel the picture was last on its way to, and `to` the panel it is heading for.
+ */
+export type Screen = { shows: number; level: number; wanted: number; to: number };
+
+/** The screen with one panel's label and network on it, whole. */
+export const screenOn = (panel: number): Screen => ({ shows: panel, level: 1, wanted: panel, to: panel });
+
+/** Seconds for what the screen has to fade out, and for what comes next to fade in. */
+export const SCREEN_OUT = 0.18;
+export const SCREEN_IN = 0.22;
+/**
+ * The screen starts to change once the panels are this far from the one it shows. The loop takes
+ * about half a second to change them over, and this puts the middle of the screen's change at the
+ * middle of the monitor's light changing colour.
+ */
+export const SCREEN_LEAVES = 0.2;
+
+/**
+ * The screen `dt` seconds on. `wanted` is the panel the picture is on its way to, 0 the first and
+ * 1 the second, and anything between while the loop changes them over. Which way it is moving says
+ * which panel the screen is heading for, so half way through a change it does not turn back. A
+ * change of mind is followed from wherever the screen has got to: what it shows comes back, or
+ * goes out first.
+ */
+export function screenStep(screen: Screen, wanted: number, dt: number): Screen {
+  const { shows, level } = screen;
+  const to = wanted > screen.wanted ? 1 : wanted < screen.wanted ? 0 : screen.to;
+  const next = { wanted, to };
+  if (to === shows || Math.abs(wanted - shows) <= SCREEN_LEAVES) return { shows, level: Math.min(1, level + dt / SCREEN_IN), ...next };
+  const left = level * SCREEN_OUT;
+  if (dt < left) return { shows, level: level - dt / SCREEN_OUT, ...next };
+  // It went out part of the way through this step. The rest of the step brings the other in.
+  return { shows: to, level: Math.min(1, (dt - left) / SCREEN_IN), ...next };
+}
+
 /** How strong the three lights are, 0 to 1, as they swell four times a loop. */
 export const pulseAt = (t: number) => 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 4);
 
