@@ -9,11 +9,16 @@ import { SiteNav } from "@/components/site-nav";
 import { Skills } from "@/components/skills";
 import { WhatIDo } from "@/components/what-i-do";
 import { pages, site } from "@/content/site";
+import { pageMeta, personJson } from "@/lib/meta";
 import { deskFiles, deskRules } from "@/lib/particles/manifest";
+
+export const metadata = pageMeta({ description: site.description, path: pages.home });
 
 export default function Page() {
   return (
     <>
+      {/* Who the page is about, for search engines. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: personJson() }} />
       <SiteNav page={pages.home} />
       <main id="main" tabIndex={-1} className="outline-none">
         {/* The two sections share one particle field, which FieldStage lays over both. */}

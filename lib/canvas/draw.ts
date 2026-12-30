@@ -1,4 +1,4 @@
-import { css, TAU, type RGB, type Tones } from "./kit";
+import { css, TAU, type RGB } from "./kit";
 
 /**
  * The few shapes the pictures are made of, drawn on a 2D canvas. Colours come in as RGB and leave
@@ -97,6 +97,3 @@ export class Glows {
     this.sprites.clear();
   }
 }
-
-/** The colour a glow is drawn in on this theme, for one that is gold or red on the dark theme. */
-export const glowOf = (tones: Tones, gold: boolean): RGB => (gold ? tones.glowGold : tones.glowRed);

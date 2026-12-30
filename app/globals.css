@@ -13,10 +13,14 @@
   --dot-peak: #f4eeec;
   /*
    * The light of the monitor's screen in "What I do", a warm gold: the colour the dots it falls on
-   * are tinted with, and the same light as it spills into the room, as red, green and blue.
+   * are tinted with, and the same light as it spills into the room, as red, green and blue. That is
+   * its colour while the second panel is on, whose lines are gold. While the first is on, whose
+   * lines are red, it is the red: the two with -first.
    */
   --screen-light: #e9c37b;
   --screen-glow: 232 156 42;
+  --screen-light-first: #e5202e;
+  --screen-glow-first: 229 32 46;
   --screen-strength: 1;
   --muted: #ad9c99;
   /*
@@ -73,9 +77,11 @@
   --raised: #f2ebdc;
   --ink: #144333;
   --dot-peak: #144333;
-  /* On paper the light can only colour, and there is no gold: it is the tomato. */
+  /* On paper the light can only colour, and there is no gold: it is the tomato, whichever panel is on. */
   --screen-light: #f2462e;
   --screen-glow: 242 70 46;
+  --screen-light-first: #f2462e;
+  --screen-glow-first: 242 70 46;
   --screen-strength: 0.3;
   /* The ink with a fifth of the paper in it: 5.5:1 on the ground. */
   --muted: #406555;
@@ -194,8 +200,9 @@
      *
      * --charm-foot is where that puts the charm's foot, from the top of the screen, and
      * --charm-out its near edge, from the middle of the screen. Words that stand under the
-     * capsule while the page is at rest start below the one or end before the other.
+     * capsule while the page is at rest start --charm-clear below the one or end before the other.
      */
+    --charm-clear: 16px;
     --shut-w: 242px;
     --shut-top: 10px;
     --shut-cord-top: 24px;
@@ -276,7 +283,7 @@
        * From here up the hero is built from the foot of the screen, and the light is centred behind
        * his role: no lower, where the tagline, the divider and the actions are. Its size is still
        * the figure's. These repeat the hero's own lengths: the screen, the tagline's size, the
-       * width the text has, the tagline's second and third lines, and what lies under the role
+       * width the text has, the tagline's second line, and what lies under the role
        * besides the tagline, which is 0.0964 of the screen, a pixel and the row of actions. The
        * tagline's letters and the space over them add 0.71 of its size. Half the role's own height
        * is about 0.03 of the screen, or less where the screen's width holds the role smaller.
@@ -284,10 +291,7 @@
       --glow-screen: max(100svh, 30rem);
       --glow-tag: clamp(1.5rem, 1.74vw, 1.95rem);
       --glow-across: calc(100vw - 4rem);
-      --glow-lines: calc(
-        clamp(0px, (34 * var(--glow-tag) - var(--glow-across)) * 1000, 1.2 * var(--glow-tag)) +
-          clamp(0px, (27.5 * var(--glow-tag) - var(--glow-across)) * 1000, 1.2 * var(--glow-tag))
-      );
+      --glow-lines: clamp(0px, (30.3 * var(--glow-tag) - var(--glow-across)) * 1000, 1.2 * var(--glow-tag));
       --glow-under: calc(var(--glow-screen) * 0.0964 + 1px + 3.25rem);
       --glow-y: calc(
         var(--glow-screen) - var(--glow-under) - 0.71 * var(--glow-tag) - var(--glow-lines) -
@@ -662,6 +666,15 @@
   }
 
   /*
+   * Until PixelPortrait has given a canvas its place it is empty, and stands where it would by
+   * default. It is kept out of sight until then, so being put in its place is not counted as part
+   * of the page jumping.
+   */
+  :is(.portrait-pixels, .role-pixels) canvas:not([style]) {
+    visibility: hidden;
+  }
+
+  /*
    * Where no script runs the same squares are an SVG, and the canvas is not there. It is sized as
    * the canvas would be: the hero's cell to a cell, in the middle of its place.
    */
@@ -724,11 +737,26 @@
     height: 100%;
   }
 
-  /* Only one still is ever shown, so only one is ever downloaded. */
+  /* Only one theme's still is ever shown, so only that theme's is ever downloaded. */
   [data-field="live"] .portrait-still,
   [data-theme="dark"] .portrait-still[data-for="light"],
   [data-theme="light"] .portrait-still[data-for="dark"] {
     display: none;
+  }
+
+  /*
+   * The dark theme has two stills of the desk, in the monitor's two lights: red while the first
+   * panel is on and gold while the second is. They lie one over the other, and each shows as far
+   * as its panel is on: --on is 0 for the first and 1 for the second.
+   */
+  .portrait-still[data-light="first"] {
+    position: absolute;
+    inset: 0;
+    opacity: calc(1 - var(--on, 0));
+  }
+
+  [data-theme="dark"] .desk-frame .portrait-still:not([data-light]) {
+    opacity: var(--on, 0);
   }
 
   /*
@@ -942,13 +970,12 @@
       --role-cols: var(--line-cols);
       --role-rows: var(--line-rows);
       /*
-       * The tagline is on one line where the screen is wide enough for it: its one line is 33.55em,
-       * and 34em leaves a little to spare. Narrower than that its second sentence is on a line of
-       * its own, and narrower than the first sentence, 27.2em, that one takes two lines itself.
+       * The tagline is on one line where the screen is wide enough for it: its one line is 29.85em,
+       * and 30.3em leaves a little to spare. Narrower than that it takes two lines, and from this
+       * width up it never needs a third.
        */
-      --tag-second: clamp(0px, (34 * var(--tag-size) - var(--across)) * 1000, var(--tag-leading) * var(--tag-size));
-      --tag-third: clamp(0px, (27.5 * var(--tag-size) - var(--across)) * 1000, var(--tag-leading) * var(--tag-size));
-      --tag-tall: calc(var(--tag-leading) * var(--tag-size) + var(--tag-second) + var(--tag-third));
+      --tag-second: clamp(0px, (30.3 * var(--tag-size) - var(--across)) * 1000, var(--tag-leading) * var(--tag-size));
+      --tag-tall: calc(var(--tag-leading) * var(--tag-size) + var(--tag-second));
       /* The row the two groups stand on, and its height: more, below, where the two do not fit side by side. */
       --row: 3.25rem;
       --row-tall: var(--row);
@@ -1345,9 +1372,14 @@
    * the particle field, or in the still image. --level is how strong the light is just now: the
    * field moves it gently, and it rests at the level the still images are drawn with. SignalLayer
    * draws the brighter lights that pulse over it.
+   *
+   * Its colour is that of the panel that is on: --on is 0 for the first, whose lines are red, and 1
+   * for the second, whose lines are gold, and the light changes over as they do. --first is the
+   * first panel's share of it.
    */
   .desk-screen {
     --level: 0.86;
+    --first: calc((1 - var(--on, 0)) * 100%);
     /* How far the light reaches toward him and up and down, and how far round the edge, against the picture. */
     --reach: calc(var(--scene-w) * 0.17);
     --round: calc(var(--scene-w) * 0.024);
@@ -1358,10 +1390,29 @@
     height: calc(var(--scene-h) * 0.51);
     background: radial-gradient(
       ellipse var(--reach) 50% at var(--reach) 50%,
-      rgb(var(--screen-glow) / calc(0.42 * var(--screen-strength))),
-      rgb(var(--screen-glow) / calc(0.25 * var(--screen-strength))) 14%,
-      rgb(var(--screen-glow) / calc(0.12 * var(--screen-strength))) 36%,
-      rgb(var(--screen-glow) / calc(0.04 * var(--screen-strength))) 66%,
+      color-mix(
+        in srgb,
+        rgb(var(--screen-glow-first) / calc(0.42 * var(--screen-strength))) var(--first),
+        rgb(var(--screen-glow) / calc(0.42 * var(--screen-strength)))
+      ),
+      color-mix(
+          in srgb,
+          rgb(var(--screen-glow-first) / calc(0.25 * var(--screen-strength))) var(--first),
+          rgb(var(--screen-glow) / calc(0.25 * var(--screen-strength)))
+        )
+        14%,
+      color-mix(
+          in srgb,
+          rgb(var(--screen-glow-first) / calc(0.12 * var(--screen-strength))) var(--first),
+          rgb(var(--screen-glow) / calc(0.12 * var(--screen-strength)))
+        )
+        36%,
+      color-mix(
+          in srgb,
+          rgb(var(--screen-glow-first) / calc(0.04 * var(--screen-strength))) var(--first),
+          rgb(var(--screen-glow) / calc(0.04 * var(--screen-strength)))
+        )
+        66%,
       transparent
     );
     /* Round the edge it is gone within a short way. */
@@ -1878,10 +1929,12 @@
     /*
      * A section begins at its own top edge, where a link to it and the scroll's gentle pull both
      * land. Its first line starts under the bar opened out, with --breath of clear space between.
-     * Under 1000px that is enough for the heading to start below the charm too, which hangs to
-     * 117px from the bar drawn in, over the middle of the screen.
+     * Under 1000px that is enough for the heading to start --charm-clear below the charm too,
+     * which hangs to 117px from the bar drawn in, over the middle of the screen: a heading as wide
+     * as "Experience" passes under it there. The label over the heading and the space between the
+     * two are 19 pixels of the way.
      */
-    --breath: 2.25rem;
+    --breath: calc(var(--charm-foot) + var(--charm-clear) - var(--bar-tall) - 1.1875rem);
     position: relative;
     padding: calc(var(--bar-tall) + var(--breath)) var(--gutter) 3.5rem;
   }
@@ -1927,7 +1980,6 @@
     .experience,
     .skills,
     .contact {
-      --breath: clamp(1rem, 2.6svh, 2rem);
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       min-height: 100svh;
@@ -1935,13 +1987,41 @@
     }
   }
 
+  /*
+   * Up to 1000px a heading still reaches under the charm, so these one-screen sections start as
+   * low as the taller ones do. What that takes from the screen, beyond the space they would keep
+   * over the heading otherwise, comes off the space under the section, as far as that goes: the
+   * section moves down as a whole and nothing in it is resized.
+   */
   @media (min-width: 760px) and (max-width: 999.98px) {
     .featured,
     .more,
     .experience,
     .skills,
     .contact {
-      --breath: clamp(1rem, 3.8svh, 2.5rem);
+      padding-bottom: max(0.5rem, clamp(1rem, 2.6svh, 2.5rem) - (var(--breath) - clamp(1rem, 3.8svh, 2.5rem)));
+    }
+  }
+
+  /*
+   * From 1000px the charm hangs lower, to 141px, and the headings are too short to reach under
+   * it, so a section starts as close under the bar as the screen's height suggests. The note
+   * beside "Skills" does reach under it: that section starts low enough for the note to stand
+   * clear, and gives the room back under itself in the same way. The featured project finds its
+   * own room, below.
+   */
+  @media (min-width: 1000px) {
+    .featured,
+    .more,
+    .experience,
+    .skills,
+    .contact {
+      --breath: clamp(1rem, 2.6svh, 2rem);
+    }
+
+    .skills {
+      --breath: 2.125rem;
+      padding-bottom: max(0.5rem, clamp(1rem, 2.6svh, 2.5rem) - (var(--breath) - clamp(1rem, 2.6svh, 2rem)));
     }
   }
 
@@ -2000,8 +2080,8 @@
  */
 @layer components {
   .featured {
-    /* The clear space kept between the charm's foot and the line of words under it. */
-    --fs-clear: 2px;
+    /* The clear space kept between the charm's foot and the line of words under it. The letters' own box reaches a little over their line. */
+    --fs-clear: calc(var(--charm-clear) + 0.5px);
     /*
      * From 1000px the question starts lower than the section does, to stand clear of the charm.
      * Where the screen is too short to spare that room, --fs-tight is how much of it the spaces
@@ -2425,7 +2505,7 @@
      * less, a taller one spares more.
      */
     .featured {
-      --fs-tight: clamp(0px, 22.2vw - 81svh + 424px, 30px);
+      --fs-tight: clamp(0px, 22.2vw - 81svh + 439px, 44px);
       padding-bottom: calc(clamp(1rem, 2.6svh, 2.5rem) - 0.17 * var(--fs-tight));
     }
 
@@ -2472,7 +2552,7 @@
      */
     .featured {
       --fs-top: max(0px, var(--charm-foot) + var(--fs-clear) - var(--bar-tall) - 30 * var(--u));
-      --fs-tight: clamp(0px, var(--fs-top) + 12px - 56 * var(--u), 24px);
+      --fs-tight: clamp(0px, var(--fs-top) + 12px - 56 * var(--u), 38px);
       display: flex;
       flex-direction: column;
       padding-bottom: 0;
@@ -6744,6 +6824,20 @@
     }
   }
 
+  /*
+   * Between these widths the list of projects, at the far end of the heading's row, reaches under
+   * the charm that hangs from the bar drawn in. The page begins low enough for the list's words,
+   * which start 46 pixels under the page's own top space, to stand --charm-clear under its foot.
+   */
+  @media (min-width: 1000px) and (max-width: 1099.98px) {
+    .work {
+      padding-top: max(
+        max(var(--section-top), var(--site-bar) + 1rem) + var(--bar-grew),
+        var(--charm-foot) + var(--charm-clear) - 2.875rem
+      );
+    }
+  }
+
   /* While the menu is open the page behind it stays where it is. */
   html:has(.menu[open]) {
     overflow: hidden;
@@ -6861,5 +6955,38 @@
     display: flex;
     align-items: center;
     gap: 0.375rem;
+  }
+}
+
+/*
+ * An address with no page: app/not-found.tsx. One screen, its few lines in the middle of its
+ * height and at the page's left margin, under the bar.
+ */
+@layer components {
+  .missing {
+    --gutter: 1.25rem;
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    min-height: 100svh;
+    padding: calc(var(--bar-tall) + 2rem) var(--gutter) 3rem;
+  }
+
+  .missing-text {
+    max-width: 28rem;
+    margin: 1.25rem 0 2rem;
+    color: var(--soft);
+  }
+
+  @media (min-width: 640px) {
+    .missing {
+      --gutter: 2rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .missing {
+      --gutter: calc(2rem + 78 * var(--u));
+    }
   }
 }

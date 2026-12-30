@@ -4,6 +4,7 @@ import { PARTING } from "@/lib/flow/flow";
 import { mainSquares, takeMainSquares, watchMainSquares } from "@/lib/portrait/main-picture";
 import { picture } from "@/lib/portrait/picture";
 import { readTheme, subscribeToTheme, type Theme } from "@/lib/theme";
+import { signal as panels } from "@/lib/what/signal";
 import type { Palette, RGB, Tones } from "./field";
 import { loadPointCloud } from "./format";
 import { palette } from "./palette";
@@ -149,9 +150,9 @@ export async function startField(
     await pause();
     return { scene, pairing: pairSquares(squares, scene, rules.groups, rules.lightFill) };
   };
-  const made = sceneFromWorker({ points, rules, squares }, signal).catch((error) => {
+  // Where the worker cannot be had, the scene is worked out on the page.
+  const made = sceneFromWorker({ points, rules, squares }, signal).catch(() => {
     signal.throwIfAborted();
-    console.warn("The desk scene is being worked out on the page:", error);
     return sceneHere();
   });
 
@@ -201,6 +202,11 @@ export async function startField(
   const sync = () => field.setRunning(onScreen && taken && !document.hidden);
   // 1 where the hero's text lies in the portrait's way and fades as it leaves.
   let yields = 0;
+
+  // The monitor's light is the colour of the panel that is on, and changes over as the panels do.
+  const unwatch = panels.watch((on) => {
+    field.panel = on;
+  });
 
   const applyTheme = () => {
     const theme = readTheme();
@@ -368,6 +374,7 @@ export async function startField(
     seen.disconnect();
     sized.disconnect();
     stopTheme();
+    unwatch();
     document.removeEventListener("visibilitychange", sync);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("scroll", place);

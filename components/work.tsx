@@ -23,15 +23,16 @@ const frameOf = (shot: Screenshot): Frame => (shot.phone ? "phone" : "browser");
  * page out. These follow the widths set in globals.css and only have to be roughly right.
  */
 const sizes: Record<Frame, string> = {
-  browser: "(min-width: 1100px) 60vw, 92vw",
-  phone: "(min-width: 640px) 20rem, 60vw",
+  browser: "(min-width: 1100px) 60vw, (min-width: 640px) calc(100vw - 4.75rem), calc(100vw - 3.125rem)",
+  phone: "(min-width: 640px) 18.75rem, 55vw",
 };
 
 /**
  * A real screenshot, whole, served as built: WebP at several widths, fetched only as it nears the
- * screen. The files are already the right sizes, so next/image has nothing to add.
+ * screen. The files are already the right sizes, so next/image has nothing to add. The page's
+ * `first` is on the screen as it opens, and the largest thing there: it is fetched at once.
  */
-function Shot({ shot }: { shot: Screenshot }) {
+function Shot({ shot, first = false }: { shot: Screenshot; first?: boolean }) {
   const files = shotFiles(shot.file);
 
   return (
@@ -43,7 +44,8 @@ function Shot({ shot }: { shot: Screenshot }) {
       width={files.width}
       height={files.height}
       alt={shot.alt}
-      loading="lazy"
+      loading={first ? "eager" : "lazy"}
+      fetchPriority={first ? "high" : undefined}
       decoding="async"
     />
   );
@@ -73,7 +75,7 @@ function RepoLink({ project, source }: { project: Project; source: string }) {
  * decision in a box each, the stack, where to see it, and the path of one request, which opens on
  * demand. On a wide screen the screenshot stands on `side` and the rest beside it.
  */
-function ChapterView({ chapter, side, copy }: { chapter: Chapter; side: Side; copy: WorkCopy }) {
+function ChapterView({ chapter, side, copy, first }: { chapter: Chapter; side: Side; copy: WorkCopy; first: boolean }) {
   const { id, live, demo, path } = chapter;
   const nameId = `${id}-name`;
   const { width, height } = shotFiles(chapter.shot.file);
@@ -102,7 +104,7 @@ function ChapterView({ chapter, side, copy }: { chapter: Chapter; side: Side; co
 
       <figure className="chapter-figure">
         <div className="chapter-shot">
-          <Shot shot={chapter.shot} />
+          <Shot shot={chapter.shot} first={first} />
         </div>
         <figcaption>{chapter.shot.caption}</figcaption>
       </figure>
@@ -224,7 +226,7 @@ export function Work() {
 
       <div className="chapters">
         {copy.chapters.map((chapter, index) => (
-          <ChapterView key={chapter.id} chapter={chapter} side={sideOf(index)} copy={copy} />
+          <ChapterView key={chapter.id} chapter={chapter} side={sideOf(index)} copy={copy} first={index === 0} />
         ))}
       </div>
 

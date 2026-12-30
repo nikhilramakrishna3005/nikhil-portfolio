@@ -5,7 +5,7 @@ import { SmoothScroll } from "@/components/smooth-scroll";
 import { site } from "@/content/site";
 import { charmPicture } from "@/lib/nav/charm";
 import { fieldScript } from "@/lib/particles/support";
-import { defaultTheme, themeScript } from "@/lib/theme";
+import { defaultTheme, grounds, themeScript } from "@/lib/theme";
 import charmFiles from "@/public/keychain/charm.json";
 import "./globals.css";
 
@@ -35,27 +35,26 @@ const playfair = Playfair_Display({
   preload: false,
 });
 
-const title = `${site.name}, ${site.role}`;
-const description = site.description;
-
+/*
+ * What every page starts from. Each page gives its own title, description and address with
+ * pageMeta, in lib/meta.ts. A page that gives none, like the one for an address that is not
+ * there, has the site's title and no address of its own.
+ */
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
-  title,
-  description,
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    url: "/",
-    siteName: site.name,
-    title,
-    description,
-    locale: "en_US",
-  },
-  twitter: { card: "summary", title, description },
+  title: site.title,
+  description: site.description,
+  openGraph: { type: "website", siteName: site.name, title: site.title, description: site.description, locale: "en_US" },
+  twitter: { card: "summary_large_image", title: site.title, description: site.description },
 };
 
+/*
+ * The colour of the browser's own bars is the page's ground. The page opens on the dark theme
+ * unless the visitor has chosen the light one, and then themeScript says so before first paint.
+ */
 export const viewport: Viewport = {
   colorScheme: "dark light",
+  themeColor: grounds[defaultTheme],
 };
 
 /*

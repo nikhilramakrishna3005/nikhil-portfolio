@@ -51,15 +51,15 @@ QUALITY = 90
 SHOTS = {
     "fairshot-waiting-room": {
         "source": "fairshot-waiting-room.webp",
-        "widths": [960, 1280, 1920, 2880],
+        "widths": [640, 960, 1280, 1920, 2880],
     },
     "dialguard-race": {
         "source": "dialguard-race-desktop.png",
-        "widths": [960, 1440],
+        "widths": [640, 960, 1440],
     },
     "tapact-orbit": {
         "source": "tapact-orbit.png",
-        "widths": [640, 900, 1170],
+        "widths": [480, 640, 900, 1170],
     },
 }
 

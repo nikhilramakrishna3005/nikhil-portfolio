@@ -8,11 +8,6 @@
 export const TAU = Math.PI * 2;
 
 export const clamp = (x: number) => Math.max(0, Math.min(1, x));
-/** 0 to 1, slow at both ends. */
-export const ease = (x: number) => {
-  const t = clamp(x);
-  return t * t * (3 - 2 * t);
-};
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Red, green and blue, 0 to 255. */

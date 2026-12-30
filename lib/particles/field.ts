@@ -18,9 +18,10 @@ export type RGB = [number, number, number];
 
 /**
  * Colours as 0..1 sRGB. `peak` is what the strongest dots reach on the dark theme. `lensInk` is the
- * light theme's ink, which lens dots shade toward on that theme. `screen` is the light of a monitor.
+ * light theme's ink, which lens dots shade toward on that theme. `screen` is the light of a monitor,
+ * and `screenFirst` that light while the first of the two panels beside the scene is the one on.
  */
-export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; screen: RGB };
+export type Palette = { ink: RGB; peak: RGB; lensInk: RGB; violet: RGB; screen: RGB; screenFirst: RGB };
 
 /**
  * The colours of the picture's squares on one theme: levels 1 and 2 at rest, then the two under
@@ -153,6 +154,13 @@ export class ParticleField {
   private told = -1;
   /** How far the monitor's screen has come on, 0..1. */
   private on = 1;
+  /** The monitor's light while the first panel is on, and while the second is. */
+  private screens: [RGB, RGB] = [
+    [1, 1, 1],
+    [1, 1, 1],
+  ];
+  /** Which panel is on, 0..1. */
+  private shown = 0;
   private failed = false;
   private disposed = false;
 
@@ -366,7 +374,8 @@ export class ParticleField {
     uniforms.uPeak.value = palette.peak;
     uniforms.uLensInk.value = palette.lensInk;
     uniforms.uViolet.value = palette.violet;
-    uniforms.uScreen.value = palette.screen;
+    this.screens = [palette.screenFirst, palette.screen];
+    this.tintScreen();
     uniforms.uTone.value = Float32Array.from(tones.flat());
     uniforms.uLight.value = light ? 1 : 0;
     this.invalidate();
@@ -391,6 +400,25 @@ export class ParticleField {
     if (parted === this.material.uniforms.uParted.value) return;
     this.material.uniforms.uParted.value = parted;
     this.invalidate();
+  }
+
+  /**
+   * Which of the two panels beside the scene is on: 0 the first, 1 the second, and everything
+   * between as they change over. The monitor's light is the colour of the panel that is on.
+   */
+  set panel(value: number) {
+    const panel = Math.min(Math.max(value, 0), 1);
+    if (panel === this.shown) return;
+    this.shown = panel;
+    this.tintScreen();
+    this.invalidate();
+  }
+
+  /** The light's colour just now, written into the array the shader already holds. */
+  private tintScreen() {
+    const [first, second] = this.screens;
+    const colour = this.material.uniforms.uScreen.value as number[];
+    for (let i = 0; i < 3; i++) colour[i] = first[i] + (second[i] - first[i]) * this.shown;
   }
 
   /**

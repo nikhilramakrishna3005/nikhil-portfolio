@@ -4,6 +4,10 @@
     "height": 1800,
     "files": [
       {
+        "file": "fairshot-waiting-room-640.webp",
+        "width": 640
+      },
+      {
         "file": "fairshot-waiting-room-960.webp",
         "width": 960
       },
@@ -26,6 +30,10 @@
     "height": 1074,
     "files": [
       {
+        "file": "dialguard-race-640.webp",
+        "width": 640
+      },
+      {
         "file": "dialguard-race-960.webp",
         "width": 960
       },
@@ -39,6 +47,10 @@
     "width": 1170,
     "height": 2532,
     "files": [
+      {
+        "file": "tapact-orbit-480.webp",
+        "width": 480
+      },
       {
         "file": "tapact-orbit-640.webp",
         "width": 640

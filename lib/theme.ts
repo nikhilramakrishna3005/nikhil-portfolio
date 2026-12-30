@@ -3,8 +3,37 @@ export type Theme = "dark" | "light";
 export const defaultTheme: Theme = "dark";
 export const themeStorageKey = "theme";
 
-/** Runs in <head> before first paint, so a saved light theme never flashes dark. */
-export const themeScript = `(function(){try{if(localStorage.getItem("${themeStorageKey}")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}})()`;
+/**
+ * The page's ground on each theme, as app/globals.css has it in --ground: the colour the browser
+ * gives its own bars around the page, which is told before any stylesheet has been read.
+ */
+export const grounds: Record<Theme, string> = { dark: "#0a0607", light: "#f2ebdc" };
+
+/** Marks the one element that tells the browser the ground of a theme the page was not sent in. */
+const CHROME = "data-ground";
+
+/**
+ * Runs in <head> before first paint, so a saved light theme never flashes dark. The page is sent
+ * with the dark theme's ground as its theme-color. For the light theme an element of this
+ * script's own goes before it, which the browser reads first.
+ */
+export const themeScript = `(function(){try{if(localStorage.getItem("${themeStorageKey}")==="light"){document.documentElement.setAttribute("data-theme","light");var m=document.createElement("meta");m.name="theme-color";m.content="${grounds.light}";m.setAttribute("${CHROME}","");document.head.prepend(m)}}catch(e){}})()`;
+
+/** Tells the browser the ground of the theme the page is on now. */
+function paintChrome(theme: Theme) {
+  let own = document.head.querySelector<HTMLMetaElement>(`meta[${CHROME}]`);
+  if (theme === defaultTheme) {
+    own?.remove();
+    return;
+  }
+  if (!own) {
+    own = document.createElement("meta");
+    own.name = "theme-color";
+    own.setAttribute(CHROME, "");
+    document.head.prepend(own);
+  }
+  own.content = grounds[theme];
+}
 
 export function readTheme(): Theme {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
@@ -12,6 +41,7 @@ export function readTheme(): Theme {
 
 export function setTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
+  paintChrome(theme);
   try {
     localStorage.setItem(themeStorageKey, theme);
   } catch {
@@ -74,9 +104,4 @@ export function readColors(theme: Theme, tokens: string[]): [number, number, num
     holder.remove();
   }
   return tokens.map((token) => [...(known.get(token) ?? [0, 0, 0])] as [number, number, number]);
-}
-
-/** One colour token, as readColors gives it. */
-export function readColor(theme: Theme, token: string): [number, number, number] {
-  return readColors(theme, [token])[0];
 }

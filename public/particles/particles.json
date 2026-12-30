@@ -119,6 +119,9 @@
         "dark": "desk-dark.webp",
         "light": "desk-light.webp"
       },
+      "stillsFirst": {
+        "dark": "desk-dark-first.webp"
+      },
       "cover": "desk-cover.webp"
     }
   }

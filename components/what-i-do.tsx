@@ -16,6 +16,10 @@ const themes: Theme[] = ["dark", "light"];
  * it cannot run, and then the section is an ordinary one. Either way SignalLayer draws the
  * monitor's light and screen over the scene, and WhatPanels says which panel it is showing.
  *
+ * On the dark theme the monitor's light is the colour of the panel that is on, and it is drawn
+ * into the still: so there are two dark stills, one over the other, and the stylesheet shows as
+ * much of each as its panel is on.
+ *
  * The heading's first word is a line of its own on wide screens, and its last word is in red.
  */
 export function WhatIDo() {
@@ -59,6 +63,17 @@ export function WhatIDo() {
                 className="portrait-still"
               />
             ))}
+            {/* The same picture in the first panel's light. The one under it is read out. */}
+            <Image
+              src={deskFiles.stillFirst.dark}
+              alt=""
+              width={deskFiles.width}
+              height={deskFiles.height}
+              unoptimized
+              data-for="dark"
+              data-light="first"
+              className="portrait-still"
+            />
           </div>
         </div>
         <WhatPanels practices={practices} keep={keep} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
 import { Arrow } from "@/components/arrow";
 import { CommandMenu } from "@/components/command-menu";
 import { SiteLink } from "@/components/site-link";
@@ -167,6 +167,8 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
   const progress = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  /** The button that opened the list, which gets the keyboard's place back when Escape closes it. */
+  const opener = useRef<HTMLButtonElement | null>(null);
   const sheetId = useId();
   const key = places.join(" ");
 
@@ -362,14 +364,39 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
     return () => sized.disconnect();
   }, [reading, page]);
 
-  // The list closes on Escape, on a press anywhere else, and where the screen grows wide enough for the bar's own links.
+  /*
+   * The list, while it is open. The keyboard's place moves to its first link and stays in the list:
+   * Tab goes round its links and the button that closes it, and never out to the page behind.
+   * Escape closes it and gives the keyboard's place back to the button that opened it. Where that
+   * was the small bar's Menu button, which is out of reach now that the bar has opened out, the
+   * button that closes the list stands in for it. It also closes on a press anywhere else, and
+   * where the screen grows wide enough for the bar's own links.
+   */
   useEffect(() => {
     if (!listed) return;
     const close = () => setListed(false);
+    const links = () => Array.from(sheet.current?.querySelectorAll<HTMLElement>("a[href]") ?? []);
+    /** Whether the keyboard can be put there just now. The bar's row cannot take it while the bar is still opening out. */
+    const reachable = (element: HTMLElement | null): element is HTMLElement =>
+      element != null && !element.closest("[inert]") && element.checkVisibility({ visibilityProperty: true });
+    links()[0]?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      close();
-      toggle.current?.focus();
+      if (event.key === "Escape") {
+        close();
+        const back = reachable(opener.current) ? opener.current : toggle.current;
+        back?.focus({ preventScroll: true });
+        return;
+      }
+      if (event.key !== "Tab" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const stops = [toggle.current, ...links()].filter(reachable);
+      if (stops.length === 0) return;
+      event.preventDefault();
+      const at = stops.indexOf(document.activeElement as HTMLElement);
+      const step = event.shiftKey ? -1 : 1;
+      // From anywhere outside the list the first press lands on its first link, or its last going back.
+      const first = Math.max(stops.indexOf(links()[0]), 0);
+      const next = at < 0 ? (event.shiftKey ? stops.length - 1 : first) : (at + step + stops.length) % stops.length;
+      stops[next].focus({ preventScroll: true });
     };
     const onPress = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -389,9 +416,10 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
   /**
    * The Menu button of the small bar. It opens the bar out, and on a narrow screen the list of
    * links with it. The button itself is then out of reach, so the keyboard's place moves on: to
-   * the link being read, or to the button that closes the list.
+   * the link being read, or into the list, which takes it to its first link.
    */
-  const openOut = () => {
+  const openOut = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    opener.current = event.currentTarget;
     live.current.jumpUntil = performance.now() + OPENED;
     live.current.recount();
     become("expanded");
@@ -404,7 +432,6 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
       }, wait);
     } else {
       setListed(true);
-      window.setTimeout(() => toggle.current?.focus({ preventScroll: true }), 0);
     }
   };
 
@@ -484,7 +511,10 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
                     aria-controls={sheetId}
                     aria-keyshortcuts="Meta+K Control+K"
                     title={mac ? menu.keys.mac : menu.keys.other}
-                    onClick={() => setListed((was) => !was)}
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setListed((was) => !was);
+                    }}
                   >
                     <span className="site-bar-burger-mark" aria-hidden="true" />
                   </button>

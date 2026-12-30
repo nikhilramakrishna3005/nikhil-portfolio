@@ -17,6 +17,8 @@ export const deskFiles = {
   points: base + desk.file,
   cover: base + desk.cover,
   stills: { dark: base + desk.stills.dark, light: base + desk.stills.light },
+  /** The dark still in the monitor's red light, which it has while the first panel beside the scene is on. Paper has one light for both. */
+  stillFirst: { dark: base + desk.stillsFirst.dark },
   width: desk.width,
   height: desk.height,
 };

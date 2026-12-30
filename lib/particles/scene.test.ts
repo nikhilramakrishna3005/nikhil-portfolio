@@ -153,7 +153,7 @@ describe("the desk scene on the two themes", () => {
     }
   });
 
-  test("on paper his hair is the darkest of him, his skin is one open tone, his clothes are darker than the furniture, and the furniture is pale", () => {
+  test("on paper his hair is a stipple of a middle tone, darker than his sweater, his skin is one open tone, his clothes are darker than the furniture, and the furniture is pale", () => {
     const ink = (name: string, keep: (x: number, y: number) => boolean = () => true) => {
       const found: number[] = [];
       for (let i = 0; i < shape.count; i++) {
@@ -162,11 +162,16 @@ describe("the desk scene on the two themes", () => {
       return found;
     };
     const least = (values: number[]) => values.reduce((low, value) => Math.min(low, value), 1);
-    // His hair is a stipple, not a flat mass: its dots, the ones it had and the fill, are dark, darker than his clothes'.
+    // His hair is a stipple, not a flat mass: its dots, the ones it had and the fill, are stronger than
+    // his sweater's, but not all dark. A good share are the pale dots of a highlight on a curl, more are
+    // the dark ones of the shadow between two, and none is too faint to read.
     const hair = [...ink("hair"), ...ink("hairFill")];
-    assert.ok(mean(hair) > 0.8 && mean(hair) > mean(ink("bodyFill")));
-    assert.ok(least(hair) >= 0.6);
-    assert.ok(mean(ink("bodyFill")) > mean(ink("body", (_, y) => y < box("hands")[1])));
+    const sweater = ink("body", (_, y) => y < box("hands")[1]);
+    const share = (keep: (value: number) => boolean) => hair.filter(keep).length / hair.length;
+    assert.ok(mean(hair) > mean(sweater) && mean(hair) > 0.7 && mean(hair) < 0.88);
+    assert.ok(share((value) => value < 0.7) > 0.15 && share((value) => value > 0.85) > 0.3);
+    assert.ok(least(hair) >= 0.5);
+    assert.ok(mean(ink("bodyFill")) > mean(sweater));
     for (const name of ["face", "hands"]) {
       // His face and hands are dotted as his neck is, which takes fewer dots than the dark theme has there.
       // The others have no strength on paper. The ones that are drawn are a mid tone.

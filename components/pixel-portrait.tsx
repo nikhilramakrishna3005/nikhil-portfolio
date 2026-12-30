@@ -564,7 +564,6 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       stopWaiting?.();
       stopWaiting = null;
       window.removeEventListener("scroll", leftEarly);
-      if (landing >= 0) performance.mark("hero-assembly-end");
       landing = -1;
       state.intro = 1;
       drawAll();
@@ -618,7 +617,6 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
         landing = 0;
         landed = 0;
         hairLanded = 0;
-        performance.mark("hero-assembly-start");
         gsap.ticker.add(assemble);
         // What moves with the picture is told its clock has started, after the picture's own step
         // is in line: each frame the picture moves on first, and the rest is drawn to match.
@@ -634,9 +632,6 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
      * The picture that comes together waits for its moment: until the hero is set up, a frame of
      * it has been drawn and the thread is free. It holds the opening from now, so nothing else on
      * the page starts work under it. A page that is scrolled away from already has nothing to play.
-     *
-     * Three marks go on the browser's performance timeline, for measuring: "hero-assembly-held"
-     * here, "hero-assembly-start" when the clock starts and "hero-assembly-end" when the picture is whole.
      */
     const wait = () => {
       if (taken || window.scrollY > 0) {
@@ -645,7 +640,6 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
         return;
       }
       opening = holdOpening();
-      performance.mark("hero-assembly-held");
       window.addEventListener("scroll", leftEarly, { passive: true });
       stopWaiting = whenSet(() => {
         stopWaiting = null;

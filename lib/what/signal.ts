@@ -1,6 +1,6 @@
 import { Board } from "@/lib/canvas/board";
 import { box, Glows, type Ctx } from "@/lib/canvas/draw";
-import { css, hex, mix, type RGB } from "@/lib/canvas/kit";
+import { css, hex, mix, type RGB, type Tones } from "@/lib/canvas/kit";
 import type { View } from "@/lib/canvas/stage";
 import {
   carries,
@@ -28,7 +28,7 @@ import {
 } from "./cycle";
 
 /**
- * What is drawn over him at his desk in "What I do": the warm light of his monitor, what is on its
+ * What is drawn over him at his desk in "What I do": the light of his monitor, what is on its
  * screen, the sparks over his keyboard, and the lines that carry packets from the monitor to the
  * panel being shown. The two panels are the page's own text. This says which of them is on.
  *
@@ -71,6 +71,8 @@ export class Signal extends Board<SignalUI> {
   /** 0 with the first panel on, 1 with the second. */
   private on = 0;
   private written = -1;
+  /** Told which panel is on, whenever that changes: the particle field, which tints its dots with the monitor's light. */
+  private watchers = new Set<(on: number) => void>();
   private hover = -1;
   private reduced = false;
   private glows = new Glows();
@@ -210,6 +212,35 @@ export class Signal extends Board<SignalUI> {
     if (value === this.written) return;
     this.written = value;
     for (const element of [this.pin, this.wrap]) element?.style.setProperty("--on", String(value));
+    for (const watcher of this.watchers) watcher(value);
+  }
+
+  /**
+   * Calls `watcher` with the panel that is on, 0 the first and 1 the second and between as they
+   * change over: now, and at every change. Returns what stops it.
+   */
+  watch(watcher: (on: number) => void): () => void {
+    this.watchers.add(watcher);
+    watcher(Math.max(this.written, 0));
+    return () => {
+      this.watchers.delete(watcher);
+    };
+  }
+
+  /**
+   * One of the monitor's lights. It is the colour of the panel that is on, red for the first and
+   * gold for the second, and one fades into the other as the panels change over. On paper both
+   * are the same tomato, and it is drawn once.
+   */
+  private light(c: Ctx, tones: Tones, x: number, y: number, r: number, k: number, stretch: number) {
+    const { on } = this;
+    const [first, second] = [tones.glowRed, tones.glowGold];
+    const same = first.every((value, i) => value === second[i]);
+    if (same || on >= 0.999) this.glows.draw(c, x, y, r, second, k, stretch, 0.3, 0.376);
+    else {
+      this.glows.draw(c, x, y, r, first, k * (1 - on), stretch, 0.3, 0.376);
+      this.glows.draw(c, x, y, r, second, k * on, stretch, 0.3, 0.376);
+    }
   }
 
   tick(dt: number): boolean {
@@ -236,7 +267,7 @@ export class Signal extends Board<SignalUI> {
 
     const pulse = pulseAt(t);
     for (const light of LIGHTS) {
-      this.glows.draw(c, light.x, light.y, light.r, glowGold, light.rest + light.swell * pulse, light.stretch, 0.3, 0.376);
+      this.light(c, tones, light.x, light.y, light.r, light.rest + light.swell * pulse, light.stretch);
     }
 
     // The screen, then each network as far as its panel is on.
@@ -280,7 +311,7 @@ export class Signal extends Board<SignalUI> {
 
     for (let s = 0; s < 4; s++) {
       const at = spark(t, s);
-      this.glows.draw(c, at.x, at.y, 13, glowGold, at.strength, 0.46, 0.3, 0.376);
+      this.light(c, tones, at.x, at.y, 13, at.strength, 0.46);
     }
     const run = sweep(t);
     this.glows.draw(c, run.x, run.y, 33, second ? glowGold : glowRed, run.strength, 0.24, 0.3, 0.376);

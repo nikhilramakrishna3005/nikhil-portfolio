@@ -19,6 +19,10 @@ What it writes:
     public/particles/desk-<theme>.webp     still image drawn from the same points, with the
                                       look the page gives them. `--stills` redraws these
                                       from the stored points without rebuilding anything else.
+    public/particles/desk-dark-first.webp  the dark still in the monitor's other light: the red
+                                      it has while the first of the two panels beside the
+                                      scene is on. desk-dark.webp is the second panel's gold.
+                                      `--stills` redraws it with the others.
     public/particles/desk-cover.webp       soft outline of the figure, used to hide what is
                                       behind it. `--covers` redraws it from the stored
                                       points without rebuilding anything else.
@@ -46,8 +50,8 @@ the furniture is measured again.
 
 The two themes share the points and their places. The dark theme reads a size and a strength
 for each, and the light theme reads its own pair (on_paper): there he is a finished drawing in
-ink, his hair a dark stipple in which the curls show, his face, neck and hands one open skin
-tone with the features dark, his clothes even fields of dots, and the things around him pale.
+ink, his hair a stipple of a middle tone in which the curls show, his face, neck and hands one
+open skin tone with the features dark, his clothes even fields of dots, and the things around him pale.
 His hair and his trousers need more dots for that than the dark theme has, so they get fill that
 only the light theme shows (FILLS). It comes after every other point in the file and has no
 strength on the dark theme, which draws exactly what it drew without it. His face and hands need
@@ -128,7 +132,12 @@ LENS_LIGHT = {"shade_gamma": 1.5, "min_shade": 0.15, "min_alpha": 0.6}
 #                    catches how much is worked out in lib/particles/scene.ts (sceneLife), and here
 #                    by screen_light, step for step and with the same numbers. How a lit dot is
 #                    drawn is in shaders.ts. Lengths are shares of the image height.
-#                      colour     of the light, per theme: --screen-light in app/globals.css
+#                      colour     of the light, per theme: --screen-light in app/globals.css.
+#                                 That is its colour while the second of the two panels beside
+#                                 the scene is on
+#                      colour_first   its colour while the first panel is on:
+#                                 --screen-light-first in app/globals.css. Where a theme has the
+#                                 same colour for both, as paper has, one still does for both
 #                      at_rest    the live light pulses gently. The stills are drawn at this level
 #                      tint, lift how far a fully lit dot takes the light's colour, and how much
 #                                 of the way to full strength it is lifted on the dark theme, so
@@ -159,7 +168,8 @@ LIVE = {"dot_scale": 1.25, "lens_scale": 1.05, "highlight_trim": 0.08, "peak": (
                             "foot": {"group": "body", "from": 0.835, "to": 0.875, "share": 0.36},
                             "rim": {"group": "hair", "from": 0.4, "to": 0.52, "lift": 0.22},
                             "furniture": 0.66}},
-        "light": {"colour": {"dark": (0xE9, 0xC3, 0x7B), "light": (0xF2, 0x46, 0x2E)}, "at_rest": 0.86,
+        "light": {"colour": {"dark": (0xE9, 0xC3, 0x7B), "light": (0xF2, 0x46, 0x2E)},
+                  "colour_first": {"dark": (0xE5, 0x20, 0x2E), "light": (0xF2, 0x46, 0x2E)}, "at_rest": 0.86,
                   "tint": 0.6, "lift": 0.3, "rim_tint": 0.5, "rim_lift": 0.6, "most": 0.85, "grow": 0.05,
                   "groups": {"face": (0.85, 0.4, 0.06, 0.5), "lenses": (0.8, 0.6, 0.06, 0.0),
                              "hands": (0.7, 0.4, 0.05, 0.6), "keyboard": (0.7, 0.4, 0.05, 0.0),
@@ -416,31 +426,36 @@ DESK = {
     #             beard stay darkest. Its size follows its strength, times `size`, and it is never
     #             wider than `fit` of the way to its neighbours. That is how his neck is drawn, and
     #             the features of his face and hands. The rest of his face and hands is `open`:
-    #             drawn as his neck is, which has far fewer dots. Of theirs, the ones nearest to an
-    #             even spread at the neck's spacing are drawn, each chosen within `stray` of that
-    #             spacing from its place in the spread, as wide as the neck's dots, `swell` more in
-    #             the darkest skin than in the lightest and never wider than `fit` of the way to its
-    #             neighbours, at strengths between these two `strength` percentiles of the neck's,
-    #             by where the photo's tone lies in `tone`. The other dots are not seen, except in a
-    #             feature: where the photo's tone runs from the first to the second of `features`,
-    #             or a dot is nearer the part's edge than the second of `edge`, in source pixels,
-    #             and in full nearer than the first. There every dot is drawn as it was, from
-    #             `small` of its size at the feature's edge to all of it inside
+    #             drawn as his neck is, which has far fewer dots, so the three are one tone. Of
+    #             theirs, the ones nearest to an even spread are drawn, as many to a square pixel
+    #             as his neck has, each chosen within `stray` of the neck's spacing from its place
+    #             in the spread. A dot is as wide as the neck's are, by the area they have on
+    #             average, only `swell` more in the darkest skin than in the lightest, and never
+    #             wider than `fit` of the way to its neighbours. Its strength is the neck's, weighed
+    #             by area, give or take half the way between these two `strength` percentiles of
+    #             the neck's, by where the photo's tone lies in `tone`: little enough that his
+    #             forehead and his cheeks are as dark as each other. The other dots are not seen,
+    #             except in a feature: where the photo's tone runs from the first to the second of
+    #             `features`, which is his brows, his nostrils, his lips and his beard and not the
+    #             shading of a cheek, or where a dot is nearer the part's edge than the second of
+    #             `edge`, in source pixels, and in full nearer than the first. There every dot is
+    #             drawn as it was, from `small` of its size at the feature's edge to all of it inside
     #   lenses    what is seen through his glasses, lens dots and face dots alike: strength as for
     #             skin, and a dot is drawn as wide as the first of `size` of its spacing where the
     #             photo is lightest and the second where it is darkest, so his eyes show
     #   frames    his glasses: face dots within `reach` of a lens where the photo is darker than
     #             `dark` are at full strength and as wide as `fit` of their spacing, so the frames
     #             close up into a line
-    #   hair      a stipple, dark but not solid, in which the curls show. New dots are set among
-    #             the ones it has until no place in it is further than `gap` from a dot. `tone` is
+    #   hair      a stipple of a middle tone, darker than his sweater and lighter than his trousers,
+    #             in which every dot shows and the curls with them. New dots are set among the
+    #             ones it has until no place in it is further than `gap` from a dot. `tone` is
     #             the range of the photo's shading, smoothed over `soft` pixels, that runs from a
     #             highlight on a curl to the shadow between two. `highlight` and `shadow`: a dot's
     #             strength there, and its width as a share of the way to its neighbours, so the
-    #             dots stand apart on a highlight and all but close up in shadow. No dot is wider
+    #             dots are small and pale on a highlight and stand close in shadow. No dot is wider
     #             than `dot`. `rim`: within the first of these, in source pixels, of the hair's edge
-    #             it is in shadow whatever the photo has, by up to the second right at the edge, so
-    #             its outline holds. `shut` closes the gaps between curls, a tuft smaller than
+    #             it is in shadow whatever the photo has, by up to the second right at the edge: a
+    #             row or two of darker dots, so its outline holds. `shut` closes the gaps between curls, a tuft smaller than
     #             `least` square pixels gets no fill, and nothing is set nearer the edge than `inset`
     #   contour   his outline, where his clothes meet the background: its strength, and its dots'
     #             width against the furniture's
@@ -463,13 +478,13 @@ DESK = {
         "skin": {"face": {"floor": 0.55, "gamma": 0.85, "size": 1.12, "fit": 1.0},
                  "hands": {"floor": 0.55, "gamma": 0.75, "size": 1.10, "fit": 0.95},
                  "neck": {"floor": 0.45, "gamma": 0.85, "size": 0.85, "fit": 0.70},
-                 "open": {"strength": (25, 75), "swell": 0.2, "fit": 0.70, "small": 0.6, "stray": 0.3,
-                          "face": {"features": (0.46, 0.64), "tone": (0.0, 0.45)},
-                          "hands": {"features": (0.50, 0.62), "edge": (0.9, 1.5), "tone": (0.0, 0.40)}}},
+                 "open": {"strength": (42, 58), "swell": 0.05, "fit": 0.70, "small": 0.6, "stray": 0.3,
+                          "face": {"features": (0.60, 0.76), "tone": (0.0, 0.45)},
+                          "hands": {"features": (0.62, 0.74), "edge": (0.9, 1.5), "tone": (0.0, 0.40)}}},
         "lenses": {"floor": 0.45, "gamma": 0.8, "size": (0.80, 1.20)},
         "frames": {"reach": 3.0, "dark": 0.24, "fit": 1.25, "most": 2.4},
         "hair": {"shut": 3.0, "least": 80.0, "inset": 0.8, "gap": 2.6, "soft": 1.0, "tone": (0.45, 1.0),
-                 "rim": (20.0, 0.85), "highlight": (0.72, 0.62), "shadow": (0.95, 0.87), "dot": 3.4},
+                 "rim": (7.0, 0.92), "highlight": (0.55, 0.48), "shadow": (0.92, 0.80), "dot": 3.4},
         "contour": {"strength": 0.98, "size": 1.10},
         "sweater": {"tone": (0.45, 0.95), "strength": (0.52, 0.84), "dot": 3.0, "swell": 0.16, "fit": 0.62, "apart": 0.98},
         "trousers": {"region": [(520, 556), (545, 566), (568, 575), (590, 578), (610, 568), (626, 553), (640, 540),
@@ -1383,18 +1398,6 @@ def fill_between(region: np.ndarray, held: np.ndarray, gap: float, S: int, iters
     return pts
 
 
-def evenly(region: np.ndarray, pitch: float, S: int, rng: np.random.Generator) -> np.ndarray:
-    """Points spread evenly over `region`, as far from each other as `pitch`, by the measure of
-    neighbours(). The first spread tells how many points that takes. Returns them in source pixels."""
-    weight = region.astype(np.float32)
-    count = int(round(float(weight.sum()) / (S * S) / (0.866 * pitch ** 2)))
-    pts = stipple(weight, count, S, rng)
-    if len(pts) > 4:
-        count = int(round(count * (float(np.median(neighbours(pts))) / pitch) ** 2))
-        pts = stipple(weight, count, S, rng)
-    return pts
-
-
 def nearest_spread(points: np.ndarray, ideal: np.ndarray, stray: float, passes: int = 4) -> np.ndarray:
     """Which of `points` to keep so that they are spread as `ideal` is: the one nearest each ideal
     place first. That alone leaves some too close and some too far apart, since the points are
@@ -1413,14 +1416,30 @@ def nearest_spread(points: np.ndarray, ideal: np.ndarray, stray: float, passes: 
     return np.unique(kept)
 
 
+def spread_of(points: np.ndarray, region: np.ndarray, density: float, stray: float, S: int, seed: int) -> np.ndarray:
+    """Which of `points` to draw so that `region` has `density` of them to a square source pixel,
+    evenly spread: the ones nearest to an even spread of that many. Two places in the spread can
+    fall to the same point, which leaves fewer than were wanted, so it is done again asking for
+    that many more. Returns their indices, sorted."""
+    wanted = float(region.sum()) / (S * S) * density
+    count = int(round(wanted))
+    for _ in range(3):
+        ideal = stipple(region.astype(np.float32), count, S, np.random.default_rng(seed))
+        chosen = nearest_spread(points, ideal, stray)
+        if abs(len(chosen) - wanted) <= 0.01 * wanted:
+            break
+        count = int(round(count * wanted / len(chosen)))
+    return chosen
+
+
 def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, tone: dict, lines: dict,
              cfg: dict, quiet: bool = False) -> dict:
     """How every point is drawn on the light theme, and the fill that only that theme shows.
 
     Until here a point's light strength and size are those of a plain positive of the photo, which
     leaves his grey sweater and his hair as a few faint dots between heavy outlines. This makes a
-    drawing of him instead, part by part, by cfg["paper"]: his hair a dark stipple in which the
-    curls show, his face, neck and hands one open skin tone with the features dark, his glasses'
+    drawing of him instead, part by part, by cfg["paper"]: his hair a stipple of a middle tone in
+    which the curls show, his face, neck and hands one open skin tone with the features dark, his glasses'
     frames closed up, his sweater an even field of mid-tone dots that deepen in the folds, his
     trousers dense and dark with the knees and folds lighter, his shoes a mid tone, and one dark
     line where his clothes meet the background. The furniture is drawn lightly: a thin pale outline
@@ -1444,7 +1463,8 @@ def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, to
     line, seam = kind == K_LINE, P["seam"]
     shoes_at = fill_holes(close_(poly(shape, cfg["shoe_region"], S) & (tone["lum"] > 0.5), 2 * S))
     trousers_at = poly(shape, t["trousers"]["region"], S) & ~shoes_at
-    neck = body & here(neck_skin(rgb, labels, cfg)) & ~line
+    neck_at = neck_skin(rgb, labels, cfg)
+    neck = body & here(neck_at) & ~line
     shoes = body & here(shoes_at)
     trousers = body & here(trousers_at) & ~shoes
     cloth = {"trousers": trousers & ~line & ~neck, "sweater": body & ~trousers & ~shoes & ~neck & ~line}
@@ -1476,21 +1496,29 @@ def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, to
 
     # His face and his hands, opened up to the stipple of his neck, so the three are one skin. The
     # dark theme has many more dots on them than his neck has. Here a share of them is drawn, the
-    # ones nearest to an even spread at the neck's spacing, at the size and the strengths of the
+    # ones nearest to an even spread as close as the neck's, at the size and the strength of the
     # neck's dots, and the rest are not seen. The features are the exception: where the photo is
-    # dark, every dot is drawn as it was, small, close and dark, so his brows, nose, mouth and beard,
-    # the edge of his face and the gaps between his fingers stay drawn in full. His glasses and what
-    # is seen through them are left as they are.
+    # darkest, every dot is drawn as it was, small, close and dark, so his brows, nostrils, lips and
+    # beard, the edge of his face and the gaps between his fingers stay drawn in full. The shading
+    # of his cheeks and his temple is not a feature. His glasses and what is seen through them are
+    # left as they are.
     rule = t["skin"]["open"]
-    pitch, dot = float(np.median(spacing[neck])), float(np.median(diam[neck]))
-    pale, deep = np.percentile(light[neck], rule["strength"])
+    pitch = float(np.median(spacing[neck]))
+    # The neck as one tone: how many dots it has to a square source pixel, the width of a dot with
+    # the area its dots have on average, and their strength, weighed by area. Skin drawn with these
+    # three is as dark as the neck is, taken as a whole.
+    density = float(neck.sum()) / (float(neck_at.sum()) / (S * S))
+    dot = float(np.sqrt(np.mean(np.square(diam[neck]))))
+    even = float((light[neck] * np.square(diam[neck])).sum() / np.square(diam[neck]).sum())
+    low, high = np.percentile(light[neck], rule["strength"])
+    pale, deep = even - (high - low) / 2.0, even + (high - low) / 2.0
     glasses = glass | P["in_lens"] | ((group == G["face"]) & here(frames))
     opened = {}
     for name in ("face", "hands"):
         own = rule[name]
         part = np.nonzero((group == G[name]) & ~glasses)[0]
-        ideal = evenly((labels == G[name]) & ~frames, pitch, S, np.random.default_rng(SEED + 30 + len(opened)))
-        chosen = nearest_spread(xy[part], ideal, rule["stray"] * pitch)
+        region = (labels == G[name]) & ~frames
+        chosen = spread_of(xy[part], region, density, rule["stray"] * pitch, S, SEED + 30 + len(opened))
         feature = smoothstep(*own["features"], was[part])
         if "edge" in own:
             inside = cv2.distanceTransform((labels == G[name]).astype(np.uint8), cv2.DIST_L2, 5) / S
@@ -1507,12 +1535,13 @@ def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, to
         light[part], diam[part] = fine_light, fine_diam
         drawn = feature > 0
         drawn[chosen] = False
-        opened[name] = (len(chosen), int(drawn.sum()), len(part), float(np.median(near)))
+        opened[name] = (len(chosen), int(drawn.sum()), len(part), float(np.median(near)),
+                        len(chosen) / (float(region.sum()) / (S * S)))
 
-    # Hair: a stipple of its own, dark and close, in which the curls show. The dots it has stay where
-    # they are, and new ones are set between them until none of it is bare. Where the photo has a
-    # highlight on a curl a dot is paler and smaller, and in the shadow between two curls the dots
-    # are dark and all but close up. A strand that lies apart from the mass keeps its tone.
+    # Hair: a stipple of its own, of a middle tone, in which the curls show. The dots it has stay
+    # where they are, and new ones are set between them until none of it is bare. Where the photo has
+    # a highlight on a curl a dot is paler and smaller, and in the shadow between two curls the dots
+    # are dark and stand close. A strand that lies apart from the mass keeps its tone.
     rule = t["hair"]
     region = close_(labels == G["hair"], int(round(rule["shut"] * S))) & ~np.isin(labels, [G["face"], G["lenses"]])
     region = drop_small(region, int(round(rule["least"] * S * S)))
@@ -1616,9 +1645,10 @@ def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, to
         print("  light theme: " + ", ".join(f"{name} {len(new[name]['xy'])}" for name in FILLS if name in new)
               + f" fill points; sweater {int(cloth['sweater'].sum())}, trousers {int(cloth['trousers'].sum())}, "
               + f"shoes {int((shoes & ~line).sum())}, frames {int(((group == G['face']) & here(frames)).sum())}")
-        print(f"  light theme: his neck's dots are {pitch:.2f} px apart and {dot:.2f} px wide, strength {pale:.2f} to {deep:.2f}; "
-              + "; ".join(f"{name} {spread} of {every} dots in the same spread, {apart:.2f} px apart, {fine} more in its features"
-                          for name, (spread, fine, every, apart) in opened.items()))
+        print(f"  light theme: his neck has {density * 100:.2f} dots to 100 square px, {pitch:.2f} px apart, {dot:.2f} px wide, "
+              f"strength {even:.2f}; drawn as it is, strength {pale:.2f} to {deep:.2f}: "
+              + "; ".join(f"{name} {spread} of {every} dots, {per * 100:.2f} to 100 square px, {apart:.2f} px apart, {fine} more in its features"
+                          for name, (spread, fine, every, apart, per) in opened.items()))
     return out
 
 
@@ -2446,9 +2476,10 @@ def screen_light(P: dict) -> tuple[np.ndarray, np.ndarray]:
     return light, rim
 
 
-def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.ndarray:
+def render(P: dict, width: int, theme: str, levels: dict | None = None, first: bool = False) -> np.ndarray:
     """Draw the points as antialiased discs, as the page draws them (see LIVE).
 
+    With `first` the monitor's light is the colour it has while the first panel is on.
     Returns straight-alpha RGBA float, 0..1.
     """
     if theme == "dark":
@@ -2490,7 +2521,7 @@ def render(P: dict, width: int, theme: str, levels: dict | None = None) -> np.nd
     if theme == "light":
         # On paper he is ink alone: the light colours only the things around him.
         t = np.where(np.isin(P["group"], [G[g] for g in LIVE["furniture"]])[:, None], t, 0.0)
-    colour = colour * (1.0 - t) + np.array(lv["colour"][theme], dtype=np.float64) / 255.0 * t
+    colour = colour * (1.0 - t) + np.array(lv["colour_first" if first else "colour"][theme], dtype=np.float64) / 255.0 * t
     if theme == "dark":
         room = 1.0 - strength
         strength = strength * (1.0 + (lv["lift"] * lit + lv["rim_lift"] * edge) * room)
@@ -2560,9 +2591,17 @@ def save_webp(path: Path, rgba: np.ndarray) -> None:
 STILLS = {"desk": 2880}
 
 
+def first_stills(name: str) -> dict:
+    """The stills of the first panel's light: for each theme whose light is another colour then, its file."""
+    lv = LIVE["light"]
+    return {theme: f"{name}-{theme}-first.webp" for theme in THEMES if lv["colour_first"][theme] != lv["colour"][theme]}
+
+
 def save_stills(name: str, P: dict) -> None:
     for theme in THEMES:
         save_webp(OUT_DIR / f"{name}-{theme}.webp", render(P, STILLS[name], theme, LIVE["levels"].get(name)))
+    for theme, file in first_stills(name).items():
+        save_webp(OUT_DIR / file, render(P, STILLS[name], theme, LIVE["levels"].get(name), first=True))
 
 
 # Images that get a cover, and its width in pixels. It is scaled up in the page, so it is small.
@@ -2705,7 +2744,7 @@ def main() -> None:
     if args.stills:
         for name in STILLS:
             save_stills(name, read_bin(OUT_DIR / f"{name}.bin"))
-            print(f"{name}: " + ", ".join(f"{name}-{theme}.webp" for theme in THEMES))
+            print(f"{name}: " + ", ".join([f"{name}-{theme}.webp" for theme in THEMES] + list(first_stills(name).values())))
         return
     path = OUT_DIR / "particles.json"
     if args.covers:
@@ -2789,6 +2828,7 @@ def main() -> None:
             "groupCounts": {g: c for g, c in counts.items() if c},
             "unseenOnDark": int((~seen).sum()),
             "stills": {t: f"{name}-{t}.webp" for t in THEMES},
+            "stillsFirst": first_stills(name),
             "cover": save_cover(name, P),
         }
         drawn = count - sum(counts[g] for g in FILLS)

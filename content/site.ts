@@ -375,11 +375,30 @@ export type MoreWorkCopy = {
   byline: Template;
 };
 
+/** A page that is not there. */
+export type MissingCopy = {
+  /** The page's title, and the small label over its heading. */
+  title: string;
+  eyebrow: string;
+  heading: string;
+  text: string;
+  /** The way home. */
+  home: Link;
+};
+
 export type Site = {
-  /** Live address, used for link previews. */
+  /** Live address, used for link previews, canonical addresses and the sitemap. No slash at its end. */
   url: string;
   name: string;
   role: string;
+  /** The home page's title, and what follows a page's own title on any other page. Takes {page}. */
+  title: string;
+  pageTitle: Template;
+  /** His profiles as search engines are told of them. */
+  sameAs: string[];
+  /** Read out in place of the picture a shared link shows. */
+  shareImage: string;
+  missing: MissingCopy;
   /** Under the role in the hero: its sentences, which a narrow line breaks between, not inside. */
   statement: string[];
   /** The page's meta description. */
@@ -415,6 +434,8 @@ export type Site = {
   nav: NavCopy;
 };
 
+/** The hero's tagline. It is the page's description too. */
+const tagline = "I build full-stack apps that stay correct when everyone clicks at once.";
 const github = "https://github.com/nikhilramakrishna3005";
 const email = "nikhilrk3005@gmail.com";
 
@@ -481,12 +502,27 @@ const fairShot: Researched = {
   },
 };
 
+/** Where the site is live. NEXT_PUBLIC_SITE_URL says, where the site is built for another address. */
+const liveUrl = "https://nikhil-ramakrishna-portfolio-phi.vercel.app";
+const url = (process.env.NEXT_PUBLIC_SITE_URL || liveUrl).replace(/\/+$/, "");
+
 export const site: Site = {
-  url: "https://nikhil-ramakrishna-portfolio-phi.vercel.app",
+  url,
   name: "Nikhil Rama Krishna",
   role: "Software Engineer",
-  statement: ["Full-stack apps that stay correct when everyone clicks at once.", "Faster with AI."],
-  description: "Full-stack software engineer in Arlington, Virginia, strongest on the backend. Open to relocating.",
+  title: "Nikhil Rama Krishna | Software Engineer",
+  pageTitle: "{page} | Nikhil Rama Krishna",
+  sameAs: [profiles.github.href, `${profiles.linkedin.href}/`],
+  shareImage: "Nikhil Rama Krishna, Software Engineer. A portrait drawn in square pixels.",
+  missing: {
+    title: "Page not found",
+    eyebrow: "404 / PAGE NOT FOUND",
+    heading: "Not here",
+    text: "This page does not exist, or it has moved.",
+    home: { label: "Back to home", href: pages.home },
+  },
+  statement: [tagline],
+  description: tagline,
   location: "Arlington, Virginia",
   availability: "Open to relocating",
   email: { label: email, href: `mailto:${email}` },
