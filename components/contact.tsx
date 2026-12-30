@@ -6,11 +6,12 @@ import { ids, site } from "@/content/site";
 
 /**
  * Contact, where the page ends: two words, the address with a button that copies it, three links,
- * and beside them an envelope opening on his portrait. Under a line, where he is and whose page
- * this is. Sizes and positions are set in app/globals.css under "Contact".
+ * and beside them an envelope opening on his portrait. Then a line of his own, in a serif, and
+ * under a rule, where he is and whose page this is. Sizes and positions are set in app/globals.css
+ * under "Contact".
  */
 export function Contact() {
-  const { eyebrow, heading, picture, links, profiles, place, open, rights, ...copy } = site.contact;
+  const { eyebrow, heading, picture, links, profiles, quote, place, open, rights, ...copy } = site.contact;
   const { email, resume } = site;
 
   return (
@@ -43,12 +44,20 @@ export function Contact() {
           </ul>
         </div>
 
-        <footer className="contact-foot">
-          <p>
-            {place} <span aria-hidden="true">·</span> {open}
-          </p>
-          <p>{rights}</p>
-        </footer>
+        {/* The quote stands over the rule of the last line, and is placed from it. */}
+        <div className="contact-end">
+          <blockquote className="contact-quote">
+            <p>
+              {quote.lead} <i>{quote.accent}</i>
+            </p>
+          </blockquote>
+          <footer className="contact-foot">
+            <p>
+              {place} <span aria-hidden="true">·</span> {open}
+            </p>
+            <p>{rights}</p>
+          </footer>
+        </div>
       </div>
     </section>
   );

@@ -17,7 +17,7 @@ There are two designed themes. Dark is the default, and the light theme is desig
 Dark, red and gold:
 
 - Near-black `#0A0607` with a deep red glow, off-white text `#F3ECE8`, red `#E5202E` for actions.
-- Gold `#E9C37B` is the token `--gold`. It is allowed only where the designs mark something in gold: a section label, a key number or a count, the focus ring, a glow, the light of his monitor while the second panel of "What I do" is on, and in the bar the resume link and the theme's pull cord. It is not a colour for headings or body text, and not a second action colour.
+- Gold `#E9C37B` is the token `--gold`. It is allowed only where the designs mark something in gold: a section label, a key number or a count, the focus ring, a glow, the light of his monitor while the second panel of "What I do" is on, the italic end of the quote in Contact, and in the bar the resume link and the theme's pull cord. It is not a colour for headings or body text, and not a second action colour.
 - Key numbers are red, from `--number`, unless the design sets that one in gold.
 - Violet `#B79CFF` is used only for his glasses lenses and for the focus ring in the hero.
 
@@ -25,15 +25,15 @@ Light, oat, forest and tomato:
 
 - Oat paper `#F2EBDC`, forest ink `#144333`, tomato `#F2462E` for actions.
 - No gold on paper: `--gold` is forest there, so what is gold on dark is forest on light. No violet either, apart from the hero's focus ring: his lenses are ink.
-- A deeper tomato, `#C0321C`, is the token `--action-deep`, on paper only. It is for small tomato text and for the fill of a tomato button with white words. Large type, his role, the particles and the glows keep `#F2462E`.
+- A deeper tomato, `#C0321C`, is the token `--action-deep`, on paper only. It is for small tomato text, the italic end of the quote in Contact, and the fill of a tomato button with white words. Large type, his role, the particles and the glows keep `#F2462E`.
 - Glows are tomato laid over the paper, never added light.
 
 Both themes:
 
-- Fonts: Archivo at its wide width for headings (`font-wide`), Hanken Grotesk for text, JetBrains Mono for small labels and counts (`font-mono`), and Playfair Display italic for one word on the whole site, "talk." in Contact (`font-serif`). Do not add another.
+- Fonts: Archivo at its wide width for headings (`font-wide`), Hanken Grotesk for text, JetBrains Mono for small labels and counts (`font-mono`), and Playfair Display italic for one word on the whole site, "talk." in Contact (`font-serif`). The quote in Contact and the charm's speech bubble are set in a serif the screen already has, Georgia or Times New Roman (`font-quote`), so no file is loaded for them. Do not add another.
 - Large type, generous space, precise alignment.
 - The page's glow is one background behind the whole page. Do not restart it per section or leave a hard edge between sections.
-- The keychain charm on the pull cord is approved artwork. It keeps its own colours in both themes, and only the shadow under it changes.
+- The keychain charm on the pull cord is approved artwork. It keeps its own colours in both themes, and only the shadow under it changes. Its speech bubble has colours of its own too: a dark fill with warm gold words on dark, ivory with forest words on paper.
 
 ## Page
 
@@ -45,7 +45,7 @@ The home page, in order. Every section after the hero has a numbered label over 
 - 03 / SELECTED PROJECTS, "More work": DialGuard, TapAct and NutriCart AI, each with a small demo, and "Now building" under them.
 - 04 / CAREER, "Experience": Mercedes-Benz R&D at length, with the SQL runtime picture, then the internships and the degrees.
 - 05 / TECHNICAL SKILLS, "Skills": the projects as a row of tabs over every skill in five columns.
-- 06 / CONTACT, "Let's talk.", gold label: the address, the links, and the envelope picture.
+- 06 / CONTACT, "Let's talk.", gold label: the address, the links, and the envelope picture. His quote stands centred just over the rule of the last line, "“Another day to be the best. Nothing less.”", with its last two words in italic. On a phone it is under the links.
 
 The full projects are on `/projects`. Any other address shows the 404 page: the site's look in both themes, the bar, and a link home.
 
@@ -54,7 +54,7 @@ Navigation is one glass bar fixed to the top of the screen. While any of the her
 - Opened out, after scrolling down about 36px: as wide as the screen, with his name, the sections, Projects and Resume. A red line slides under the section being read, and a thin line along its foot shows how far down the page is.
 - Drawn in, after scrolling up about 44px: a small capsule in the middle with "NRK" and a Menu button, which opens it out again.
 
-A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes, with a sun or a moon on it for the theme it changes to and a keychain charm on its end: a pull on the charm or the cord, a click, Enter or Space changes the theme, and the hero keeps its own switch. With the page at rest on a section's top, or held in "What I do", the charm never lies over a section's words, in either shape of the bar, and its lowest point is at least 16px above the words under it. That room comes from the space over each section's first line. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Opening the list moves focus to its first link, Tab stays inside it, and Escape closes it and returns focus to the button that opened it. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
+A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes, with a sun or a moon on it for the theme it changes to and a keychain charm on its end: a pull on the charm or the cord, a click, Enter or Space changes the theme, and the hero keeps its own switch. Each time the cord changes the theme, the charm says its line in a small speech bubble to its left, with a short tail pointing at it: it comes in after a moment, stays about three seconds and fades, and taking hold of the cord again puts it away at once. The hero's switch never shows it. The bubble is HTML, takes no pointer, follows the charm in both shapes of the bar and is smaller with the smaller charm, its words never under 14px. It stays on the screen, and never lies over the bar's links or the Menu button. It is read out once, politely. Its words are beside the charm in `content/site.ts`. With the page at rest on a section's top, or held in "What I do", the charm never lies over a section's words, in either shape of the bar, and its lowest point is at least 16px above the words under it. That room comes from the space over each section's first line. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Opening the list moves focus to its first link, Tab stays inside it, and Escape closes it and returns focus to the button that opened it. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
 
 From 760px wide, each section from Featured on is exactly one screen tall, and its first line starts under the bar opened out, with space between. Keep it so. On a phone they are taller, and Contact is never shorter than the screen.
 

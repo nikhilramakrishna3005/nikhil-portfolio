@@ -102,6 +102,8 @@ export type ContactCopy = {
   /** Names the list of links under the address, and gives the profiles in it. The resume follows them. */
   links: string;
   profiles: Link[];
+  /** His own line, set over the rule of the page's last line: how it begins, and how it ends, in italic. */
+  quote: { lead: string; accent: string };
   /** The page's last line: where he is, and whose page it is. */
   place: string;
   open: string;
@@ -119,7 +121,8 @@ export type BarLink = Link & { room?: "some" | "most"; work?: boolean };
  * The charm that hangs on the end of the pull cord: a keychain. Everything about the artwork that
  * the page and scripts/build_keychain.py need is here. To change the artwork, put the new file in
  * public/keychain as source.webp (or .png), run `npm run keychain`, and move the pivot if its ring
- * is somewhere else. Its natural size is measured by the script, not written here.
+ * is somewhere else. Its natural size is measured by the script, not written here. What it says
+ * when the cord is pulled is here too, so that a new charm can have words of its own.
  */
 export type Charm = {
   /** Where its files are, without their width and type: the script writes <src>-<width>.avif and .webp. */
@@ -135,6 +138,8 @@ export type Charm = {
    * `wide` is above 1350px, `mid` from 1000px to 1350px and `narrow` below 1000px.
    */
   art: { wide: [number, number]; mid: [number, number]; narrow: [number, number] };
+  /** What it says, in a speech bubble beside it, after a pull of the cord has changed the theme: two lines. */
+  says: [string, string];
 };
 
 export type NavCopy = {
@@ -945,6 +950,7 @@ export const site: Site = {
     failed: "Copying did not work here. Select the address instead.",
     links: "Elsewhere",
     profiles: [profiles.linkedin, profiles.github],
+    quote: { lead: "“Another day to be the best.", accent: "Nothing less.”" },
     place: "Arlington, VA",
     open: "Open to relocation",
     rights: "© 2026 Nikhil Rama Krishna",
@@ -960,6 +966,7 @@ export const site: Site = {
       pivot: { x: 50, y: 3.4 },
       scale: 0.5,
       art: { wide: [108, 76], mid: [88, 76], narrow: [70, 63] },
+      says: ["“I never go back on my word.", "That’s my ninja way.”"],
     },
     home: { label: "Home", href: pages.home },
     sections: [

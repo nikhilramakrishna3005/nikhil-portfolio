@@ -126,7 +126,7 @@ describe("the desk scene on the two themes", () => {
     assert.deepEqual(counts, desk.groupCounts);
   });
 
-  test("the fill comes last, fills his hair and his trousers, and is not there on the dark theme", () => {
+  test("the fill comes last, fills his hair and his trousers and draws his near arm, and is not there on the dark theme", () => {
     assert.deepEqual(rules.lightFill, { hairFill: "hair", bodyFill: "body" });
     const first = [...shape.group.keys()].find(isFill) ?? shape.count;
     assert.ok(first > 0 && first < shape.count);
@@ -144,6 +144,43 @@ describe("the desk scene on the two themes", () => {
       const own = box(name);
       assert.ok(own[0] >= left - 0.01 && own[1] >= top - 0.01 && own[2] <= right + 0.01 && own[3] <= bottom + 0.01, name);
     }
+  });
+
+  test("on paper his near arm is drawn: a line of his contour round it, and a sleeve a step darker than his chest", () => {
+    const within = (x: number, y: number, [left, top, right, bottom]: number[]) =>
+      x > left / cloud.width && x < right / cloud.width && y > top / cloud.height && y < bottom / cloud.height;
+    // Measured on the photo, in its pixels: the middle of the upper arm, and his chest beside it.
+    const sleeve = [560, 330, 625, 430];
+    const chest = [660, 300, 760, 410];
+    const ink = (name: string, place: number[]) => {
+      const found: number[] = [];
+      for (let i = 0; i < shape.count; i++) {
+        if (shape.group[i] === index(name) && within(shape.position[i * 3], shape.position[i * 3 + 1], place)) found.push(shape.look[i * 4 + 3]);
+      }
+      return found;
+    };
+    // The sweater's own dots are not drawn in the sleeve, on paper. The dark theme still has them.
+    const had = ink("body", sleeve);
+    assert.ok(had.length > 80 && most(had) === 0);
+    // The fill draws it instead: closer than his chest is dotted, and stronger.
+    const drawn = ink("bodyFill", sleeve);
+    const beside = ink("body", chest).filter((value) => value > 0);
+    const area = (place: number[]) => (place[2] - place[0]) * (place[3] - place[1]);
+    assert.ok(drawn.length / area(sleeve) > (beside.length / area(chest)) * 1.1);
+    assert.ok(mean(drawn) > mean(beside) + 0.04 && mean(drawn) < mean(beside) + 0.2);
+    // Its edges are lines of the fill at the strength of his outline, which the sweater's fill never has.
+    const outline = (name: string) => {
+      let count = 0;
+      for (let i = 0; i < shape.count; i++) if (shape.group[i] === index(name) && shape.look[i * 4 + 3] > 0.97) count++;
+      return count;
+    };
+    assert.ok(outline("bodyFill") > 150);
+    // The underside of his forearm lies along the desk's far edge. The desk's dots on that edge are not drawn
+    // there, and his contour is, dot for dot. One more of the desk's is left out, which a dot of his would touch.
+    const edge = [585, 480, 765, 506];
+    const unseen = ink("desk", edge).filter((value) => value === 0);
+    assert.ok(unseen.length > 40);
+    assert.ok(ink("bodyFill", edge).filter((value) => value > 0.97).length >= unseen.length - 1);
   });
 
   test("on paper he is ink alone: the screen's light colours only the things around him", () => {

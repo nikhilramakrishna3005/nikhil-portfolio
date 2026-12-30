@@ -154,6 +154,8 @@
   --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* One word on the whole site: the last of "Let's talk." */
   --font-serif: var(--font-playfair), Georgia, "Times New Roman", serif;
+  /* His own line in Contact, and what the charm says: a serif the screen already has, so no file is fetched for it. */
+  --font-quote: Georgia, "Times New Roman", serif;
 
   --text-display: clamp(3.875rem, 11vw, 10rem);
   --text-display--line-height: 0.92;
@@ -5424,12 +5426,42 @@
     stroke-width: 2;
   }
 
+  /* The quote and the last line under it. The rule between them is the last line's top edge. */
+  .contact-end {
+    width: 100%;
+  }
+
+  /*
+   * His own line, in the screen's serif, with its last two words in italic, a little larger and
+   * in gold. On paper there is no gold, and they are the deeper tomato. On a narrow screen it
+   * stands under the links, 36 pixels from them and 22 above the rule, and breaks into lines of
+   * about the same length. At 36 the section is still one screen on a phone 844 tall, in every
+   * browser: they do not agree to the pixel on how tall a line of it is.
+   */
+  .contact-quote {
+    margin-top: 0.75rem;
+    font-family: var(--font-quote);
+    font-size: clamp(1rem, 4.45vw, 1.4375rem);
+    line-height: normal;
+    text-wrap: balance;
+  }
+
+  .contact-quote i {
+    color: var(--gold);
+    font-size: 1.08em;
+    font-style: italic;
+  }
+
+  [data-theme="light"] .contact-quote i {
+    color: var(--action-deep);
+  }
+
   .contact-foot {
     display: grid;
     justify-items: center;
     gap: 0.75rem;
     width: 100%;
-    margin-top: 1rem;
+    margin-top: 1.375rem;
     padding-top: 1.25rem;
     border-top: 1px solid var(--rule);
     color: var(--soft);
@@ -5495,6 +5527,9 @@
   /* From 800px the words are on the left and the picture on the right, as designed. */
   @media (min-width: 800px) {
     .contact-sheet {
+      /* The quote's size, and how far its foot is over the rule: 1.66 and 1.6 hundredths of the screen's width. */
+      --quote-size: clamp(1rem, 1.66vw, 1.625rem);
+      --quote-gap: 1.6vw;
       position: relative;
       grid-template-columns: minmax(0, 1fr);
       justify-items: start;
@@ -5527,10 +5562,31 @@
       mask-image: none;
     }
 
+    /*
+     * The quote is one line across the middle of the page, as far over the rule as it is tall
+     * and no nearer. It is placed from the rule and takes no room of its own, so nothing else
+     * moves for it. The words beside the picture keep that much room clear above the rule.
+     */
+    .contact-end {
+      position: relative;
+      justify-self: stretch;
+    }
+
+    .contact-quote {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + var(--quote-gap));
+      left: 0;
+      margin: 0;
+      font-size: var(--quote-size);
+      text-align: center;
+      white-space: nowrap;
+    }
+
     .contact-text {
       justify-items: start;
       align-self: center;
-      padding-block: 2rem;
+      padding-block: max(2rem, var(--quote-gap) + 1.25 * var(--quote-size) + 0.75rem);
     }
 
     .contact-heading {
@@ -5576,6 +5632,8 @@
     }
 
     .contact-sheet {
+      --quote-size: calc(26.56 * var(--u));
+      --quote-gap: calc(25.6 * var(--u));
       display: block;
       height: calc(834 * var(--u));
       min-height: 0;
@@ -5645,11 +5703,16 @@
       line-height: calc(34 * var(--u));
     }
 
-    .contact-foot {
+    /* The last line is the sheet's last 90 units, and the quote ends 25.6 above its rule. */
+    .contact-end {
       position: absolute;
       right: 0;
       bottom: 0;
       left: 0;
+      width: auto;
+    }
+
+    .contact-foot {
       width: auto;
       height: calc(90 * var(--u));
       padding: 0;
@@ -6539,6 +6602,123 @@
     rotate: -4deg;
   }
 
+  /*
+   * What the charm says, once a pull of the cord has changed the theme: a small speech bubble to
+   * its left, with a short tail that points at it. ThemeCord puts it on the page for as long as
+   * it shows, and nothing in it takes the pointer. It is inside the cord, so the bar's edge
+   * carries it too, and it is placed from where the charm rests: its tail ends 4 pixels from the
+   * charm's side, half way down it. A pull does not move it.
+   *
+   * Its words are 18.5 pixels beside the charm at its full size, and everything in it is in ems.
+   * With a smaller charm it is smaller, by the same share, and under the small bar it is drawn
+   * smaller by a transform, as the charm is. Its words are never under 14 pixels.
+   */
+  .site-bar-bubble {
+    --bubble-fill: #1d1918;
+    --bubble-edge: rgb(236 198 128 / 0.31);
+    --bubble-ink: #f3cd8c;
+    --bubble-shadow: drop-shadow(0 3px 4.5px rgb(0 0 0 / 0.4));
+    --bubble-size: max(14, 18.5 * var(--art-open) / var(--art-wide));
+    position: absolute;
+    top: 0;
+    right: 24px;
+    transform-origin: 100% 50%;
+    translate: calc(-1 * (var(--art) * var(--charm-scale) * 0.5px + 4px)) calc(var(--cord-rest) + var(--charm-h) / 2 - 50%);
+    scale: max(14 / var(--bubble-size), var(--art) / var(--art-open));
+    color: var(--bubble-ink);
+    font-family: var(--font-quote);
+    font-size: calc(var(--bubble-size) * 1px);
+    font-style: italic;
+    font-weight: 400;
+    line-height: calc(21 / 18.5);
+    letter-spacing: 0;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* On paper: ivory, with forest words and a forest edge, and a fainter shadow. */
+  [data-theme="light"] .site-bar-bubble {
+    --bubble-fill: #fff9eb;
+    --bubble-edge: rgb(20 67 51 / 0.27);
+    --bubble-ink: var(--ink);
+    --bubble-shadow: drop-shadow(0 3px 4.5px rgb(26 50 24 / 0.07));
+  }
+
+  /* The bubble with its tail: what comes and goes. Where motion is not welcome it is there, and then it is not. */
+  .site-bar-bubble-body {
+    position: relative;
+    display: block;
+    padding-right: calc(9em / 18.5);
+    transform-origin: 100% 50%;
+    filter: var(--bubble-shadow);
+    animation: bubble-stays 3.4s both;
+  }
+
+  .site-bar-bubble-words {
+    display: block;
+    min-width: calc(249em / 18.5);
+    padding: calc(7em / 18.5) calc(9.5em / 18.5);
+    border: 1px solid var(--bubble-edge);
+    border-radius: calc(11em / 18.5);
+    background: var(--bubble-fill);
+  }
+
+  .site-bar-bubble-words span {
+    display: block;
+  }
+
+  /* The tail: 9 across and 10 down, over the bubble's edge where it joins. */
+  .site-bar-bubble-tail {
+    position: absolute;
+    top: calc(50% - 5em / 18.5);
+    right: 0;
+    width: calc(11em / 18.5);
+    height: calc(10em / 18.5);
+    overflow: visible;
+    fill: var(--bubble-fill);
+    stroke: none;
+  }
+
+  .site-bar-bubble-tail path + path {
+    fill: none;
+    stroke: var(--bubble-edge);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  @keyframes bubble-stays {
+    from,
+    to {
+      opacity: 1;
+    }
+  }
+
+  /*
+   * It waits 0.22s, comes in over the next 0.22s, from a little small and 3 pixels low, stays,
+   * and goes between 3.4s and 3.68s, 3 pixels up: the reference's times, each on its curve.
+   */
+  @keyframes bubble-says {
+    0%,
+    5.98% {
+      opacity: 0;
+      translate: 0 3px;
+      scale: 0.96;
+    }
+
+    11.96%,
+    92.39% {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+    }
+
+    100% {
+      opacity: 0;
+      translate: 0 -3px;
+      scale: 1;
+    }
+  }
+
   /* Through a change of theme the cord is shown as it is, not as a picture of what it was. */
   ::view-transition-group(theme-cord) {
     animation: none;
@@ -6685,6 +6865,17 @@
     /* Held, it tips. Let go, it swings back past straight and settles, as the reference's does. */
     .site-bar-cord-art {
       transition: rotate 0.5s cubic-bezier(0.22, 1.8, 0.5, 1);
+    }
+
+    /* The bubble keeps beside the charm while the bar changes shape, and changes size with it. */
+    .site-bar-bubble {
+      transition:
+        translate calc(460 * var(--ms)),
+        scale var(--morph-time) var(--morph);
+    }
+
+    .site-bar-bubble-body {
+      animation: bubble-says 3.68s var(--morph) both;
     }
   }
 

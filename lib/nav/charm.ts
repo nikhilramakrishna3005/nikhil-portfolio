@@ -28,6 +28,8 @@ export type CharmPicture = {
   width: number;
   height: number;
   alt: "";
+  /** What the charm says after a pull of the cord, in two lines. */
+  says: [string, string];
   /** The charm's sizes, for the stylesheet. Art sizes are plain numbers of pixels. */
   style: Record<`--${string}`, string>;
 };
@@ -54,6 +56,7 @@ export function charmPicture(charm: Charm, files: CharmFiles): CharmPicture {
     width,
     height: Math.round((width * files.height) / files.width),
     alt: charm.alt,
+    says: charm.says,
     style: {
       "--art-narrow": String(art.narrow[0]),
       "--art-narrow-shut": String(art.narrow[1]),

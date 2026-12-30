@@ -17,6 +17,8 @@ type Props = {
   shape: BarState;
   /** Told when the cord is taken hold of, and when it is let go. */
   onHold: (held: boolean) => void;
+  /** While this is so the charm says nothing: the list of links is open under the bar, where its bubble would lie. */
+  quiet: boolean;
 };
 
 /** A click that comes with letting the cord go is the same press, for this long, in ms. */
@@ -40,10 +42,17 @@ const SWAY_OVER = 1500;
  * the charm's sway when the bar changes shape. Held, the charm tips on its ring, which the
  * stylesheet does. Where motion is not welcome the cord still follows the hand, goes straight
  * back when let go, and the charm does not sway.
+ *
+ * Each time the cord changes the theme, the charm says its line: a speech bubble beside it, which
+ * the stylesheet brings in, holds and takes away again, and which is read out once. Taking hold
+ * of the cord again puts it away at once. It is only ever the cord that makes it speak.
  */
-export function ThemeCord({ labels, charm, shape, onHold }: Props) {
+export function ThemeCord({ labels, charm, shape, onHold, quiet }: Props) {
   const theme = useSyncExternalStore(subscribeToTheme, readTheme, () => defaultTheme);
   const [held, setHeld] = useState(false);
+  /** Which time the charm is speaking: each has a number, so the bubble starts afresh and is read out again. 0 while it is silent. */
+  const [saying, setSaying] = useState(0);
+  const said = useRef(0);
   const cord = useRef<HTMLButtonElement>(null);
   /** The cord below the cap, with the icon and the charm: what a pull moves. */
   const hang = useRef<HTMLSpanElement>(null);
@@ -128,7 +137,11 @@ export function ThemeCord({ labels, charm, shape, onHold }: Props) {
     frame.current = requestAnimationFrame(step);
   };
 
-  const change = () => switchTheme(otherTheme(readTheme()));
+  /** Changes the theme, and the charm says its line. */
+  const change = () => {
+    switchTheme(otherTheme(readTheme()));
+    if (!quiet) setSaying(++said.current);
+  };
 
   /** A press on the cord or on the charm: both are inside the button, and it takes hold for both. */
   const onDown = (event: PointerEvent<HTMLButtonElement>) => {
@@ -137,6 +150,7 @@ export function ThemeCord({ labels, charm, shape, onHold }: Props) {
     press.current = { id: event.pointerId, x: event.clientX, y: event.clientY, drag: 0 };
     samePress.current = 0;
     event.currentTarget.setPointerCapture(event.pointerId);
+    setSaying(0);
     setHeld(true);
     onHold(true);
   };
@@ -168,58 +182,87 @@ export function ThemeCord({ labels, charm, shape, onHold }: Props) {
     letGo(TUG);
   };
 
+  // The list of links has opened under the bar: the bubble would lie over it.
+  if (quiet && saying !== 0) setSaying(0);
+
   return (
-    <button
-      ref={cord}
-      type="button"
-      role="switch"
-      aria-checked={theme === "light"}
-      aria-label={theme === "dark" ? labels.toLight : labels.toDark}
-      className="site-bar-cord"
-      data-held={held || undefined}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={(event) => end(event, false)}
-      onPointerCancel={(event) => end(event, true)}
-      onLostPointerCapture={(event) => end(event, true)}
-      onClick={onClick}
-    >
-      <span className="site-bar-cord-run" aria-hidden="true">
-        <span className="site-bar-cord-rest">
-          <span ref={hang} className="site-bar-cord-hang">
-            <span className="site-bar-cord-line" />
-            <span className="site-bar-cord-icon">
-              <svg className="site-bar-cord-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <circle cx="12" cy="12" r="4.3" />
-                <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2M4.2 19.8l2.2-2.2M17.6 6.4l2.2-2.2" />
-              </svg>
-              <svg className="site-bar-cord-moon" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M21.4 14.2A9.9 9.9 0 0 1 9.8 2.6a9.6 9.6 0 1 0 11.6 11.6Z" />
-              </svg>
-            </span>
-            <span className="site-bar-cord-charm">
-              <span ref={pin} className="site-bar-cord-pin">
-                {/* One picture, in the files scripts/build_keychain.py makes: the browser takes the one for this screen, and the stylesheet sets how large it is drawn. */}
-                <picture>
-                  <source type="image/avif" srcSet={charm.avif} sizes={charm.sizes} />
-                  <img
-                    ref={art}
-                    className="site-bar-cord-art"
-                    src={charm.src}
-                    srcSet={charm.webp}
-                    sizes={charm.sizes}
-                    alt={charm.alt}
-                    width={charm.width}
-                    height={charm.height}
-                    decoding="async"
-                    draggable={false}
-                  />
-                </picture>
+    <>
+      <button
+        ref={cord}
+        type="button"
+        role="switch"
+        aria-checked={theme === "light"}
+        aria-label={theme === "dark" ? labels.toLight : labels.toDark}
+        className="site-bar-cord"
+        data-held={held || undefined}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={(event) => end(event, false)}
+        onPointerCancel={(event) => end(event, true)}
+        onLostPointerCapture={(event) => end(event, true)}
+        onClick={onClick}
+      >
+        <span className="site-bar-cord-run" aria-hidden="true">
+          <span className="site-bar-cord-rest">
+            <span ref={hang} className="site-bar-cord-hang">
+              <span className="site-bar-cord-line" />
+              <span className="site-bar-cord-icon">
+                <svg className="site-bar-cord-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <circle cx="12" cy="12" r="4.3" />
+                  <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2M4.2 19.8l2.2-2.2M17.6 6.4l2.2-2.2" />
+                </svg>
+                <svg className="site-bar-cord-moon" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M21.4 14.2A9.9 9.9 0 0 1 9.8 2.6a9.6 9.6 0 1 0 11.6 11.6Z" />
+                </svg>
+              </span>
+              <span className="site-bar-cord-charm">
+                <span ref={pin} className="site-bar-cord-pin">
+                  {/* One picture, in the files scripts/build_keychain.py makes: the browser takes the one for this screen, and the stylesheet sets how large it is drawn. */}
+                  <picture>
+                    <source type="image/avif" srcSet={charm.avif} sizes={charm.sizes} />
+                    <img
+                      ref={art}
+                      className="site-bar-cord-art"
+                      src={charm.src}
+                      srcSet={charm.webp}
+                      sizes={charm.sizes}
+                      alt={charm.alt}
+                      width={charm.width}
+                      height={charm.height}
+                      decoding="async"
+                      draggable={false}
+                    />
+                  </picture>
+                </span>
               </span>
             </span>
           </span>
         </span>
-      </span>
-    </button>
+        {saying !== 0 && (
+          <span
+            key={saying}
+            className="site-bar-bubble"
+            aria-hidden="true"
+            onAnimationEnd={() => setSaying((now) => (now === saying ? 0 : now))}
+          >
+            <span className="site-bar-bubble-body">
+              <span className="site-bar-bubble-words">
+                {charm.says.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </span>
+              <svg className="site-bar-bubble-tail" viewBox="-2 0 11 10">
+                <path d="M-2 0H0L9 5L0 10H-2Z" />
+                <path d="M0 0L9 5L0 10" />
+              </svg>
+            </span>
+          </span>
+        )}
+      </button>
+      {/* The same words, read out once each time it speaks. The switch's own name hides what is inside it from a screen reader. */}
+      <p role="status" className="sr-only">
+        {saying !== 0 && <span key={saying}>{charm.says.join(" ")}</span>}
+      </p>
+    </>
   );
 }

@@ -535,7 +535,7 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
             <span ref={progress} className="site-bar-progress" aria-hidden="true" />
           </nav>
           <div className="site-bar-seat">
-            <ThemeCord labels={theme} charm={charm} shape={state} onHold={(held) => (live.current.held = held)} />
+            <ThemeCord labels={theme} charm={charm} shape={state} onHold={(held) => (live.current.held = held)} quiet={listed} />
           </div>
         </div>
         {/* The same links, one under another, for a screen too narrow for the row. */}

@@ -63,6 +63,10 @@ describe("charmPicture", () => {
     assert.equal(picture.alt, "");
   });
 
+  test("carries what the charm says to the cord: two lines, as content/site.ts has them", () => {
+    assert.deepEqual(picture.says, ["“I never go back on my word.", "That’s my ninja way.”"]);
+  });
+
   test("hands the stylesheet the art sizes as plain numbers, the scale, the shape and the pivot", () => {
     assert.deepEqual(picture.style, {
       "--art-narrow": "70",

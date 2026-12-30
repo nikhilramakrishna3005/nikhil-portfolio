@@ -55,7 +55,9 @@ open skin tone with the features dark, his clothes even fields of dots, and the 
 His hair and his trousers need more dots for that than the dark theme has, so they get fill that
 only the light theme shows (FILLS). It comes after every other point in the file and has no
 strength on the dark theme, which draws exactly what it drew without it. His face and hands need
-fewer: the dots the light theme leaves out have no strength there.
+fewer: the dots the light theme leaves out have no strength there. His near arm, which the dark
+theme tells from his chest by shading alone, is drawn on paper: its edges in his contour and its
+sleeve a step darker, both as fill of his body, in place of the sweater's dots there (paper_arm).
 
 The hero's portrait is not made here. The page draws it in square pixels from
 lib/portrait/portrait-pixels.json, and those squares become this scene's points as it scrolls.
@@ -77,6 +79,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.interpolate import splev, splprep
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
@@ -92,9 +95,10 @@ NONE = 255
 # Index order inside the file: lenses first, then the rest of the head, then everything else.
 ORDER = ["lenses", "face", "hair", "hands", "keyboard", "body", "chair", "desk", "phone", "monitor"]
 # Fill that only the light theme shows: each of these groups, and the group it fills. On paper his
-# hair is a solid mass and his trousers are dense, which the points above are too few for. These
-# come after every one of them in the file and have no strength on the dark theme, so the points
-# the dark theme draws are the ones it always drew, in the order it always had them.
+# hair is a solid mass and his trousers are dense, which the points above are too few for, and his
+# near arm has lines and a sleeve of its own, which are the body's fill too. These come after
+# every one of them in the file and have no strength on the dark theme, so the points the dark
+# theme draws are the ones it always drew, in the order it always had them.
 FILLS = {"hairFill": "hair", "bodyFill": "body"}
 ALL_GROUPS = GROUPS + list(FILLS)
 GA = {name: i for i, name in enumerate(ALL_GROUPS)}
@@ -474,6 +478,36 @@ DESK = {
     #             `line`: the strength of an outline and its dots' width against his. `fill`: a fill
     #             dot's strength is what it had times the first, kept between the next two, and
     #             its width what it had times the last
+    #   arm       his near arm, which the sweater's even field would swallow: its edges drawn in his
+    #             contour, and the sleeve a step darker than his chest. All of it is the light
+    #             theme's alone (see paper_arm). The lines are measured from the photo:
+    #             `upper`    the upper edge of the sleeve, from his outline at the shoulder: the seam
+    #                        over the shoulder, the crease where the upper arm lies against his
+    #                        chest, the top of the forearm, the top of the cuff, and down the end of
+    #                        the cuff to the desk, clear of his hand, which has no line. It turns at
+    #                        `corners`: the crook of the arm, the cuff's seam and the end of the cuff
+    #             `elbow`    the back of the arm from where it leaves his outline, round the elbow
+    #                        to the desk's corner
+    #             `under`    the underside of the forearm lies along the far edge of the desk's top,
+    #                        from that corner to the end of the cuff. The desk's dots on this line
+    #                        are not drawn on paper: his contour is, through the same places
+    #             `cuff`     the seam where the cuff's ribbing begins, from the upper edge to the
+    #                        desk, at the strength `seam`
+    #             An end of a line is set on the dot nearest to it of the line it stops at, no
+    #             further away than `snap`, and has no dot of its own; nor is a dot set nearer than
+    #             `meet` spacings to a dot of that line. `smooth`: a line passes this near each of
+    #             its points, in source pixels.
+    #             The sleeve is the part of him these lines and his outline enclose. It is dotted
+    #             afresh, `denser` than his chest is, by this share more dots to an area; the dots
+    #             the sweater had there are not drawn on paper. A dot is `darker` than the sweater's
+    #             rule makes it, by this much strength, and `wider`, by this share. `band`: the
+    #             shade along the inside of the arm, where it lies over his body, which is the
+    #             upper edge from the seam's end at `from` to the cuff's seam. It reaches this far
+    #             into the sleeve, in source pixels, is this much stronger at the edge, and its
+    #             dots are this share closer there. `most`: no dot is stronger than this.
+    #             `mend`: beside the new lines his chest loses the dots that stood nearer than the
+    #             fill's margin. Within the first of these of a line, in source pixels, new ones
+    #             are set until no place is further than the second from a dot
     "paper": {
         "skin": {"face": {"floor": 0.55, "gamma": 0.85, "size": 1.12, "fit": 1.0},
                  "hands": {"floor": 0.55, "gamma": 0.75, "size": 1.10, "fit": 0.95},
@@ -493,6 +527,24 @@ DESK = {
                      "apart": 0.98, "gap": 3.9, "holes": 200.0},
         "shoes": {"strength": 0.55, "size": 1.0, "fit": 0.85, "seam": 0.80},
         "furniture": {"line": (0.55, 0.85), "fill": (0.45, 0.10, 0.30, 0.85)},
+        "arm": {
+            "upper": [(547.3, 315.5), (552.5, 308.3), (560, 300), (570, 294), (580, 292), (590, 292.6), (600, 296),
+                      (610, 302.5), (620, 312), (628.8, 323.8), (635, 333.8), (638.8, 342.5), (640.3, 351),
+                      (640.6, 360), (640, 370), (638.8, 380), (637.8, 390), (637.5, 400), (637, 410), (637.2, 420),
+                      (638.3, 427.2), (648, 430.2), (658, 433), (667, 432), (680, 433.6), (688.6, 435),
+                      (698.6, 433.6), (708.6, 431.4), (720, 430.6), (725.6, 432.4), (731.4, 436.6), (741, 437.3),
+                      (750, 437.4), (759.2, 436.5), (756, 444), (755, 448), (754.6, 452), (754.7, 456),
+                      (754.8, 460), (755.5, 464.5), (756.6, 469), (757.8, 474), (758.9, 479), (759.9, 484.2)],
+            "corners": [(638.3, 427.2), (725.6, 432.4), (759.2, 436.5)],
+            "elbow": [(541.9, 423.9), (545.6, 431), (548.6, 437), (550.6, 442), (552.4, 450), (555.6, 460),
+                      (558.9, 470), (563.9, 481), (568.9, 491.4), (573.6, 496.6), (579, 500), (584, 502), (589, 503)],
+            "under": [(589, 503), (597.5, 503.6), (599.4, 501.8), (759.9, 484.2)],
+            "cuff": [(725.6, 432.4), (721.6, 443), (720.2, 453), (720.5, 464), (722.3, 477), (723.3, 488.2)],
+            "snap": 3.0, "smooth": 0.5, "seam": 0.80, "meet": 0.95,
+            "denser": 0.30, "darker": 0.06, "wider": 0.06, "most": 0.92,
+            "band": {"from": (640.3, 351), "reach": 12.0, "darker": 0.16, "denser": 0.25},
+            "mend": (11.0, 5.0),
+        },
     },
     # Mask check: (part, kind, coordinates, minimum share that must be kept).
     "parts": [
@@ -1432,6 +1484,180 @@ def spread_of(points: np.ndarray, region: np.ndarray, density: float, stray: flo
     return chosen
 
 
+def curve_through(points, corners=(), smooth: float = 0.5) -> np.ndarray:
+    """A smooth line through measured points, as points FINE apart or less. It passes within about
+    `smooth` source pixels of each, and exactly through its two ends and through `corners`, which
+    are among the points and are where it may turn."""
+    points = np.asarray(points, dtype=np.float64)
+    turns = [i for i, point in enumerate(points) if any(np.allclose(point, c) for c in corners)]
+    cuts = sorted({0, len(points) - 1, *turns})
+    out = []
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        part = points[a:b + 1]
+        if len(part) > 3:
+            weight = np.ones(len(part))
+            weight[[0, -1]] = 1e3
+            spline, _ = splprep(part.T, w=weight, s=len(part) * smooth * smooth, k=3)
+            length = float(np.hypot(*np.diff(part, axis=0).T).sum())
+            fine = np.stack(splev(np.linspace(0.0, 1.0, 2 * int(np.ceil(length / FINE)) + 1), spline), axis=1)
+            fine[0], fine[-1] = part[0], part[-1]
+            part = fine
+        dense, _ = densify(part, False)
+        out.append(dense if not out else dense[1:])
+    return np.concatenate(out)
+
+
+def paper_arm(P: dict, light: np.ndarray, sweater: np.ndarray, sweater_at: np.ndarray, shading: np.ndarray,
+              labels: np.ndarray, lines: dict, cfg: dict) -> dict:
+    """His near arm on the light theme: its edges in his contour, and the sleeve a step darker.
+
+    On the dark theme the arm is told from his chest by the photo's shading alone. On paper the
+    sweater is an even field, and without a line the arm is lost in it. So its edges are drawn as
+    his outline is, in dots of the same strength, width and spacing: the upper edge of the sleeve
+    from the shoulder to the end of the cuff, the back of the arm round the elbow, the underside of
+    the forearm, which lies along the desk's far edge, and the seam of the cuff. The sleeve they
+    enclose is dotted afresh, a little closer than his chest, in dots a little wider and stronger,
+    with a soft shade along the inside of the arm where it lies over his body.
+
+    Nothing the dark theme reads is touched. The new lines and the sleeve's dots are points of the
+    body's fill, which only the light theme shows. What they replace is not drawn on paper: the
+    sweater's dots inside the sleeve and within the fill's margin of a new line, and the desk's
+    dots along the underside of the forearm. `light` is the strength every point has on paper so
+    far, `sweater` the points of his sweater's fill, `sweater_at` where the sweater is.
+
+    Returns the new points, and the points that are not drawn on paper."""
+    S, t, ln = cfg["scale"], cfg["paper"], cfg["lines"]
+    rule, cloth = t["arm"], t["sweater"]
+    shape = labels.shape
+    xy = np.stack([P["x"], P["y"]], axis=1).astype(np.float64)
+    group, kind = P["group"], P["kind"]
+    spacing, margin = ln["spacing"], ln["margin"] * ln["spacing"]
+    strong, wide = t["contour"]["strength"], ln["dot"] * t["contour"]["size"]
+    share = lambda v, lo, hi: np.clip((np.asarray(v, dtype=np.float64) - lo) / (hi - lo), 0.0, 1.0)
+
+    outline = np.flatnonzero((group == G["body"]) & (kind == K_LINE) & ~P["seam"])
+    desk = np.flatnonzero((group == G["desk"]) & (kind == K_EDGE))
+
+    def on(point, among):
+        """The dot of a line that an end stops at."""
+        far, j = cKDTree(xy[among]).query(point)
+        if far > rule["snap"]:
+            sys.exit(f"The arm: no dot of the line within {rule['snap']} px of {tuple(point)}. Measure it again.")
+        return xy[among[j]]
+
+    upper, elbow, seam = (np.array(rule[key], dtype=np.float64) for key in ("upper", "elbow", "cuff"))
+    upper[0], upper[-1] = on(upper[0], outline), on(upper[-1], desk)
+    elbow[0], elbow[-1] = on(elbow[0], outline), on(elbow[-1], desk)
+    seam[-1] = on(seam[-1], desk)
+    paths = []
+    for name, points, corners, tone in (("sleeve", upper, rule["corners"], None), ("elbow", elbow, (), None),
+                                        ("cuff", seam, (), rule["seam"])):
+        path = new_path(curve_through(points, corners, rule["smooth"]), False, "body", K_LINE, corners=corners,
+                        name=name, tone=tone, curved=True)
+        # Each end stops at a line that has a dot there already.
+        path["met"] = [True, True]
+        paths.append(path)
+
+    # The underside of the forearm: the desk's dots between the elbow's end and the cuff's.
+    under = np.array(rule["under"], dtype=np.float64)
+    under[0], under[-1] = elbow[-1], upper[-1]
+    along, _ = densify(under, False)
+    far, place = cKDTree(along).query(xy[desk])
+    below = desk[far <= 0.6][np.argsort(place[far <= 0.6])]
+    steps = np.hypot(*np.diff(xy[below], axis=0).T)
+    if len(below) < 3 or steps.min() < 0.8 * spacing or steps.max() > 1.2 * spacing:
+        sys.exit("The arm: the desk's edge under the forearm is not where it was measured. Measure it again.")
+
+    # Their dots. One that would crowd a dot of an older line, where the two meet, is left out.
+    older = cKDTree(lines["dots"]["xy"])
+    dots, tones = [xy[below]], [np.full(len(below), strong)]
+    for path in paths:
+        own, _, _ = dots_along(path, spacing, ln["even"])
+        own = own[older.query(own)[0] >= rule["meet"] * spacing]
+        dots.append(own)
+        tones.append(np.full(len(own), strong if path["tone"] is None else path["tone"]))
+    line_xy, line_light = np.concatenate(dots), np.concatenate(tones)
+    line_diam = np.where(line_light == strong, wide, ln["dot"])
+    closest = cKDTree(line_xy).query(line_xy, k=2)[0][:, 1]
+    hands = np.flatnonzero((group == G["hands"]) & (light > 0))
+    from_hands = cKDTree(xy[hands]).query(line_xy)[0]
+
+    # A dot of the furniture's lines that one of these would touch, as the page draws them, is not drawn.
+    rest = np.setdiff1d(np.flatnonzero((kind == K_EDGE) & (light > 0)), below)
+    touch = (wide + ln["dot"] * t["furniture"]["line"][1]) * LIVE["dot_scale"] / 2.0
+    crowded = rest[cKDTree(line_xy).query(xy[rest])[0] < touch]
+
+    # The sleeve: what the lines and his outline enclose.
+    back = np.array([[elbow[0][0] - 20.0, elbow[0][1]], [upper[0][0] - 20.0, upper[0][1]]])
+    ring = np.concatenate([paths[0]["points"], along[::-1], paths[1]["points"][::-1], back])
+    # The back of the sleeve is lit along its edge, and that strip is labelled as the chair it rests
+    # against (see body_region). It is his sleeve all the same, as far as his outline goes.
+    sleeve = poly(shape, [[tuple(point) for point in ring]], S) & (sweater_at | (lines["figure"] & (labels == G["chair"])))
+    every = paths + [new_path(along, False, "body", K_LINE, name="under")]
+    away = line_distance(every, shape, S)
+    clear = (lines["distance"] >= margin) & (away >= margin)
+
+    # How closely his chest is dotted.
+    chest = sweater & ~at(sleeve, xy, S)
+    density = float(chest.sum()) / (float((sweater_at & ~sleeve & (lines["distance"] >= margin)).sum()) / (S * S))
+
+    # The sweater's dots that are not drawn: the sleeve's, and those within the margin of a new line.
+    gone = np.flatnonzero(sweater & (at(sleeve, xy, S) | (at(away, xy, S) < margin)))
+
+    # The shade along the inside of the arm: from the end of the shoulder's seam to the cuff's seam.
+    band = rule["band"]
+    fine = paths[0]["points"]
+    first = int(np.argmin(np.hypot(*(fine - np.array(band["from"])).T)))
+    last = int(np.argmin(np.hypot(*(fine - np.array(rule["corners"][1])).T)))
+    inner = line_distance([new_path(fine[first:last + 1], False, "body", K_LINE)], shape, S)
+    shade_at = 1.0 - smoothstep(0.0, band["reach"], inner)
+
+    # The sleeve's own dots, spread evenly inside its lines, closer in the shade.
+    room = sleeve & clear
+    weight = np.where(room, 1.0 + band["denser"] * shade_at, 0.0).astype(np.float32)
+    count = int(round(float(weight.sum()) / (S * S) * density * (1.0 + rule["denser"])))
+    inside = stipple(weight, count, S, np.random.default_rng(SEED + 40), iters=24)
+
+    # His chest beside the new lines, where it lost dots: new ones, until it is as close as it was.
+    reach, gap = rule["mend"]
+    kept = np.setdiff1d(np.flatnonzero(sweater), gone)
+    held = np.concatenate([xy[kept], lines["dots"]["xy"], line_xy, inside])
+    beside = fill_between(sweater_at & ~sleeve & clear & (away < reach), held, gap, S)
+
+    # Their tone is the sweater's, by the photo's shading there. The sleeve's is a step darker, and
+    # darker again in the shade. No dot crowds a line or touches the next dot.
+    both = np.concatenate([inside, beside])
+    is_sleeve = np.arange(len(both)) < len(inside)
+    tones = q8(strength_for(sample(shading, both[:, 0], both[:, 1], S), "light"))
+    depth = share(tones, *cloth["tone"])
+    lo, hi = cloth["strength"]
+    shadow = sample(shade_at.astype(np.float32), both[:, 0], both[:, 1], S)
+    strength = lo + (hi - lo) * depth
+    strength = np.where(is_sleeve, np.minimum(strength + rule["darker"] + band["darker"] * shadow, rule["most"]), strength)
+    all_lines = np.concatenate([lines["dots"]["xy"], line_xy])
+    field = np.concatenate([both, xy[kept]])
+    near = neighbours(field, all_lines)[:len(both)]
+    nearest = cKDTree(field).query(both, k=2, workers=-1)[0][:, 1]
+    from_line = np.minimum(sample(lines["distance"].astype(np.float32), both[:, 0], both[:, 1], S),
+                           sample(away.astype(np.float32), both[:, 0], both[:, 1], S))
+    most = np.maximum(2.0 * (from_line - wide / 2.0 - ln["gap"] * spacing), 0.6)
+    size = cloth["dot"] * (1.0 + cloth["swell"] * (depth - 0.5)) * np.where(is_sleeve, 1.0 + rule["wider"], 1.0)
+    size = np.minimum(np.minimum(size, near * cloth["fit"]), np.minimum(nearest * cloth["apart"] / LIVE["dot_scale"], most))
+
+    return {
+        "xy": np.concatenate([line_xy, both]), "light": np.concatenate([line_light, strength]),
+        "diam": np.concatenate([line_diam, size]),
+        "unseen": np.concatenate([gone, below, crowded]),
+        "told": (f"his arm: {len(line_xy)} dots of line, {len(below)} of them the desk's edge under his forearm, "
+                 f"from one to the next {closest.min():.2f} px at the least, {from_hands.min():.2f} px from his hand; "
+                 f"sleeve {len(inside)} dots for the {int((sweater & at(sleeve, xy, S)).sum())} the sweater had there, "
+                 f"{len(beside)} more for the {len(gone) - int((sweater & at(sleeve, xy, S)).sum())} his chest lost beside the lines, "
+                 f"{len(crowded)} of the furniture's dots left out; his chest has {density * 100:.2f} dots to 100 square px, "
+                 f"the sleeve {len(inside) / (float(room.sum()) / (S * S)) * 100:.2f}; strength {strength[is_sleeve].mean():.2f} "
+                 f"against {light[kept].mean():.2f}, width {size[is_sleeve].mean():.2f} against {P['diam_light'][kept].mean():.2f}"),
+    }
+
+
 def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, tone: dict, lines: dict,
              cfg: dict, quiet: bool = False) -> dict:
     """How every point is drawn on the light theme, and the fill that only that theme shows.
@@ -1445,9 +1671,14 @@ def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, to
     line where his clothes meet the background. The furniture is drawn lightly: a thin pale outline
     and a few faint dots inside it.
 
+    His near arm is drawn last (paper_arm): its edges in his contour, and its sleeve a step darker
+    than his chest.
+
     No point moves and none of what the dark theme reads is touched: only `light` and `diam_light`
-    are set. A dot of his face or hands that this theme leaves out has no strength here. The fill is
-    added after every other point, in the groups of FILLS, with no strength on the dark theme."""
+    are set. A dot that this theme leaves out has no strength here: one of his face or hands, one of
+    his sweater where the sleeve is dotted afresh or a new line passes, one of the desk's edge
+    where the underside of his forearm is drawn along it. The fill is added after every other
+    point, in the groups of FILLS, with no strength on the dark theme."""
     S, t, ln = cfg["scale"], cfg["paper"], cfg["lines"]
     shape = labels.shape
     xy = np.stack([P["x"], P["y"]], axis=1)
@@ -1618,6 +1849,12 @@ def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, to
         if len(extra):
             new["bodyFill"] = {"xy": extra, "light": strength[n:], "diam": size[n:]}
 
+    # His near arm: its edges and its sleeve, which are fill, and what is not drawn in their place.
+    sweater_at = (labels == G["body"]) & lines["figure"] & ~trousers_at & ~shoes_at & ~neck_at
+    arm = paper_arm({**P, "diam_light": diam}, light, cloth["sweater"], sweater_at, shading, labels, lines, cfg)
+    light[arm["unseen"]] = 0.0
+    new["bodyFill"] = {key: np.concatenate([new["bodyFill"][key], arm[key]]) for key in ("xy", "light", "diam")}
+
     new["hairFill"] = hair_fill
 
     out = dict(P)
@@ -1649,6 +1886,7 @@ def on_paper(P: dict, rgb: np.ndarray, labels: np.ndarray, first: np.ndarray, to
               f"strength {even:.2f}; drawn as it is, strength {pale:.2f} to {deep:.2f}: "
               + "; ".join(f"{name} {spread} of {every} dots, {per * 100:.2f} to 100 square px, {apart:.2f} px apart, {fine} more in its features"
                           for name, (spread, fine, every, apart, per) in opened.items()))
+        print("  light theme: " + arm["told"])
     return out
 
 
@@ -2771,12 +3009,14 @@ def main() -> None:
             "inkSize": "Dot diameter on the light theme = inkSize / 255 * inkSizeMax * image height.",
             "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark "
                           "theme: such dots are dark hair and cloth, and the fill, which show on the light "
-                          "theme only.",
+                          "theme only: more dots for his hair and his trousers, and his near arm, which "
+                          "is its edges and its sleeve.",
             "ink": "Dot strength on the light theme, 0..255. The light theme is a drawing of its own and "
                    "not a negative: his hair is a dark stipple, his skin one open tone with the "
                    "features dark, his clothes even fields of dots, and the furniture is pale. 0 means "
                    "the dot is not seen on the light theme: such dots are skin of his face and hands, "
-                   "which that theme draws with fewer dots.",
+                   "which that theme draws with fewer dots, the sweater's dots where the fill draws his "
+                   "near arm, and the desk's along the underside of his forearm, where his contour is.",
             "lightFill": "Groups whose points only the light theme shows, and the group each one fills. "
                          "They come after every other point, with brightness 0.",
             "colour": "Dots are the theme's ink colour and lens dots are violet #B79CFF, with strength as "
