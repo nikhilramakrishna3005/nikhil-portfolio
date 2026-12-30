@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Arrow } from "@/components/arrow";
 import { CommandMenu } from "@/components/command-menu";
 import { SiteLink } from "@/components/site-link";
@@ -35,7 +35,7 @@ type Props = {
   menu: NavCopy["menu"];
   /** What the theme switch is called on each theme. */
   theme: NavCopy["theme"];
-  /** The charm on the theme's pull cord: its files, and its sizes for the stylesheet. */
+  /** The charm on the theme's pull cord. Its sizes for the stylesheet are set on the page, in app/layout.tsx. */
   charm: CharmPicture;
   /** The address the menu copies. */
   email: string;
@@ -459,8 +459,6 @@ export function SiteBar({ page, label, top, monogram, links, menu, theme, charm,
         inert={!shown}
         data-state={state}
         data-listed={listed}
-        // The charm's sizes, which the row's end and the cord's place are worked out from.
-        style={charm.style as CSSProperties}
         onPointerEnter={() => (live.current.over = true)}
         onPointerLeave={() => (live.current.over = false)}
         onFocus={readFocus}

@@ -58,7 +58,7 @@
     "size": "Dot diameter on the dark theme = size / 255 * sizeMax * image height.",
     "inkSize": "Dot diameter on the light theme = inkSize / 255 * inkSizeMax * image height.",
     "brightness": "Dot strength on the dark theme, 0..255. 0 means the dot is not seen on the dark theme: such dots are dark hair and cloth, and the fill, which show on the light theme only.",
-    "ink": "Dot strength on the light theme, 0..255. The light theme is a drawing of its own and not a negative: his hair is solid, his skin a mid tone, his clothes even fields of dots, and the furniture is pale.",
+    "ink": "Dot strength on the light theme, 0..255. The light theme is a drawing of its own and not a negative: his hair is a dark stipple, his skin one open tone with the features dark, his clothes even fields of dots, and the furniture is pale. 0 means the dot is not seen on the light theme: such dots are skin of his face and hands, which that theme draws with fewer dots.",
     "lightFill": "Groups whose points only the light theme shows, and the group each one fills. They come after every other point, with brightness 0.",
     "colour": "Dots are the theme's ink colour and lens dots are violet #B79CFF, with strength as alpha. On the light theme a lens dot is mix(violet, ink, t) with t = minShade + (1 - minShade) * s ^ shadeGamma, at alpha minAlpha + (1 - minAlpha) * s, where s is its ink strength; see lensLight.",
     "depth": "-127..127, nearer is larger. Made up for parallax, not measured.",
@@ -78,7 +78,7 @@
   "images": {
     "desk": {
       "file": "desk.bin",
-      "count": 23597,
+      "count": 21021,
       "width": 1536,
       "height": 1024,
       "sizeMax": 0.0044921875,
@@ -89,16 +89,16 @@
         0.8627,
         0.985
       ],
-      "bytes": 236004,
+      "bytes": 210244,
       "offsets": {
         "x": 32,
-        "y": 47226,
-        "size": 94420,
-        "brightness": 118017,
-        "ink": 141614,
-        "depth": 165211,
-        "group": 188808,
-        "inkSize": 212405
+        "y": 42074,
+        "size": 84116,
+        "brightness": 105137,
+        "ink": 126158,
+        "depth": 147179,
+        "group": 168200,
+        "inkSize": 189221
       },
       "groupCounts": {
         "face": 4348,
@@ -111,10 +111,10 @@
         "keyboard": 355,
         "phone": 209,
         "monitor": 713,
-        "hairFill": 3417,
+        "hairFill": 841,
         "bodyFill": 2148
       },
-      "unseenOnDark": 5793,
+      "unseenOnDark": 3217,
       "stills": {
         "dark": "desk-dark.webp",
         "light": "desk-light.webp"

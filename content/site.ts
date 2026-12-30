@@ -298,13 +298,6 @@ export type SeatsCopy = {
   kinds: { people: string; bots: string };
   /** How many slots are filled. Takes {count}. */
   filled: Template;
-  /** The one button that holds the run and lets it go on, and what it says once the run is over. */
-  pause: string;
-  play: string;
-  done: string;
-  replay: string;
-  /** Read out for each rule once a run the visitor started has finished. Takes {rule}, {people} and {bots}. */
-  report: Template;
 };
 
 /** A result as a change from one figure to another, with a sentence under it. `figures` are the sentence's key numbers. */
@@ -547,11 +540,6 @@ export const site: Site = {
       ],
       kinds: { people: "people", bots: "bots" },
       filled: "{count} / 40 filled",
-      pause: "Pause",
-      play: "Play",
-      done: "Done",
-      replay: "Replay",
-      report: "{rule}: {people} people and {bots} bots.",
     },
     research: {
       label: "RESEARCH / SEPARATE SIMULATION",
@@ -572,7 +560,7 @@ export const site: Site = {
       summary: "How to read the results",
       to: "to",
       text: [
-        "The two panels replay the same 200 simulated applicants. Each dot on the left represents an entry. The first rule awards the 40 slots to the fastest arrivals. FairShot randomly selects 40 entries without replacement. Replay uses the same arrivals and draw so you can follow individual changes.",
+        "The two panels replay the same 200 simulated applicants. Each dot on the left represents an entry. The first rule awards the 40 slots to the fastest arrivals. FairShot randomly selects 40 entries without replacement. Every loop uses the same arrivals and draw so you can follow individual changes.",
         "The live counts show who got a slot in this example. The percentages below the demo come from a separate study and measure the fraction of human applicants who booked successfully.",
       ],
     },

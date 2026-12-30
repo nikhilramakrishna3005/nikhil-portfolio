@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 import {
   ageAt,
   BOT_EVERY,
+  CLEAR,
+  clearedAt,
   CROSSING,
   ENTRIES,
   entries,
@@ -11,7 +13,9 @@ import {
   GATE,
   GATE_X,
   GLOW,
+  HOLD,
   LENGTH,
+  LOOP,
   ordered,
   orders,
   outcome,
@@ -23,6 +27,7 @@ import {
   SLOTS,
   slotSpot,
   tallyAt,
+  turned,
   type Entry,
 } from "./simulate.ts";
 
@@ -178,6 +183,60 @@ describe("the run's clock", () => {
     assert.ok(near(SETTLED, FIRST + (SLOTS - 1) * EVERY + CROSSING + GLOW));
     assert.ok(SETTLED > LENGTH && SETTLED < LENGTH + GLOW);
     assert.ok(ageAt(SLOTS - 1, SETTLED) - CROSSING >= GLOW - 1e-9);
+  });
+});
+
+describe("the loop", () => {
+  test("holds the finished run for 3 seconds, clears over 0.6, and is 9.2 seconds a turn", () => {
+    assert.equal(HOLD, 3);
+    assert.equal(CLEAR, 0.6);
+    assert.ok(near(LOOP, LENGTH + HOLD + CLEAR));
+    assert.ok(near(LOOP, 9.2));
+  });
+
+  test("leaves the picture alone through the run and the hold, the last glow included", () => {
+    for (const time of [0, FIRST, 3, LENGTH, SETTLED, LENGTH + HOLD - 0.001, LENGTH + HOLD]) assert.equal(clearedAt(time), 0);
+    assert.ok(SETTLED < LENGTH + HOLD);
+  });
+
+  test("clears steadily, starting and ending gently, and is all cleared as the loop ends", () => {
+    const from = LENGTH + HOLD;
+    let last = 0;
+    for (let step = 1; step <= 60; step++) {
+      const cleared = clearedAt(from + (CLEAR * step) / 60);
+      assert.ok(cleared > last && cleared <= 1);
+      last = cleared;
+    }
+    assert.ok(near(clearedAt(from + CLEAR / 2), 0.5));
+    assert.ok(clearedAt(from + CLEAR * 0.05) < 0.01);
+    assert.ok(clearedAt(from + CLEAR * 0.95) > 0.99);
+    assert.equal(clearedAt(LOOP), 1);
+  });
+
+  test("keeps the final counts until the loop ends, and starts the next turn from nothing", () => {
+    const [served, drawn] = orders();
+    for (const order of [served, drawn]) {
+      assert.deepEqual(tallyAt(order, LENGTH + HOLD), outcome(order));
+      assert.deepEqual(tallyAt(order, LOOP - 0.001), outcome(order));
+      assert.deepEqual(tallyAt(order, turned(LOOP - 0.001, 0.002)), { people: 0, bots: 0 });
+    }
+  });
+
+  test("ends a turn with everyone where the next one begins", () => {
+    // At the start of a turn nobody has left, and the first entry has a moment before it sets off.
+    const start = turned(LOOP - 0.01, 0.016);
+    assert.ok(start >= 0 && start < FIRST);
+    for (let place = 0; place < ENTRIES; place++) assert.equal(progressAt(place, start), 0);
+    assert.equal(clearedAt(start), 0);
+  });
+
+  test("moves the clock on by what has passed, and carries what is left over into the next turn", () => {
+    assert.equal(turned(1, 0.5), 1.5);
+    assert.equal(turned(1, 0), 1);
+    assert.equal(turned(1, -1), 1);
+    assert.ok(near(turned(LOOP - 0.01, 0.03), 0.02));
+    assert.ok(near(turned(0, LOOP), 0));
+    assert.ok(turned(LOOP - 0.001, 0.0005) < LOOP);
   });
 });
 

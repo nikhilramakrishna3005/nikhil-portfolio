@@ -14,9 +14,10 @@ type Props = { copy: SeatsCopy };
  * canvases, drawn by lib/seats/board.ts from the simulation in lib/seats/simulate.ts. Every word
  * and number around them is the page's own text.
  *
- * It starts the first time enough of it is in view and plays once. Pause holds it and Play goes
- * on, the same button says Done once it is over, and Replay starts it again with the same entries.
- * A run the visitor started is read out when it ends. Where motion is not welcome it stands on its
+ * It has nothing to press. It starts the first time enough of it is in view and then loops: the
+ * run plays, its last frame is held with the final counts, the picture clears and the counts go
+ * back to nothing, and it plays again with the same entries. It waits while it is off screen or
+ * the tab is hidden, and goes on from where it was. Where motion is not welcome it stands on its
  * finished frame.
  *
  * Sizes and positions are set in app/globals.css under "Featured project".
@@ -26,7 +27,6 @@ export function SeatsDemo({ copy }: Props) {
   const ui = useSyncExternalStore(run.subscribe, run.snapshot, run.snapshot);
   const served = usePicture(run.panels[0]);
   const drawn = usePicture(run.panels[1]);
-  const done = ui.state === "done";
 
   return (
     <div className="fs-demo" data-state={ui.state}>
@@ -38,17 +38,6 @@ export function SeatsDemo({ copy }: Props) {
             <li data-kind="bots">{copy.legend.bots}</li>
           </ul>
           <p className="fs-slots">{copy.legend.slots}</p>
-        </div>
-        <div className="fs-controls">
-          <button type="button" disabled={done} onClick={() => run.toggle()}>
-            {done ? copy.done : ui.state === "paused" ? copy.play : copy.pause}
-          </button>
-          <button type="button" className="fs-replay" onClick={() => run.replay()}>
-            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
-              <path d="M13.3 8a5.3 5.3 0 1 1-1.7-3.9M13.4 1.9v2.6h-2.6" />
-            </svg>
-            {copy.replay}
-          </button>
         </div>
       </div>
 
@@ -73,13 +62,6 @@ export function SeatsDemo({ copy }: Props) {
           </article>
         ))}
       </div>
-
-      <output className="sr-only" aria-live="polite">
-        {ui.report &&
-          copy.panels
-            .map((panel, rule) => fill(copy.report, { rule: panel.name, people: ui.people[rule], bots: ui.bots[rule] }))
-            .join(" ")}
-      </output>
     </div>
   );
 }

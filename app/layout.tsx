@@ -1,9 +1,12 @@
+import type { CSSProperties } from "react";
 import type { Metadata, Viewport } from "next";
 import { Archivo, Hanken_Grotesk, JetBrains_Mono, Playfair_Display } from "next/font/google";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import { site } from "@/content/site";
+import { charmPicture } from "@/lib/nav/charm";
 import { fieldScript } from "@/lib/particles/support";
 import { defaultTheme, themeScript } from "@/lib/theme";
+import charmFiles from "@/public/keychain/charm.json";
 import "./globals.css";
 
 const archivo = Archivo({
@@ -55,11 +58,19 @@ export const viewport: Viewport = {
   colorScheme: "dark light",
 };
 
+/*
+ * The sizes of the charm on the bar's pull cord, for the stylesheet. They are set on the page and
+ * not on the bar, because the sections read them too: the words under the bar drawn in start below
+ * where the charm hangs.
+ */
+const charmSizes = charmPicture(site.nav.charm, charmFiles).style as CSSProperties;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       data-theme={defaultTheme}
+      style={charmSizes}
       className={`${archivo.variable} ${hanken.variable} ${jetbrains.variable} ${playfair.variable} antialiased`}
       suppressHydrationWarning
     >

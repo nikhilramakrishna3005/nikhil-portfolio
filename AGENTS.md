@@ -54,7 +54,7 @@ Navigation is one glass bar fixed to the top of the screen. While any of the her
 - Opened out, after scrolling down about 36px: as wide as the screen, with his name, the sections, Projects and Resume. A red line slides under the section being read, and a thin line along its foot shows how far down the page is.
 - Drawn in, after scrolling up about 44px: a small capsule in the middle with "NRK" and a Menu button, which opens it out again.
 
-A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes, with a sun or a moon on it for the theme it changes to and a keychain charm on its end: a pull on the charm or the cord, a click, Enter or Space changes the theme, and the hero keeps its own switch. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
+A link to a place on the page opens it out and keeps it so until the page arrives. It also keeps its shape while the pointer or the keyboard is in it. The theme's pull cord hangs from its right edge in both shapes, with a sun or a moon on it for the theme it changes to and a keychain charm on its end: a pull on the charm or the cord, a click, Enter or Space changes the theme, and the hero keeps its own switch. With the page at rest on a section's top, or held in "What I do", the charm never lies over a section's words, in either shape of the bar. Below 1000px the links are in a list that the hamburger opens, and Menu opens it too. Cmd+K, or Ctrl+K, opens a menu to jump anywhere. On wide screens the GitHub and LinkedIn icons stay at the foot of the screen on the left.
 
 From 760px wide, each section from Featured on is exactly one screen tall, and its first line starts under the bar opened out, with space between. Keep it so. On a phone they are taller, and Contact is never shorter than the screen.
 
@@ -64,13 +64,13 @@ When a scroll with the wheel or a finger ends within about 22% of a screen of a 
 
 The pictures run by themselves and have no visible controls. A demo or an animation loops for as long as it is on screen, with no Play, Pause, Replay or slider beside it.
 
+- FairShot's demo has nothing to press. It shows both rules side by side and starts the first time it is scrolled to. Then it loops: the run of 5.6 seconds, about 3 seconds on its finished frame with the final counts, a short fade back to how it began, and the run again with the counts at 0. It waits while it is off screen or the tab is hidden, and goes on from where it was.
 - The SQL runtime picture in Experience and the envelope in Contact loop with nothing to press.
 - Skills has nothing to press either. Pointing at a project's tab, or moving to it with the keyboard, shows that project's skills. Pointing at a skill shows only that skill and the tabs of the projects that used it. A tap does the same on a touch screen, and a tap beside them lets go. Left alone, it shows each project in turn, every 4 seconds.
 - In "What I do" the two panels take turns. Pointing at a panel holds it and pressing it keeps it. The panel has no button drawn on it.
 
-The exceptions, and the only ones:
+The exception, and the only one:
 
-- FairShot's demo keeps Pause, which turns to Play and to a disabled "Done" at the end, and Replay. It shows both rules side by side, starts the first time it is scrolled to, and runs once.
 - Each More Work demo keeps its one action button. The three loop by themselves, and More Work has no Pause.
 
 Where motion is not welcome, each picture stands still on its finished frame, and nothing takes turns.

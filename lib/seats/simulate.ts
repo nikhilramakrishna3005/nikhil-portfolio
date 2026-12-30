@@ -10,9 +10,9 @@
  * time, the first forty of that order cross a gate to a slot.
  *
  * Everything here is worked out from the seed alone: no clock, no Math.random, nothing kept between
- * calls. The same seed always gives the same crowd, the same draw and the same run, so Replay shows
- * the same entries again. The speeds are made up to show the idea. They are not measurements, and
- * the outcome is not a FairShot research result.
+ * calls. The same seed always gives the same crowd, the same draw and the same run, so every turn
+ * of the loop shows the same entries again. The speeds are made up to show the idea. They are not
+ * measurements, and the outcome is not a FairShot research result.
  *
  * This file has no imports and only type syntax that can be stripped, so Node can run its tests as is.
  */
@@ -39,6 +39,14 @@ export const GLOW = 0.33;
 export const LENGTH = 5.6;
 /** The last slot's glow has gone: from here on the picture stands still. */
 export const SETTLED = FIRST + (SLOTS - 1) * EVERY + CROSSING + GLOW;
+/*
+ * The demo loops. Once the run is done its last frame is held for HOLD, with the final counts.
+ * Then, over CLEAR, the slots empty and the forty who left are back in the crowd, so the picture
+ * ends as it began, and the run starts again from 0. LOOP is one whole turn.
+ */
+export const HOLD = 3;
+export const CLEAR = 0.6;
+export const LOOP = LENGTH + HOLD + CLEAR;
 
 /*
  * The picture, in its own units: a sheet 650 by 176. The crowd stands on the left, twenty to a
@@ -122,6 +130,20 @@ export function ageAt(place: number, time: number): number {
  */
 export function progressAt(place: number, time: number): number {
   return place >= SLOTS ? 0 : clamp(ageAt(place, time) / CROSSING);
+}
+
+/**
+ * How far the picture has gone back to how it began, 0 to 1: nothing through the run and the hold,
+ * then eased to all of it by the end of the loop.
+ */
+export function clearedAt(time: number): number {
+  return ease((time - LENGTH - HOLD) / CLEAR);
+}
+
+/** The loop's clock `dt` seconds on from `time`. Past the end of the loop it is that far into the next turn. */
+export function turned(time: number, dt: number): number {
+  const next = time + Math.max(0, dt);
+  return next >= LOOP ? next % LOOP : next;
 }
 
 export type Point = { x: number; y: number };

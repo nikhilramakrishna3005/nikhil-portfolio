@@ -186,6 +186,28 @@
     /* How tall the bar is when it is opened out. What must never lie under it starts below this. */
     --bar-tall: 62px;
     /*
+     * Drawn in, the bar is a capsule in the middle of the screen, and the charm on its cord hangs
+     * under it, over the page. These are how wide the capsule is and how far under the top of the
+     * screen it floats, where in it the cord starts, down and in from its right edge, how long the
+     * cord hangs at rest, and the charm's art size there. The charm's own sizes are set on the
+     * page from content/site.ts.
+     *
+     * --charm-foot is where that puts the charm's foot, from the top of the screen, and
+     * --charm-out its near edge, from the middle of the screen. Words that stand under the
+     * capsule while the page is at rest start below the one or end before the other.
+     */
+    --shut-w: 242px;
+    --shut-top: 10px;
+    --shut-cord-top: 24px;
+    --shut-cord-right: 5px;
+    --shut-cord-rest: 36px;
+    --shut-art: var(--art-narrow-shut);
+    --charm-foot: calc(
+      var(--shut-top) + env(safe-area-inset-top, 0px) + var(--shut-cord-top) + var(--shut-cord-rest) + var(--shut-art) *
+        var(--charm-scale) * var(--charm-ratio) * 1px
+    );
+    --charm-out: calc(var(--shut-w) / 2 - var(--shut-cord-right) - 24px - var(--shut-art) * var(--charm-scale) * 0.5px);
+    /*
      * The sections under the hero were designed on a screen 1600 by 900, and are laid out in that
      * screen's units: --u is one of them. It grows with the screen until either side of the design
      * is full, so a whole section always fits a wide screen. --page-side is the room left over on
@@ -215,10 +237,22 @@
     --rail: 0px;
   }
 
-  /* From here the links stand in the bar, and it is its full height. */
+  /* From here the links stand in the bar, and it is its full height. The capsule is its full size too. */
   @media (min-width: 1000px) {
     :root {
       --bar-tall: 72px;
+      --shut-w: 258px;
+      --shut-top: 20px;
+      --shut-cord-top: 26px;
+      --shut-cord-right: 11px;
+      --shut-cord-rest: 38px;
+      --shut-art: var(--art-mid-shut);
+    }
+  }
+
+  @media (min-width: 1351px) {
+    :root {
+      --shut-art: var(--art-wide-shut);
     }
   }
 
@@ -1236,15 +1270,25 @@
   /*
    * The label and the heading start under the bar, which comes on to the screen as this section
    * reaches the top of it: the label's top is 6 pixels below the bar's foot.
+   *
+   * The heading is held under the bar for as long as the section is, so the charm on the bar's cord
+   * hangs in front of its line. It ends 6 pixels before the charm does under the bar drawn in,
+   * which is the nearer of the charm's two places: --clear is the width that leaves it. --was is
+   * the heading's size at the full width of the screen. The block stays as tall as it is with
+   * that one, so the picture under it stands where it stood.
    */
   .what-back {
-    padding: calc(var(--bar-tall) + env(safe-area-inset-top, 0px) + 0.375rem) var(--gutter) 0.5rem;
+    /* Width of the heading on one line in em, measured from Archivo at this width and weight. */
+    --line: 5.31;
+    --was: min((100cqw - 2 * var(--gutter)) / var(--line), 15cqh, 10rem);
+    --clear: calc(50cqw + var(--charm-out) - 6px - var(--gutter));
+    --size: min(var(--was), var(--clear) / var(--line));
+    padding: calc(var(--bar-tall) + env(safe-area-inset-top, 0px) + 0.375rem) var(--gutter) calc(0.5rem + 0.9 * (var(--was) - var(--size)));
   }
 
   .what-heading {
-    /* Width of the heading on one line in em, measured from Archivo at this width and weight. */
-    --fit: 5.31;
-    font-size: min((100cqw - 2 * var(--gutter)) / var(--fit), 15cqh, 10rem);
+    --fit: var(--line);
+    font-size: var(--size);
     line-height: 0.9;
     white-space: nowrap;
   }
@@ -1559,7 +1603,8 @@
      * The heading's block is as tall as it was when the heading was the full width of the screen:
      * --was is that heading's size and --tall that block's height, so the scene under it stands
      * where it stood. In it the heading sits on its old line, or higher, and is made as much smaller
-     * as it takes for the label over it to start below the bar.
+     * as it takes for the label over it to start below the bar, and for the heading to end before
+     * the charm.
      *
      * --under is from the foot of the heading's letters to the foot of the block: what it was, or
      * what keeps the letters 32 pixels clear of the scene's first dots. Those are the top of his
@@ -1569,7 +1614,6 @@
      * the heading's size tall, and start 0.053 of it below the top of its line, which is 0.9 of it.
      */
     .what-back {
-      --was: min((100cqw - 2 * var(--gutter)) / 5.31, 15cqh, 10rem);
       --label: clamp(0.75rem, 15 * var(--u), 1rem);
       --tall: calc(var(--site-bar) + 1.5rem + var(--label) + 0.9 * var(--was));
       --under: max(
@@ -1577,7 +1621,7 @@
         33px - 0.0182 * min(100cqw / var(--desk-aspect) / 0.6, 100cqh - var(--tall) - 17rem)
       );
       --over: calc(var(--bar-tall) + env(safe-area-inset-top, 0px) + 1rem + var(--label));
-      --size: min(var(--was), (var(--tall) - var(--under) - var(--over)) / 0.74);
+      --size: min(var(--was), (var(--tall) - var(--under) - var(--over)) / 0.74, var(--clear) / var(--line));
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
@@ -1944,17 +1988,28 @@
 
 /*
  * Featured project. FairShot by name beside the question it asks and what it does about it. Under
- * a line, a live demo of its idea: who is in it and the two buttons, then the same two hundred
- * entries under two rules side by side, each a picture with its counts under it. Under another
- * line the research result beside what it cost, kept apart from the demo so the demo's numbers
- * are never taken for it. Last, how to read all of it, to be opened, and the way to the code and
- * to the projects page.
+ * a line, a live demo of its idea: who is in it, then the same two hundred entries under two rules
+ * side by side, each a picture with its counts under it. The demo loops and has nothing to press.
+ * Under another line the research result beside what it cost, kept apart from the demo so the
+ * demo's numbers are never taken for it. Last, how to read all of it, to be opened, and the way to
+ * the code and to the projects page.
  *
  * The two pictures are canvases, drawn by lib/seats/board.ts. They have no ground of their own:
  * the dots sit on the page. Everything else is text. Below 760px the two rules stand one over the
  * other, and below 1000px the question stands under the name.
  */
 @layer components {
+  .featured {
+    /* The clear space kept between the charm's foot and the line of words under it. */
+    --fs-clear: 2px;
+    /*
+     * From 1000px the question starts lower than the section does, to stand clear of the charm.
+     * Where the screen is too short to spare that room, --fs-tight is how much of it the spaces
+     * between the section's parts give back, each a share, so the section is still one screen.
+     */
+    --fs-tight: 0px;
+  }
+
   .featured-sheet {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -2000,13 +2055,8 @@
     border-top: 1px solid var(--rule);
   }
 
-  /* Who is in the demo, and its two buttons. */
+  /* Who is in the demo. */
   .fs-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 1rem;
     padding: 1.125rem 0 0.75rem;
   }
 
@@ -2057,55 +2107,6 @@
   .fs-slots {
     color: var(--gold);
     font-weight: 700;
-  }
-
-  .fs-controls {
-    display: flex;
-    gap: 0.375rem;
-  }
-
-  .fs-controls button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.55em;
-    /* Wide enough for the longest of its three words, so the row never moves when the word changes. */
-    min-width: 5.5em;
-    min-height: 2.75rem;
-    padding: 0 1.125rem;
-    border: 1px solid color-mix(in srgb, var(--rule) 70%, var(--soft));
-    border-radius: 8px;
-    background: var(--panel-2);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    line-height: 1;
-    cursor: pointer;
-  }
-
-  .fs-controls button:hover {
-    border-color: var(--gold);
-  }
-
-  .fs-controls button:disabled {
-    border-color: var(--rule);
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  .fs-controls .fs-replay {
-    border-color: transparent;
-    background: var(--action-fill);
-    color: var(--on-action);
-  }
-
-  .fs-controls .fs-replay:hover {
-    border-color: transparent;
-    background: var(--action-fill-hover);
-  }
-
-  .fs-replay svg {
-    width: 1em;
-    height: 1em;
   }
 
   /* The two rules: one over the other, with a line between. */
@@ -2303,10 +2304,17 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .fs-controls button {
-      transition:
-        border-color 0.2s,
-        background-color 0.2s;
+    /*
+     * The counts go out with the picture as it clears at the end of a loop, and come back at
+     * nothing as the next one starts, so a count is never seen to jump back.
+     */
+    .fs-count :is(b, .fs-filled) {
+      transition: opacity 0.25s ease-out;
+    }
+
+    .fs-demo[data-state="clearing"] .fs-count :is(b, .fs-filled) {
+      opacity: 0;
+      transition: opacity 0.6s ease-in-out;
     }
 
     .fs-read summary svg {
@@ -2321,7 +2329,7 @@
     }
 
     .fs-bar {
-      padding: clamp(0.5rem, 1.8svh, 1.125rem) 0 clamp(0.25rem, 1.1svh, 0.75rem);
+      padding: calc(clamp(0.5rem, 1.8svh, 1.125rem) - 0.17 * var(--fs-tight)) 0 calc(clamp(0.25rem, 1.1svh, 0.75rem) - 0.1 * var(--fs-tight));
     }
 
     .fs-key {
@@ -2336,7 +2344,7 @@
     .fs-panels {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 6%;
-      margin: clamp(0.375rem, 1.3svh, 0.875rem) 0 clamp(0.625rem, 1.8svh, 1.625rem);
+      margin: calc(clamp(0.375rem, 1.3svh, 0.875rem) - 0.1 * var(--fs-tight)) 0 calc(clamp(0.625rem, 1.8svh, 1.625rem) - 0.13 * var(--fs-tight));
     }
 
     .fs-panels::after {
@@ -2377,7 +2385,7 @@
     .fs-research {
       grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
       gap: 5%;
-      padding: clamp(0.75rem, 2.2svh, 1.625rem) 0 clamp(0.5rem, 1.6svh, 1.625rem);
+      padding: calc(clamp(0.75rem, 2.2svh, 1.625rem) - 0.13 * var(--fs-tight)) 0 calc(clamp(0.5rem, 1.6svh, 1.625rem) - 0.1 * var(--fs-tight));
     }
 
     .fs-change {
@@ -2409,11 +2417,27 @@
 
   /* From 1000px the question stands beside the name, and the name is sized to its column. */
   @media (min-width: 1000px) {
+    /*
+     * The question stands in the middle of the screen, where the charm hangs under the bar drawn
+     * in. It starts below the charm's foot, so with the section at its top the charm never lies
+     * over it. The room that takes is given back where the screen is short: this much, found by
+     * measuring the section from 1000 to 1200 wide. A wider screen has taller pictures and spares
+     * less, a taller one spares more.
+     */
+    .featured {
+      --fs-tight: clamp(0px, 22.2vw - 81svh + 424px, 30px);
+      padding-bottom: calc(clamp(1rem, 2.6svh, 2.5rem) - 0.17 * var(--fs-tight));
+    }
+
     .fs-head {
       grid-template-columns: 38% minmax(0, 1fr);
       align-items: center;
       gap: 6%;
-      padding-bottom: clamp(0.75rem, 1.8svh, 1.75rem);
+      padding-bottom: calc(clamp(0.75rem, 1.8svh, 1.75rem) - 0.1 * var(--fs-tight));
+    }
+
+    .fs-head > :last-child {
+      padding-top: max(0px, var(--charm-foot) + var(--fs-clear) - var(--bar-tall) - var(--breath));
     }
 
     .fs-head .page-heading {
@@ -2439,13 +2463,43 @@
 
   /* The sheet: every length in its units, and all of it in one screen. */
   @media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+    /*
+     * The sheet stands in the middle of what the screen has under the bar, and never so high that
+     * the question, which starts 30 units into it, is under the charm's foot: --fs-top is the
+     * least room over the sheet. The room over it and the room under it are two equal shares of
+     * what is spare, and the one over it is never less than that. On a screen that is no taller
+     * than the sheet, the spaces in it give back what that takes and 12 pixels more for its foot.
+     */
+    .featured {
+      --fs-top: max(0px, var(--charm-foot) + var(--fs-clear) - var(--bar-tall) - 30 * var(--u));
+      --fs-tight: clamp(0px, var(--fs-top) + 12px - 56 * var(--u), 24px);
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 0;
+    }
+
+    .featured::before,
+    .featured::after {
+      content: "";
+      flex: 1 1 0;
+    }
+
+    .featured::before {
+      min-height: var(--fs-top);
+    }
+
     .featured-sheet {
+      flex: none;
       padding-top: calc(30 * var(--u));
+    }
+
+    .fs-head > :last-child {
+      padding-top: 0;
     }
 
     .fs-head {
       gap: 6%;
-      padding-bottom: calc(22 * var(--u));
+      padding-bottom: calc(22 * var(--u) - 0.2 * var(--fs-tight));
     }
 
     .fs-head .page-heading {
@@ -2471,7 +2525,7 @@
     }
 
     .fs-bar {
-      padding: calc(13 * var(--u)) 0 calc(9 * var(--u));
+      padding: calc(13 * var(--u) - 0.15 * var(--fs-tight)) 0 calc(9 * var(--u) - 0.1 * var(--fs-tight));
     }
 
     .fs-key {
@@ -2483,19 +2537,8 @@
       margin-inline-end: calc(18 * var(--u));
     }
 
-    .fs-controls {
-      gap: calc(6 * var(--u));
-    }
-
-    .fs-controls button {
-      min-height: calc(40 * var(--u));
-      padding: 0 calc(18 * var(--u));
-      border-radius: calc(8 * var(--u));
-      font-size: max(0.8125rem, 15 * var(--u));
-    }
-
     .fs-panels {
-      margin: calc(9 * var(--u)) 0 calc(20 * var(--u));
+      margin: calc(9 * var(--u)) 0 calc(20 * var(--u) - 0.2 * var(--fs-tight));
     }
 
     .fs-panel h3 {
@@ -2524,7 +2567,7 @@
     }
 
     .fs-research {
-      padding: calc(20 * var(--u)) 0 calc(18 * var(--u));
+      padding: calc(20 * var(--u) - 0.2 * var(--fs-tight)) 0 calc(18 * var(--u) - 0.15 * var(--fs-tight));
     }
 
     .fs-change {
@@ -5803,11 +5846,12 @@
      */
     --lead: max(1.25rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     --safe-top: env(safe-area-inset-top, 0px);
-    /* Opened out: the bar's height. Drawn in: the capsule's size, and how far under the top of the screen it floats. */
+    /*
+     * Opened out: the bar's height. Drawn in: the capsule's height. Its width, --shut-w, and how
+     * far under the top of the screen it floats, --shut-top, are set with the page's own sizes.
+     */
     --open-h: var(--bar-tall);
-    --shut-w: 242px;
     --shut-h: 56px;
-    --shut-top: 10px;
     /* In the capsule: the Menu button, and his name in three letters. */
     --pill-w: 98px;
     --pill-h: 39px;
@@ -5821,12 +5865,12 @@
     --cord-rest: 40px;
     /*
      * The charm on the cord's end. Its art size is a number of pixels, and the charm is as wide as
-     * that times --charm-scale. SiteBar sets the art sizes, the scale, the charm's shape and its
-     * pivot on the bar from content/site.ts: one art size for each width of screen with the bar
-     * opened out, and one with it drawn in. --charm-w is its width opened out.
+     * that times --charm-scale. The page sets the art sizes, the scale, the charm's shape and its
+     * pivot from content/site.ts: one art size for each width of screen with the bar opened out,
+     * and one with it drawn in. --charm-w is its width opened out.
      */
     --art-open: var(--art-narrow);
-    --art-shut: var(--art-narrow-shut);
+    --art-shut: var(--shut-art);
     --charm-w: calc(var(--art-open) * var(--charm-scale) * 1px);
     /*
      * The charm hangs in the page's margin, --cord-gap clear of what is on the page, so it is
@@ -6284,9 +6328,9 @@
    * whole pixels and stays sharp.
    */
   .site-bar[data-state="compact"] .site-bar-cord {
-    --cord-top: 24px;
-    --cord-rest: 36px;
-    --cord-right: calc(5px + var(--odd));
+    --cord-top: var(--shut-cord-top);
+    --cord-rest: var(--shut-cord-rest);
+    --cord-right: calc(var(--shut-cord-right) + var(--odd));
     --art: var(--art-shut);
   }
 
@@ -6573,9 +6617,7 @@
   /* From here the links stand in the bar, and it and the capsule are their full size. */
   @media (min-width: 1000px) {
     .site-bar {
-      --shut-w: 258px;
       --shut-h: 62px;
-      --shut-top: 20px;
       --pill-w: 108px;
       --pill-h: 42px;
       --monogram: 1.125rem;
@@ -6583,17 +6625,10 @@
       --cord-top: calc(32px + var(--safe-top));
       --cord-rest: 60px;
       --art-open: var(--art-mid);
-      --art-shut: var(--art-mid-shut);
       /* The charm is never nearer than 6 pixels to the side of the screen. */
       --cord-gap: 16px;
       --cord-edge: calc(6px + var(--charm-w) / 2 - 24px);
       --cord-clear: 27px;
-    }
-
-    .site-bar[data-state="compact"] .site-bar-cord {
-      --cord-top: 26px;
-      --cord-rest: 42px;
-      --cord-right: calc(11px + var(--odd));
     }
 
     .site-bar-name {
@@ -6657,7 +6692,6 @@
   @media (min-width: 1351px) {
     .site-bar {
       --art-open: var(--art-wide);
-      --art-shut: var(--art-wide-shut);
     }
   }
 

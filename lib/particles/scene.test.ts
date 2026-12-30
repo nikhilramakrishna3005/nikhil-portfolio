@@ -153,7 +153,7 @@ describe("the desk scene on the two themes", () => {
     }
   });
 
-  test("on paper his hair is the darkest of him, his clothes are darker than the furniture, and the furniture is pale", () => {
+  test("on paper his hair is the darkest of him, his skin is one open tone, his clothes are darker than the furniture, and the furniture is pale", () => {
     const ink = (name: string, keep: (x: number, y: number) => boolean = () => true) => {
       const found: number[] = [];
       for (let i = 0; i < shape.count; i++) {
@@ -162,11 +162,19 @@ describe("the desk scene on the two themes", () => {
       return found;
     };
     const least = (values: number[]) => values.reduce((low, value) => Math.min(low, value), 1);
-    assert.ok(mean(ink("hairFill")) > 0.9);
+    // His hair is a stipple, not a flat mass: its dots, the ones it had and the fill, are dark, darker than his clothes'.
+    const hair = [...ink("hair"), ...ink("hairFill")];
+    assert.ok(mean(hair) > 0.8 && mean(hair) > mean(ink("bodyFill")));
+    assert.ok(least(hair) >= 0.6);
     assert.ok(mean(ink("bodyFill")) > mean(ink("body", (_, y) => y < box("hands")[1])));
     for (const name of ["face", "hands"]) {
-      assert.ok(mean(ink(name)) > 0.55 && mean(ink(name)) < 0.9, `${name} is a mid tone`);
-      assert.ok(least(ink(name)) >= 0.4, `${name} has no dot too faint to read`);
+      // His face and hands are dotted as his neck is, which takes fewer dots than the dark theme has there.
+      // The others have no strength on paper. The ones that are drawn are a mid tone.
+      const all = ink(name);
+      const drawn = all.filter((value) => value > 0);
+      assert.ok(drawn.length > all.length * 0.4 && drawn.length < all.length * 0.8, `${name} is opened up`);
+      assert.ok(mean(drawn) > 0.55 && mean(drawn) < 0.9, `${name} is a mid tone`);
+      assert.ok(least(drawn) >= 0.4, `${name} has no dot too faint to read`);
     }
     for (const name of ["chair", "desk", "monitor", "phone"]) {
       assert.ok(most(ink(name)) <= 0.6, `${name} is pale`);
