@@ -115,19 +115,30 @@ export function hairRow(file: PixelFile): number {
   return file.grid.findIndex((line) => [...line].filter((cell) => cell !== "0").length > 2);
 }
 
-/** The hair over his forehead: for each row of the grid from `row` down, the column its outline starts on and the one it ends before. */
-export type Crown = { row: number; from: number[]; to: number[] };
+/** The rows of the portrait's grid his eyes are on, first and last: under his brows and over his cheeks. */
+export const EYE_ROWS = { first: 39, last: 41 };
+
+/** His eye line: the row through the middle of his eyes, and about it the column his hair starts on and the one it ends before. */
+export type EyeLine = { row: number; from: number; to: number };
 
 /**
- * The top of his head, from the first row of his hair down to the last row over his face. His face
- * starts on the first row that has a square lighter than the darkest: his hair and the shadows
- * are the darkest level, "1". `outline` is the cells inside the outline of his hair and head.
+ * Where his hair is level with his eyes: the row through the middle of them, and the outer edges
+ * of his hair there. The edges are the widest the hair is on the rows of his eyes and one more
+ * above and below, which is as far up and down as the ends of the particle flow reach where they
+ * meet the portrait on a phone. `outline` is the cells inside the outline of his hair and head. A
+ * loose square of his hair that the picture has on those rows outside the outline counts as his
+ * hair too, so nothing drawn there lies outside the two edges.
  */
-export function crownOf(file: PixelFile, outline: { grid: string[] }): Crown {
-  const row = hairRow(file);
-  const face = file.grid.findIndex((line) => [...line].some((cell) => cell > "1"));
-  const rows = outline.grid.slice(row, Math.max(face, row));
-  return { row, from: rows.map((line) => line.indexOf("1")), to: rows.map((line) => line.lastIndexOf("1") + 1) };
+export function eyeLineOf(file: PixelFile, outline: { grid: string[] }): EyeLine {
+  let from = file.cols;
+  let to = 0;
+  for (let r = EYE_ROWS.first - 1; r <= EYE_ROWS.last + 1; r++) {
+    const filled = [...outline.grid[r]].map((cell, c) => cell !== "0" || file.grid[r][c] !== "0");
+    if (!filled.includes(true)) continue;
+    from = Math.min(from, filled.indexOf(true));
+    to = Math.max(to, filled.lastIndexOf(true) + 1);
+  }
+  return { row: Math.round((EYE_ROWS.first + EYE_ROWS.last) / 2), from, to };
 }
 
 /**

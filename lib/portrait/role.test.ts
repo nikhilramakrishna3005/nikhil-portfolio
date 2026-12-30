@@ -5,7 +5,8 @@ import { site } from "../../content/site.ts";
 import { readPixels, type PixelFile } from "./pixels.ts";
 import {
   collarRow,
-  crownOf,
+  eyeLineOf,
+  EYE_ROWS,
   hairRow,
   GLYPH_COLS,
   GLYPH_ROWS,
@@ -142,25 +143,52 @@ describe("hairRow", () => {
   });
 });
 
-describe("crownOf", () => {
+describe("eyeLineOf", () => {
   const outline: { grid: string[] } = JSON.parse(readFileSync(new URL("./portrait-silhouette.json", import.meta.url), "utf8"));
-  const crown = crownOf(file, outline);
+  const eyes = eyeLineOf(file, outline);
+  /** The columns of a row, inside his face, that have no square: the dark of an eye. His nose is lit from column 32 to 36. */
+  const dark = (row: number, from: number, to: number) => [...file.grid[row]].map((cell, c) => (cell === "0" && c >= from && c < to ? c : -1)).filter((c) => c >= 0);
 
-  test("is his hair from its first row to the last row over his face", () => {
-    assert.equal(crown.row, hairRow(file));
-    // Rows 0 to 21: the first square lighter than his hair, his forehead, is on row 22.
-    assert.equal(crown.from.length, 22);
-    assert.equal(crown.to.length, 22);
-    assert.ok([...file.grid[22]].some((cell) => cell > "1"));
-    assert.ok(file.grid.slice(0, 22).every((line) => [...line].every((cell) => cell <= "1")));
+  test("his eyes are on rows 39 to 41: dark on both sides of his nose, with their lights in them", () => {
+    assert.deepEqual(EYE_ROWS, { first: 39, last: 41 });
+    for (let row = EYE_ROWS.first; row <= EYE_ROWS.last; row++) {
+      assert.ok(dark(row, 22, 32).length > 0, `the left eye is on row ${row}`);
+      assert.ok(dark(row, 37, 47).length > 0, `the right eye is on row ${row}`);
+    }
+    // The light in each eye: squares with dark on both sides of them.
+    assert.equal(file.grid[40].slice(23, 32), "011001100");
+    assert.equal(file.grid[40].slice(37, 47), "0011001100");
+    // Under them his cheeks are whole again from one side of his face to the other.
+    assert.deepEqual(dark(43, 17, 52), []);
   });
 
-  test("says where the outline starts and ends on each row, and it is wider toward his forehead", () => {
-    assert.deepEqual([crown.from[0], crown.to[0]], [21, 40]);
-    assert.deepEqual([crown.from[8], crown.to[8]], [14, 53]);
-    assert.deepEqual([crown.from[18], crown.to[18]], [5, 61]);
-    assert.ok(crown.to[18] - crown.from[18] > crown.to[8] - crown.from[8]);
-    crown.from.forEach((from, r) => assert.equal(outline.grid[crown.row + r].slice(from, crown.to[r]).includes("0"), false, `row ${r} is whole`));
+  test("is the row through the middle of them, and the outer edges of his hair about it", () => {
+    assert.equal(eyes.row, 40);
+    assert.deepEqual([eyes.from, eyes.to], [1, 66]);
+    // On the rows of his eyes and one more each way the outline is whole from column 2, and ends before 64 to 66.
+    for (let r = 38; r <= 42; r++) {
+      const line = outline.grid[r];
+      assert.equal(line.indexOf("1"), 2, `row ${r}`);
+      assert.ok(line.lastIndexOf("1") + 1 <= eyes.to && line.lastIndexOf("1") + 1 >= 64, `row ${r}`);
+      assert.equal(line.slice(2, line.lastIndexOf("1") + 1).includes("0"), false, `row ${r} is whole`);
+      // Nothing is drawn on it outside the two edges.
+      assert.equal(/[^0]/.test(file.grid[r].slice(0, eyes.from) + file.grid[r].slice(eyes.to)), false, `row ${r}`);
+    }
+    assert.equal(outline.grid[39].lastIndexOf("1") + 1, 66);
+    // The picture has a loose square of his hair just outside the outline, on two of those rows.
+    assert.equal(file.grid[39][1] + file.grid[40][1], "11");
+  });
+
+  test("his face is well inside those edges", () => {
+    // The squares of his face on the row: all but the loose one of his hair.
+    const face = [...file.grid[eyes.row]].map((cell, c) => (cell !== "0" && c > 2 ? c : -1)).filter((c) => c >= 0);
+    assert.deepEqual([face[0], face[face.length - 1]], [17, 49]);
+    assert.ok(face[0] - eyes.from >= 15 && eyes.to - 1 - face[face.length - 1] >= 15);
+  });
+
+  test("with nothing drawn outside the outline the edges are the outline's own", () => {
+    const bare = { ...file, grid: file.grid.map((row, r) => (r >= 38 && r <= 42 ? "00" + row.slice(2) : row)) };
+    assert.deepEqual([eyeLineOf(bare, outline).from, eyeLineOf(bare, outline).to], [2, 66]);
   });
 });
 

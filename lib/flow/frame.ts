@@ -1,4 +1,4 @@
-import type { Crown } from "../portrait/role.ts";
+import type { EyeLine } from "../portrait/role.ts";
 import type { FlowFrame } from "./flow.ts";
 
 /*
@@ -46,8 +46,16 @@ const FACE_INSET = 15 / 69;
 const FATTEST = 2.2;
 /** A dot is never drawn smaller than this share of the prototype's. */
 const DOT_LEAST = 0.5;
-/** Where the flow meets his hair over his forehead, its line stays at least this many rows of hair above his face. */
-const OVER_FACE = 3;
+/**
+ * Where the flow meets the portrait at the edges of his hair, each end stops this many pixels
+ * short of them: near enough to touch, and never inside. A dot is drawn from its place to the
+ * right and down. So the vortex, whose last dots are up to 3 pixels across on a phone and stray
+ * about one more, converges 4 before the left edge, and the ribbon, whose first dot starts where
+ * the ribbon does, 1 after the right one. That keeps both within about 6 pixels of the outline on
+ * the row of his eyes itself, where his hair is a cell narrower than just above it.
+ */
+const NECK_CLEAR = 4;
+const RIBBON_CLEAR = 1;
 
 export type HeroBox = {
   /** The hero, in CSS pixels. */
@@ -63,27 +71,9 @@ export type HeroBox = {
   /** The flow stays under this height and over this one: the foot of the name, and the top of the role. */
   ceiling: number;
   floor: number;
-  /** Given where the flow is to meet the portrait at the hair over his forehead: a phone. Left out, it is level with the portrait's middle. */
-  crown?: Crown;
+  /** Given where the flow is to meet the portrait at the outer edges of his hair, level with his eyes: a phone. Left out, it is level with the portrait's middle. */
+  eyes?: EyeLine;
 };
-
-/**
- * The line of flow where it meets the portrait at his hair: the middle of the lowest row of the
- * crown at which the vortex still converges outside his hair, at `vx`, and the ribbon starts
- * outside it, at `rx`. His hair is wider row by row down to his forehead, so that is where the two
- * come to its outer edge. Above that row they would stop short of it, and below it they would run
- * in over his hair.
- */
-export function crownLine(box: HeroBox, crown: Crown, vx: number, rx: number): number {
-  const converges = (vx - box.left) / box.cell;
-  const starts = (rx - box.left) / box.cell;
-  let row = 0;
-  for (let r = 1; r < crown.from.length - OVER_FACE; r++) {
-    if (converges > crown.from[r] || starts < crown.to[r]) break;
-    row = r;
-  }
-  return box.top + (crown.row + row + 0.5) * box.cell;
-}
 
 /**
  * The frame the flow is drawn in, from where the hero has its parts.
@@ -93,9 +83,11 @@ export function crownLine(box: HeroBox, crown: Crown, vx: number, rx: number): n
  * which the flow stays level with, as far as the room above and below allows. A dot's size follows
  * both, so the flow is as dense as the prototype's whatever shape it takes.
  *
- * With a crown the flow is not level with the portrait's middle: its line is up in his hair, see
- * crownLine. Only the line moves. The flow is the size it would be at the middle, and where it
- * starts and ends across the screen is the same.
+ * With an eye line the flow is level with his eyes: its line is the middle of that row. The vortex
+ * converges just outside the outline of his hair on that row and the ribbon starts just outside it
+ * on the other side, NECK_CLEAR and RIBBON_CLEAR away, however little room there is beside the
+ * portrait: it never runs in over his hair. Only where it is anchored changes. Its lengths and
+ * sizes follow from the room that leaves, as they do everywhere.
  */
 export function flowFrame(box: HeroBox): FlowFrame {
   const unit = box.cell / REF_CELL;
@@ -108,11 +100,12 @@ export function flowFrame(box: HeroBox): FlowFrame {
   const widest = Math.max(Math.min(middle - bandTop, bandBottom - middle), 1) / REF_HALF_BAND;
 
   const inset = (room: number) => Math.min(Math.max(ROOM_WANTED * tall - room, 0), FACE_INSET * (box.right - box.left));
-  const vx = box.left + (REF_NECK - REF_PORTRAIT.left) * unit + inset(box.left);
-  const rx = box.right + (REF_RIBBON_FROM - REF_PORTRAIT.right) * unit - inset(box.width - box.right);
+  const eyes = box.eyes;
+  const vx = eyes ? box.left + eyes.from * box.cell - NECK_CLEAR : box.left + (REF_NECK - REF_PORTRAIT.left) * unit + inset(box.left);
+  const rx = eyes ? box.left + eyes.to * box.cell + RIBBON_CLEAR : box.right + (REF_RIBBON_FROM - REF_PORTRAIT.right) * unit - inset(box.width - box.right);
 
   // The line, and from it to the nearer edge of the band: the dots fade toward each edge over a share of that.
-  const cy = box.crown ? crownLine(box, box.crown, vx, rx) : middle;
+  const cy = eyes ? box.top + (eyes.row + 0.5) * box.cell : middle;
   const half = Math.max(Math.min(cy - bandTop, bandBottom - cy), 1);
 
   const vAlong = Math.max(vx, 1) / REF_NECK;

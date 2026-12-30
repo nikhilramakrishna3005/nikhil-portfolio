@@ -58,7 +58,6 @@ import {
 } from "./flow.ts";
 import {
   bandAlpha,
-  crownLine,
   flowFrame,
   gridCol,
   gridRow,
@@ -70,7 +69,7 @@ import {
   type HeroBox,
 } from "./frame.ts";
 import { channels, FLOW_PALETTES, overlaid, screened } from "./palette.ts";
-import { crownOf } from "../portrait/role.ts";
+import { eyeLineOf } from "../portrait/role.ts";
 import file from "../portrait/portrait-pixels.json" with { type: "json" };
 import silhouette from "../portrait/portrait-silhouette.json" with { type: "json" };
 
@@ -731,58 +730,65 @@ describe("where the flow goes on the page", () => {
 });
 
 describe("where the flow meets the portrait on a phone", () => {
-  const crown = crownOf(file, silhouette);
-  /** The phone's hero, measured in a browser: the standard phone, one with Safari's bars showing, and a wide one. */
+  const eyes = eyeLineOf(file, silhouette);
+  /** The phone's hero, measured in a browser: the standard phone, one with Safari's bars showing, and the target's. */
   const phones: Record<string, HeroBox> = {
-    "390x844": { width: 390, height: 844, left: 57, right: 333, top: 207, bottom: 543, cell: 4, ceiling: 192.2, floor: 559 },
-    "390x664": { width: 390, height: 664, left: 92, right: 299, top: 176, bottom: 428, cell: 3, ceiling: 168.4, floor: 435 },
-    "430x750": { width: 430, height: 750, left: 112, right: 319, top: 221, bottom: 473, cell: 3, ceiling: 206.1, floor: 486 },
+    "390x844": { width: 390, height: 844, left: 57, right: 333, top: 222, bottom: 558, cell: 4, ceiling: 194.1, floor: 584 },
+    "390x664": { width: 390, height: 664, left: 92, right: 299, top: 191, bottom: 443, cell: 3, ceiling: 177.2, floor: 455 },
+    "440x770": { width: 440, height: 770, left: 117, right: 324, top: 246, bottom: 498, cell: 3, ceiling: 215.8, floor: 523 },
   };
-  /** The row of the portrait's grid the line is on. */
-  const rowOf = (box: HeroBox, y: number) => (y - box.top) / box.cell - 0.5;
 
   for (const [name, box] of Object.entries(phones)) {
-    test(`at ${name} both ends of it are at the outer edge of his hair, over his forehead`, () => {
-      const level = flowFrame(box);
-      const frame = flowFrame({ ...box, crown });
-      const row = rowOf(box, frame.cy);
-      assert.ok(Number.isInteger(Math.round(row * 1e6) / 1e6), "the middle of a row");
-      // In his hair, with rows of it to spare over his face, which starts where the crown ends.
-      assert.ok(row >= crown.row && row <= crown.row + crown.from.length - 1 - 3, `row ${row}`);
-      // Neither end is inside his hair on that row. A row lower, one would be, unless that is too near his face.
-      const converges = (frame.vx - box.left) / box.cell;
-      const starts = (frame.rx - box.left) / box.cell;
-      const at = Math.round(row) - crown.row;
-      assert.ok(converges <= crown.from[at] && starts >= crown.to[at], "outside his hair");
-      const lower = at + 1;
-      assert.ok(lower > crown.from.length - 1 - 3 || converges > crown.from[lower] || starts < crown.to[lower], "and no lower than it need be");
-      // Well above where it was: level with his eyes.
-      assert.ok(frame.cy < level.cy - 20 * box.cell);
+    test(`at ${name} it is level with his eyes, and both ends touch the outer edges of his hair`, () => {
+      const frame = flowFrame({ ...box, eyes });
+      // The line is the middle of the row through his eyes.
+      near((frame.cy - box.top) / box.cell, eyes.row + 0.5, 1e-9, "the line of flow");
+      // Each end is outside his hair on that row, and within 6 pixels of it.
+      const hairLeft = box.left + eyes.from * box.cell;
+      const hairRight = box.left + eyes.to * box.cell;
+      near(hairLeft - frame.vx, 4, 1e-9, "the vortex converges at the left edge of his hair");
+      near(frame.rx - hairRight, 1, 1e-9, "the ribbon starts at the right edge of his hair");
+      assert.ok(hairLeft - frame.vx > 0 && hairLeft - frame.vx <= 6 && frame.rx - hairRight > 0 && frame.rx - hairRight <= 6);
+      // The vortex's last dots, drawn from their place to the right, still end before his hair: the largest is under 3 pixels across here.
+      const largest = (FLOW_PALETTES.light.look.vortexSize + FLOW_PALETTES.light.look.vortexSizeMore + 1.24) * 1.05 * frame.vDot + 0.9 * frame.vDot;
+      assert.ok(largest < 3 && frame.vx + largest + 20 * 0.25 * frame.vAlong < hairLeft + 0.5, `a dot ${largest} across`);
+      // The vortex ends at its neck, and the ribbon runs on from its start: neither has a dot inside the outline.
+      assert.ok(frame.vx - frame.vLength >= 0 && frame.rx + frame.rLength <= box.width, "and both stay on the screen");
     });
 
-    test(`at ${name} only the line moves: the flow is as large and as long as it is level with the portrait`, () => {
+    test(`at ${name} only its anchor is the phone's own: its sizes follow from the room, as everywhere`, () => {
       const level = flowFrame(box);
-      const frame = flowFrame({ ...box, crown });
-      for (const key of Object.keys(level) as (keyof FlowFrame)[]) {
-        if (key === "cy" || key === "bandTopFade" || key === "bandBottomFade") continue;
-        assert.equal(frame[key], level[key], key);
-      }
-      // Still nothing over the name, and all of a dot on the line itself.
+      const frame = flowFrame({ ...box, eyes });
+      for (const key of ["width", "height", "unit", "cx", "bandTop", "bandBottom"] as const) assert.equal(frame[key], level[key], key);
+      // As long as the room beside the portrait, and as near the screen's edges as the prototype's were.
+      near(frame.vLength, (680 * frame.vx) / 698, 1e-9, "the vortex's length");
+      near(frame.rLength, (696 * (box.width - frame.rx)) / 704, 1e-9, "the ribbon's length");
+      assert.ok(frame.vAcross <= frame.unit + 1e-9 && frame.rAcross <= frame.unit + 1e-9);
+      assert.ok(frame.vAcross <= 2.2 * frame.vAlong + 1e-9, "the vortex still reads as a funnel");
+      assert.ok(frame.vDot >= 0.5 && frame.rDot >= 0.5, "a dot is never too small to see");
+      // Nothing over the name or the role, and all of a dot on the line itself.
       assert.equal(bandAlpha(frame, box.ceiling), 0);
+      assert.equal(bandAlpha(frame, box.floor), 0);
       assert.equal(bandAlpha(frame, frame.cy), 1);
+      // The vortex's mouth, about 250 of its own pixels across, fits between the name and the role.
+      assert.ok(frame.cy - 125 * frame.vAcross > box.ceiling && frame.cy + 125 * frame.vAcross < box.floor);
     });
   }
 
-  test("the less room beside the portrait, the further in the flow ends and the higher in his hair it meets it", () => {
-    const rows = Object.values(phones).map((box) => Math.round(rowOf(box, flowFrame({ ...box, crown }).cy)));
-    assert.deepEqual(rows, [8, 17, 18]);
+  test("the ends keep to the outline however little room there is beside the portrait", () => {
+    // A portrait as wide as the screen: level with its middle the flow would start well inside it.
+    const tight: HeroBox = { width: 280, height: 700, left: 2, right: 278, top: 200, bottom: 536, cell: 4, ceiling: 180, floor: 560 };
+    const level = flowFrame(tight);
+    const frame = flowFrame({ ...tight, eyes });
+    assert.ok(level.vx > tight.left + eyes.from * tight.cell && level.rx < tight.left + eyes.to * tight.cell, "without the eye line it runs in over his hair");
+    near(frame.vx, tight.left + eyes.from * tight.cell - 4, 1e-9, "the vortex");
+    near(frame.rx, tight.left + eyes.to * tight.cell + 1, 1e-9, "the ribbon");
   });
 
-  test("the line is never under the last rows of hair over his face, however far out the flow ends", () => {
-    const box = phones["430x750"];
-    near(rowOf(box, crownLine(box, crown, -500, 5000)), crown.row + crown.from.length - 1 - 3, 1e-9, "the lowest row");
-    // And never over the top of his hair, however far in.
-    near(rowOf(box, crownLine(box, crown, (box.left + box.right) / 2, (box.left + box.right) / 2)), crown.row, 1e-9, "the first row");
+  test("without an eye line nothing changes: wider screens are as they were", () => {
+    const box = phones["390x844"];
+    const frame = flowFrame(box);
+    near(frame.cy, (box.top + box.bottom) / 2 + 0.5 * frame.unit, 1e-9, "level with the portrait's middle");
   });
 });
 

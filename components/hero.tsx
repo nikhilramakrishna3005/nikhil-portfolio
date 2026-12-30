@@ -39,8 +39,9 @@ const heroGrid = {
  * Under his collar his role is drawn in the same kind of squares, in red, at a cell of its own
  * about 30% larger than the portrait's. Its words are in the page as text for screen readers and
  * search; the squares are hidden from them. Under the role is the tagline on a line of its own, then
- * the divider, then the row of actions and links. On a phone the whole of it is one group in the
- * middle of the screen, and the two actions are quiet outlined buttons on a row over the links.
+ * the divider, then the row of actions and links. On a phone it is laid out from the top of the
+ * screen down, the name first and the portrait right under it, and the two actions are quiet
+ * outlined buttons on a row over the links.
  */
 export function Hero() {
   const [first, ...rest] = site.name.split(" ");

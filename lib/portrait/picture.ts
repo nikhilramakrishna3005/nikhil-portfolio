@@ -2,7 +2,7 @@ import { site } from "@/content/site";
 import { portraitShape, readPixels, type Pixels } from "./pixels";
 import file from "./portrait-pixels.json";
 import silhouette from "./portrait-silhouette.json";
-import { collarRow, crownOf, hairRow, ROLE_PALETTES, roleWords, textFile, upToCollar } from "./role";
+import { collarRow, eyeLineOf, hairRow, ROLE_PALETTES, roleWords, textFile, upToCollar } from "./role";
 
 /**
  * The filled cells of portrait-pixels.json, down to the foot of his collar: his role is written
@@ -21,8 +21,8 @@ export const collarEnd = collarRow(file) + 1;
 /** The row of the grid the top of his hair is on. */
 export const hairStart = hairRow(file);
 
-/** The hair over his forehead, row by row: where the particle flow meets the portrait on a phone. */
-export const crown = crownOf(file, silhouette);
+/** His eye line, and the outer edges of his hair on it: where the particle flow meets the portrait on a phone. */
+export const eyeLine = eyeLineOf(file, silhouette);
 
 /** His role in the portrait's kind of squares, in red. */
 const role = (lines: string[][]) => readPixels(textFile(lines, file.gapRatio), ROLE_PALETTES);

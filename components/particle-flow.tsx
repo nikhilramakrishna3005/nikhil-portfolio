@@ -59,7 +59,7 @@ import { channels, FLOW_PALETTES, overlaid, screened } from "@/lib/flow/palette"
 import { gsap, motionOK } from "@/lib/motion";
 import { openingWaits, settingUp, watchOpening } from "@/lib/opening";
 import { mainSquares, mainSquaresTaken, watchMainSquares, type MainSquares } from "@/lib/portrait/main-picture";
-import { crown, picture } from "@/lib/portrait/picture";
+import { eyeLine, picture } from "@/lib/portrait/picture";
 import { squareIn } from "@/lib/portrait/pixels";
 import { readTheme, subscribeToTheme } from "@/lib/theme";
 
@@ -809,8 +809,8 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
       // The name's letters end a little above the foot of its box. The role's squares start at the top of theirs.
       const name = hero.querySelector<HTMLElement>(".hero-name");
       const nameBox = name?.getBoundingClientRect();
-      // Where the stylesheet says so, on a phone, the flow meets the portrait at his hair.
-      const atHair = getComputedStyle(hero).getPropertyValue("--flow-line").trim() === "hair";
+      // Where the stylesheet says so, on a phone, the flow meets the portrait at the edges of his hair, level with his eyes.
+      const atEyes = getComputedStyle(hero).getPropertyValue("--flow-line").trim() === "eyes";
       const ceiling = name && nameBox ? nameBox.bottom - box.top - 0.075 * (parseFloat(getComputedStyle(name).fontSize) || 0) : 0;
       let floor = box.height;
       for (const role of hero.querySelectorAll<HTMLElement>(".role-pixels")) {
@@ -827,7 +827,7 @@ function start(canvas: HTMLCanvasElement, hero: HTMLElement, context: CanvasRend
         cell,
         ceiling,
         floor,
-        crown: atHair ? crown : undefined,
+        eyes: atEyes ? eyeLine : undefined,
       });
     }
     light();
