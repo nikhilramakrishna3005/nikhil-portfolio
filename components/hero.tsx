@@ -6,25 +6,25 @@ import { pixelGrid, PixelStill } from "@/components/pixel-still";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { pages, site } from "@/content/site";
 import { hrefOn } from "@/lib/nav/href";
-import { collarEnd, drawings, hairStart } from "@/lib/portrait/picture";
-import { ROLE_SCALE } from "@/lib/portrait/role";
+import { collarEnd, hairStart } from "@/lib/portrait/picture";
+import { ROLE_PLACE, ROLE_SCALE } from "@/lib/portrait/role";
 
 /** The two shapes of his role: on one line, and one word over the other. The stylesheet shows one: the line, but for a narrow band of widths. */
 const shapes = ["line", "stack"] as const;
 
 /**
- * The portrait's grid, where his hair starts and his collar ends on it, and the role's two shapes in cells, with its
- * cell against the portrait's: for the stylesheet to lay the hero out by.
+ * The portrait's grid, where his hair starts and his collar ends on it, and the place of the role's two shapes in
+ * cells, with that cell against the portrait's: for the stylesheet to lay the hero out by.
  */
 const heroGrid = {
   ...pixelGrid,
   "--hair-row": hairStart,
   "--collar-end": collarEnd,
   "--role-scale": ROLE_SCALE,
-  "--line-cols": drawings["role-line"].cols,
-  "--line-rows": drawings["role-line"].rows,
-  "--stack-cols": drawings["role-stack"].cols,
-  "--stack-rows": drawings["role-stack"].rows,
+  "--line-cols": ROLE_PLACE.line.cols,
+  "--line-rows": ROLE_PLACE.line.rows,
+  "--stack-cols": ROLE_PLACE.stack.cols,
+  "--stack-rows": ROLE_PLACE.stack.rows,
 } as CSSProperties;
 
 /**
@@ -36,9 +36,10 @@ const heroGrid = {
  * the comet on the divider at the foot. As the page scrolls the flow fades, and FieldStage takes
  * the squares over where they are and carries them to the desk.
  *
- * Under his collar his role is drawn in the same kind of squares, in red, at a cell of its own
- * about 30% larger than the portrait's. Its words are in the page as text for screen readers and
- * search; the squares are hidden from them. Under the role is the tagline on a line of its own, then
+ * Under his collar his role is drawn in the same kind of squares, in red: bold lettering of its
+ * own, in cells much smaller than the portrait's, in the middle of a place the stylesheet lays
+ * out. Its words are in the page as text for screen readers and search; the squares are hidden
+ * from them. Under the role is the tagline on a line of its own, then
  * the divider, then the row of actions and links. On a phone it is laid out from the top of the
  * screen down, the name first and the portrait right under it, and the two actions are quiet
  * outlined buttons on a row over the links.

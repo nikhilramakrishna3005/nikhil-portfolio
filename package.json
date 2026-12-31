@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"lib/**/*.test.ts\"",
     "keychain": ".venv/bin/python scripts/build_keychain.py",
-    "font": ".venv/bin/python scripts/build_font.py"
+    "font": ".venv/bin/python scripts/build_font.py",
+    "role": "python3 scripts/build_role.py"
   },
   "dependencies": {
     "gsap": "^3.15.1",

@@ -43,18 +43,25 @@ const NAME_TRACK = "-0.021em";
 /** The space kept clear at the left and right edge, and the width the words have. */
 const SIDE = 80;
 const WORDS = 560;
-/** A cell of the portrait, and the widest the role may be drawn. */
+/**
+ * A cell of the portrait, and one of the role's lettering, which has 206 of them across: at two and
+ * a half pixels it is 515 wide, which is within the name's width and well clear of the portrait.
+ */
 const CELL = 6;
-const ROLE_WIDE = 540;
+const ROLE_CELL = 2.5;
+/** The room the role has under the name, top to foot: the space over it, itself, and the space to the tagline. */
+const ROLE_ROOM = { over: 40, tall: 35, under: 36 };
 
 /**
  * The squares of a drawing as one filled path for each colour, at `cell` pixels to a cell and
  * starting at x, y. A square is 11/14 of its cell and stands 1/7 of a cell in from its top left,
- * as components/pixel-portrait.tsx draws it.
+ * as components/pixel-portrait.tsx draws it. A `fine` drawing has cells of two or three pixels,
+ * where that share is all soft edge: its square is the nearest whole number of pixels, from its
+ * cell's corner, so that half of them at least are sharp and the gaps between them stay dark.
  */
-function squares(pixels: Pixels, cell: number, x: number, y: number): { colour: string; d: string }[] {
-  const side = (cell * 11) / 14;
-  const inset = pixels.gapRatio * cell;
+function squares(pixels: Pixels, cell: number, x: number, y: number, fine = false): { colour: string; d: string }[] {
+  const side = fine ? Math.round((cell * 11) / 14) : (cell * 11) / 14;
+  const inset = fine ? 0 : pixels.gapRatio * cell;
   const colours = pixels.colours.dark.rest;
   const paths = new Map<string, string[]>();
   for (let i = 0; i < pixels.count; i++) {
@@ -82,8 +89,13 @@ async function drawCard(): Promise<ArrayBuffer> {
   const portraitX = width - SIDE - portrait.cols * CELL;
   const portraitY = Math.round((height - tall) / 2);
 
+  // His role, in the middle of its room. It is a little taller than the room was drawn for, and the
+  // spaces over and under it give that up, so the name and the tagline stand where they did.
   const role = drawings["role-line"];
-  const roleCell = Math.floor(ROLE_WIDE / role.cols);
+  const roleWide = Math.ceil(role.cols * ROLE_CELL);
+  const roleTall = Math.ceil(role.rows * ROLE_CELL);
+  const roleOver = ROLE_ROOM.over - Math.ceil((roleTall - ROLE_ROOM.tall) / 2);
+  const roleUnder = ROLE_ROOM.over + ROLE_ROOM.tall + ROLE_ROOM.under - roleOver - roleTall;
   const [first, ...rest] = site.name.split(" ");
 
   const drawn = new ImageResponse(
@@ -122,18 +134,13 @@ async function drawCard(): Promise<ArrayBuffer> {
           <span>{first.toUpperCase()}</span>
           <span>{rest.join(" ").toUpperCase()}</span>
         </div>
-        <svg
-          width={role.cols * roleCell}
-          height={role.rows * roleCell}
-          viewBox={`0 0 ${role.cols * roleCell} ${role.rows * roleCell}`}
-          style={{ marginTop: 40 }}
-        >
-          {squares(role, roleCell, 0, 0).map((path) => (
+        <svg width={roleWide} height={roleTall} viewBox={`0 0 ${roleWide} ${roleTall}`} style={{ marginTop: roleOver }}>
+          {squares(role, ROLE_CELL, 0, 0, true).map((path) => (
             <path key={path.colour} d={path.d} fill={path.colour} />
           ))}
         </svg>
         {/* On three lines, as a phone has it: 16.4 of its size across holds its longest line and is too narrow for two. */}
-        <div style={{ display: "flex", width: 16.4 * 26, marginTop: 36, fontSize: 26, lineHeight: 1.25, letterSpacing: "0.01em" }}>
+        <div style={{ display: "flex", width: 16.4 * 26, marginTop: roleUnder, fontSize: 26, lineHeight: 1.25, letterSpacing: "0.01em" }}>
           {site.statement.join(" ").toUpperCase()}
         </div>
       </div>

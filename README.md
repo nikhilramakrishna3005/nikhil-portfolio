@@ -56,7 +56,7 @@ components/       the sections and the interface
 content/site.ts   all copy, links and figures
 lib/
   particles/      the WebGL particle field: the hero's squares and the desk scene
-  portrait/       the hero portrait as a grid of square pixels
+  portrait/       the hero portrait and his role under it, as grids of square pixels
   canvas/         what the canvas pictures share (a `Board`, put on the page with `usePicture`)
   flow/ what/ seats/ more/ query/ skills/ contact/    one picture each
   nav/ scroll/    the navigation bar, the pull cord and the scrolling
@@ -105,6 +105,14 @@ python3 scripts/build_silhouette.py
 ```
 
 This writes `lib/portrait/portrait-silhouette.json`, the outline of his hair and head on the same grid. The light theme fills it in, so the portrait reads on paper.
+
+### The role under the portrait
+
+```bash
+npm run role
+```
+
+"Software Engineer" under the portrait is drawn in the portrait's kind of squares, from `lib/portrait/role-pixels.json`: a grid 206 cells across and 15 down. The script reads it off the approved lettering, `assets-src/reference/bold-pixel/Pixel-Role.svg`, one cell for each square of the drawing, and needs only Python. `npm run role -- --check` says whether the file is still what the drawing gives. Like the photo, the drawing is private, so this runs only where `assets-src/` is.
 
 ### The keychain charm
 

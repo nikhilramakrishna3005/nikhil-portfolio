@@ -3,71 +3,68 @@ import type { Palette, PixelFile } from "./pixels.ts";
 
 /*
  * His role, drawn under the portrait in the portrait's kind of squares: the same share of each cell
- * a square, and the same gap, so it reads as part of the picture. Its cell is about ROLE_SCALE of
- * the portrait's, so the words read at a glance; app/globals.css rounds it to whole pixels. The
- * words are set in the small pixel font below. Everything here is plain arithmetic, so it can be
- * tested without a browser. lib/portrait/picture.ts makes the pictures from the words in
- * content/site.ts.
+ * a square, and the same gap, so it reads as part of the picture. Its letters are artwork:
+ * role-pixels.json is the approved lettering, bold and cut at an angle as the display face is, as a
+ * grid of cells with a square in some. scripts/build_role.py reads it off the drawing, and nothing
+ * here draws a letter.
+ *
+ * The hero is laid out by the role's place, not by the lettering: a box under his collar,
+ * ROLE_PLACE cells across and down, each about ROLE_SCALE of the portrait's cell and a whole
+ * number of pixels. app/globals.css works it out. The lettering has more than twice as many cells
+ * as its place, so its own are smaller, down to a pixel and a half on a phone. It is drawn in the
+ * middle of the place and as wide as it, at the nearest cell that is a whole number of the
+ * screen's own pixels: see fineCell in pixels.ts. So nothing else on the page moves with it.
+ *
+ * Everything here is plain arithmetic, so it can be tested without a browser.
+ * lib/portrait/picture.ts makes the pictures.
  */
 
-/** The role's cell against the portrait's, before it is rounded to whole pixels. */
+/** A cell of the role's place against the portrait's, before it is rounded to whole pixels. */
 export const ROLE_SCALE = 1.3;
 
-/** A letter is this many cells across and down. */
-export const GLYPH_COLS = 5;
-export const GLYPH_ROWS = 7;
-/** Empty cells between two letters of a word, and between two words on a line. */
-export const LETTER_GAP = 1;
-export const WORD_GAP = 3;
+/**
+ * The role's place, in cells of its own: on one line, and where one word stands over the other.
+ * These are the measures the hero's layout was approved with, those of the lettering the role
+ * first had. They are kept as numbers so that the layout stays as it is whatever is drawn there.
+ */
+export const ROLE_PLACE = { line: { cols: 97, rows: 7 }, stack: { cols: 47, rows: 16 } };
+
+/** role-pixels.json, as it is written: the words it says, and one string for each row, "1" for a cell with a square. */
+export type LetteringFile = { label: string; cols: number; rows: number; grid: string[] };
+
+/** The letters of a word stand two empty columns apart, and the words eight. More in a row than this end a word. */
+export const LETTER_SPACE_MOST = 4;
 /** Empty rows between two lines, where the words are set one under the other. */
-export const LINE_GAP = 2;
+export const LINE_GAP = 4;
 
-/**
- * The letters, row by row: "#" a square, "." none. Only those the role needs; any other is refused.
- * W's middle stroke rises from its foot, which joins all three strokes, so it reads as one letter.
- */
-const FONT: Record<string, string[]> = {
-  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
-  E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
-  F: ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
-  G: [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."],
-  I: [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
-  N: ["#...#", "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#"],
-  O: [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
-  R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
-  S: [".###.", "#...#", "#....", ".###.", "....#", "#...#", ".###."],
-  T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
-  W: ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "#.#.#", ".###."],
-};
+/** The columns each word of the lettering stands on: its first, and the one after its last. */
+export function wordSpans(grid: string[]): { from: number; to: number }[] {
+  const cols = grid[0]?.length ?? 0;
+  const spans: { from: number; to: number }[] = [];
+  let empty = Infinity;
+  for (let c = 0; c < cols; c++) {
+    if (grid.every((row) => row[c] === "0")) {
+      empty++;
+      continue;
+    }
+    if (empty > LETTER_SPACE_MOST) spans.push({ from: c, to: c + 1 });
+    else spans[spans.length - 1].to = c + 1;
+    empty = 0;
+  }
+  return spans;
+}
 
-/** The letters the font has. */
-export const LETTERS = Object.keys(FONT).join("");
-
-/**
- * Lines of words as rows of cells, in the file's own terms: "1" for a square, "0" for none. Each
- * line is centred on the widest, and the lines stand LINE_GAP rows apart.
- */
-export function textGrid(lines: string[][]): string[] {
-  const set = lines.map((words) => {
-    const rows = Array.from({ length: GLYPH_ROWS }, () => "");
-    words.forEach((word, w) => {
-      [...word].forEach((letter, l) => {
-        const glyph = FONT[letter];
-        if (!glyph) throw new Error(`The font has no "${letter}"`);
-        const gap = w > 0 && l === 0 ? WORD_GAP : l > 0 ? LETTER_GAP : 0;
-        for (let r = 0; r < GLYPH_ROWS; r++) rows[r] += "0".repeat(gap) + glyph[r].replaceAll("#", "1").replaceAll(".", "0");
-      });
-    });
-    return rows;
+/** The lettering with one word under the other: each centred on the widest, and LINE_GAP empty rows between two. */
+export function stacked(grid: string[]): string[] {
+  const spans = wordSpans(grid);
+  const cols = Math.max(...spans.map((span) => span.to - span.from));
+  const lines: string[] = [];
+  spans.forEach(({ from, to }, index) => {
+    if (index > 0) for (let r = 0; r < LINE_GAP; r++) lines.push("0".repeat(cols));
+    const before = Math.floor((cols - (to - from)) / 2);
+    for (const row of grid) lines.push(("0".repeat(before) + row.slice(from, to)).padEnd(cols, "0"));
   });
-  const cols = Math.max(...set.map((rows) => rows[0].length));
-  const grid: string[] = [];
-  set.forEach((rows, index) => {
-    if (index > 0) for (let r = 0; r < LINE_GAP; r++) grid.push("0".repeat(cols));
-    const before = Math.floor((cols - rows[0].length) / 2);
-    for (const row of rows) grid.push(("0".repeat(before) + row).padEnd(cols, "0"));
-  });
-  return grid;
+  return lines;
 }
 
 /**
@@ -85,15 +82,9 @@ export const ROLE_PALETTES: Record<Theme, Palette> = {
   light: { "1": { rest: ROLE_TOMATO, pointer: "#D3462F" } },
 };
 
-/** Lines of words as a picture file: one level, in the page's action colour, with the portrait's gap in each cell. */
-export function textFile(lines: string[][], gapRatio: number): PixelFile {
-  const grid = textGrid(lines);
+/** A grid of the lettering as a picture file: one level, in the page's action colour, with the portrait's gap in each cell. */
+export function letteringFile(grid: string[], gapRatio: number): PixelFile {
   return { cols: grid[0].length, rows: grid.length, background: "", gapRatio, palette: { "1": ROLE_RED }, grid };
-}
-
-/** The words of a role as the font writes them: upper case, split at spaces. */
-export function roleWords(role: string): string[] {
-  return role.toUpperCase().split(/\s+/).filter(Boolean);
 }
 
 /**

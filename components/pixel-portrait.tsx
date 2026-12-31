@@ -16,10 +16,14 @@ import {
 import {
   cellSize,
   cellsNear,
+  fineCell,
+  fineTop,
   HOME,
+  HOVER_REACH,
   INTRO_SECONDS,
   introAlpha,
   placeCells,
+  placeFine,
   placeSquares,
   pushAt,
   REPEL_PUSH,
@@ -27,7 +31,7 @@ import {
   repelScale,
   springSpeed,
 } from "@/lib/portrait/pixels";
-import { drawings, type DrawingName } from "@/lib/portrait/picture";
+import { drawings, places, type DrawingName } from "@/lib/portrait/picture";
 import { readTheme, subscribeToTheme } from "@/lib/theme";
 
 type Props = {
@@ -93,8 +97,14 @@ const SEEN = 0.35;
  * As the page scrolls the particle field draws them in its place and carries them off. For as long
  * as it has them this one lets go of the pointer, so its squares are at home when they come back.
  *
- * His role is drawn the same way under the hero's portrait, on a canvas of its own, at a cell about
- * 30% larger. Both canvases follow the same pointer, so near both they move together.
+ * His role is drawn the same way under the hero's portrait, on a canvas of its own. Its lettering
+ * has cells too small to be whole CSS pixels, so it is given a place instead: a box measured in
+ * larger cells of the place's own, which the page is laid out by. The lettering is drawn in the
+ * middle of that place and as wide as it, at the nearest cell that is a whole number of device
+ * pixels, and never wider than the place's max-width. Its last squares end where the place's would,
+ * so the text under it is as far from it as ever. The pointer reaches into it as far as it
+ * would at the place's cell, so it opens the same share of the role whatever it is drawn in. Both
+ * canvases follow the same pointer, so near both they move together.
  *
  * On the light theme the portrait has his hair behind it: the cells inside the outline of his hair
  * and head are filled, on a second canvas under the squares, so his face is paper in a dark shape.
@@ -112,6 +122,8 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     if (!canvas || !place || !context) return;
 
     const pixels = drawings[name];
+    // A picture drawn finer than its place is measured: the cells its place has across and down.
+    const spot = places[name];
     // The outline behind the picture, if it has one, and the canvas it is filled in on: under the squares, and never read out.
     const backing = pixels.backing;
     const back = backing ? document.createElement("canvas") : null;
@@ -136,6 +148,8 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
     // The pointer's reach and push here against the hero's: 1 in the hero, and in any other picture as its cell is to the hero's.
     const scaled = reach === "scaled";
     let scale = 1;
+    // How many cells from the pointer a square is lit: more of them where the cells are finer than the picture's place.
+    let glow = HOVER_REACH;
     // Where each square's home is on the canvas, in device pixels from its top left.
     const baseX = new Int32Array(pixels.count);
     const baseY = new Int32Array(pixels.count);
@@ -332,7 +346,7 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       const look: number[] = [];
 
       // Lit: within three cells of the pointer, and for a moment after it has left.
-      const near = here ? cellsNear(pixels, px / cell, py / cell) : [];
+      const near = here ? cellsNear(pixels, px / cell, py / cell, glow) : [];
       for (const index of near) {
         // A tone whose colour is the same under the pointer has nothing to draw.
         const tone = pixels.tone[index];
@@ -474,37 +488,50 @@ export function PixelPortrait({ label, picture: name = "portrait", intro: when =
       const box = place.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) return;
       const pixelRatio = window.devicePixelRatio || 1;
-      const side = cellSize(box.width, box.height, pixels.cols, pixels.rows);
-      const wide = Math.round(pixels.cols * side * pixelRatio);
-      const tall = Math.round(pixels.rows * side * pixelRatio);
+      // A picture with a place is drawn at a whole number of device pixels to a cell: as wide as its
+      // place, or nearly, and no wider than the place may ever be. Any other, at whole CSS pixels.
+      const most = spot ? parseFloat(getComputedStyle(place).maxWidth) : NaN;
+      const fine = spot ? fineCell(box.width, pixels.cols, pixelRatio, Number.isFinite(most) ? most : Infinity) : 0;
+      const side = fine ? fine / pixelRatio : cellSize(box.width, box.height, pixels.cols, pixels.rows);
+      const wide = fine ? pixels.cols * fine : Math.round(pixels.cols * side * pixelRatio);
+      const tall = fine ? pixels.rows * fine : Math.round(pixels.rows * side * pixelRatio);
+      // The cell the pointer's lengths go by: the picture's own, or its place's.
+      const unit = spot ? box.width / spot.cols : side;
       // Where the place is on the page, and from there the grid's corner, on a whole pixel of the
       // page: a CSS pixel where each of those is a whole number of device pixels, else a device pixel.
       const grain = Number.isInteger(pixelRatio) ? 1 : pixelRatio;
       const pageX = box.left + window.scrollX;
       const pageY = box.top + window.scrollY;
       const left = Math.round((pageX + (box.width - wide / pixelRatio) / 2) * grain) / grain - pageX;
-      const top = Math.round((pageY + (box.height - tall / pixelRatio) / 2) * grain) / grain - pageY;
+      // In the middle of its place, down as across. A picture with a place ends where the place's own squares would.
+      const under = fine && spot ? fineTop(pixels, fine, pixelRatio, spot.rows, unit) : (box.height - tall / pixelRatio) / 2;
+      const top = Math.round((pageY + under) * grain) / grain - pageY;
       // The hero's picture is the measure. Any other takes its reach and push from the two cells.
       if (!scaled) setMainCell(side);
-      const pushed = scaled ? repelScale(side, mainCell()) : 1;
-      const key = [side, pixelRatio, left.toFixed(3), top.toFixed(3), pushed].join();
+      const pushed = scaled ? repelScale(unit, mainCell()) : 1;
+      const key = [side, pixelRatio, left.toFixed(3), top.toFixed(3), pushed, unit.toFixed(3)].join();
       if (key === laidOut) return;
       laidOut = key;
 
       ratio = pixelRatio;
       cell = side;
       scale = pushed;
+      glow = side > 0 ? (HOVER_REACH * unit) / side : HOVER_REACH;
       // The room is a whole number of device pixels, so the grid stays where it would be without it.
-      room = Math.ceil(ROOM * scale * ratio);
-      canvas.width = wide + room * 2;
-      canvas.height = tall + room * 2;
+      // Where a CSS pixel is a whole number of device pixels, the room and the canvas are whole CSS
+      // pixels as well: given half a pixel, a browser may stretch the canvas to the next whole one,
+      // and one row of squares with it. What that adds is clear room at the right and the foot.
+      const whole = Number.isInteger(ratio) ? ratio : 1;
+      room = Math.ceil((ROOM * scale * ratio) / whole) * whole;
+      canvas.width = Math.ceil((wide + room * 2) / whole) * whole;
+      canvas.height = Math.ceil((tall + room * 2) / whole) * whole;
       canvas.style.left = `${left - room / ratio}px`;
       canvas.style.top = `${top - room / ratio}px`;
       canvas.style.width = `${canvas.width / ratio}px`;
       canvas.style.height = `${canvas.height / ratio}px`;
       // Nothing is ever scaled on this canvas. This says so, should anything come to be.
       context.imageSmoothingEnabled = false;
-      const squares = placeSquares(pixels, cell, ratio);
+      const squares = fine ? placeFine(pixels, fine) : placeSquares(pixels, cell, ratio);
       size = squares.size;
       // The outline's canvas lies exactly under this one, and its cells on the same device pixels.
       if (back && backing) {

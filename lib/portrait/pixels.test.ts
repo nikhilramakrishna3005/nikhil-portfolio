@@ -6,6 +6,9 @@ import {
   cellSize,
   cellsNear,
   darkPalette,
+  fineCell,
+  fineSquare,
+  fineTop,
   GRID_LINE,
   HOME,
   HOVER_REACH,
@@ -19,6 +22,7 @@ import {
   LIGHT_PALETTE,
   LIGHT_PAPER,
   placeCells,
+  placeFine,
   placeSquares,
   portraitShape,
   pushAt,
@@ -405,6 +409,111 @@ describe("placeSquares", () => {
         }
       }
     }
+  });
+});
+
+/** A picture too fine for whole CSS pixels: 206 cells across and 15 down, as his role's lettering is, with a square in each. */
+const oneInk: Palette = { "1": { rest: "#111111", pointer: "#222222" } };
+const fine = readPixels(
+  { cols: 206, rows: 15, background: "", gapRatio: 2 / 14, palette: { "1": "#111111" }, grid: Array.from({ length: 15 }, () => "1".repeat(206)) },
+  { dark: oneInk, light: oneInk },
+);
+
+describe("fineCell", () => {
+  test("is the whole number of device pixels that brings the picture nearest its place's width", () => {
+    // His role's place at 1440 wide is 776 across: 3.77 a cell, so 4 on a screen of one pixel to a pixel, and 8 of two.
+    assert.equal(fineCell(776, 206, 1), 4);
+    assert.equal(fineCell(776, 206, 2), 8);
+    // On a phone it is 291 across: a pixel and a half at two to a pixel, a pixel and a third at three.
+    assert.equal(fineCell(291, 206, 2), 3);
+    assert.equal(fineCell(291, 206, 3), 4);
+    assert.equal(fineCell(679, 206, 1), 3);
+    assert.equal(fineCell(679, 206, 2), 7);
+  });
+
+  test("is never so many that the picture is wider than it may be", () => {
+    // 388 across at two to a pixel is nearest 4, which is 412 wide: more than the 400 there is.
+    assert.equal(fineCell(388, 206, 2), 4);
+    assert.equal(fineCell(388, 206, 2, 400), 3);
+    assert.equal(fineCell(388, 206, 3, 400), 5);
+    // A width it fills exactly still fits.
+    assert.equal(fineCell(309, 206, 2, 309), 3);
+    assert.equal(fineCell(823.9999999, 206, 1, 824), 4);
+  });
+
+  test("is never less than one device pixel", () => {
+    assert.equal(fineCell(291, 206, 1), 1);
+    assert.equal(fineCell(60, 206, 1), 1);
+    assert.equal(fineCell(291, 206, 2, 100), 1);
+  });
+});
+
+describe("fineSquare", () => {
+  test("is the portrait's share of a cell, in whole device pixels", () => {
+    assert.deepEqual(fineSquare(3, 2 / 14), { side: 2, offset: 0 });
+    assert.deepEqual(fineSquare(4, 2 / 14), { side: 3, offset: 1 });
+    assert.deepEqual(fineSquare(5, 2 / 14), { side: 4, offset: 1 });
+    assert.deepEqual(fineSquare(7, 2 / 14), { side: 6, offset: 1 });
+    assert.deepEqual(fineSquare(8, 2 / 14), { side: 6, offset: 1 });
+    assert.deepEqual(fineSquare(14, 2 / 14), squareIn(14, 2 / 14));
+  });
+
+  test("leaves a gap of at least a device pixel at every cell of two or more, and stays in its cell", () => {
+    for (let cell = 2; cell <= 40; cell++) {
+      const { side, offset } = fineSquare(cell, 2 / 14);
+      assert.ok(Number.isInteger(side) && Number.isInteger(offset) && side >= 1 && offset >= 0);
+      assert.ok(side < cell, `no gap at a cell of ${cell}`);
+      assert.ok(offset + side <= cell, `a square of ${side} at ${offset} leaves its cell of ${cell}`);
+    }
+  });
+
+  test("at one device pixel to a cell is the whole cell", () => {
+    assert.deepEqual(fineSquare(1, 2 / 14), { side: 1, offset: 0 });
+  });
+});
+
+describe("placeFine", () => {
+  test("puts every square the same whole number of device pixels from the last", () => {
+    for (const cell of [1, 2, 3, 4, 5, 7, 8, 9]) {
+      const { size, x, y } = placeFine(fine, cell);
+      const { side, offset } = fineSquare(cell, fine.gapRatio);
+      assert.equal(size, side);
+      for (let index = 0; index < fine.count; index++) {
+        assert.equal(x[index], fine.col[index] * cell + offset);
+        assert.equal(y[index], fine.row[index] * cell + offset);
+      }
+      // So the gap between two is the same everywhere, and the grid is no wider than its cells.
+      assert.equal(x[1] - (x[0] + size), cell - side);
+      assert.ok(x[fine.count - 1] + size <= fine.cols * cell && y[fine.count - 1] + size <= fine.rows * cell);
+    }
+  });
+
+  test("at three device pixels is a square of two and a gap of one", () => {
+    const { size, x, y } = placeFine(readPixels(small, four), 3);
+    assert.equal(size, 2);
+    assert.deepEqual([...x], [0, 3, 3, 6]);
+    assert.deepEqual([...y], [0, 0, 3, 3]);
+  });
+});
+
+describe("fineTop", () => {
+  /** Where the last squares of a grid end: `rows` cells down at `unit` to a cell, as squareIn has them. */
+  const foot = (rows: number, unit: number) => squareIn(unit, fine.gapRatio).offset + (rows - 1) * unit + squareIn(unit, fine.gapRatio).side;
+
+  test("ends the picture's last squares where its place's would end", () => {
+    // His role at 1440 wide: a place of 7 rows at 8, and the lettering at 4.
+    for (const [cell, ratio, rows, unit] of [[4, 1, 7, 8], [8, 2, 7, 8], [3, 1, 7, 7], [7, 2, 7, 7], [3, 2, 7, 3], [4, 3, 7, 3], [5, 3, 7, 4], [3, 2, 7, 4]]) {
+      const top = fineTop(fine, cell, ratio, rows, unit);
+      const own = fineSquare(cell, fine.gapRatio);
+      const ends = top + (own.offset + (fine.rows - 1) * cell + own.side) / ratio;
+      assert.ok(Math.abs(ends - foot(rows, unit)) < 1e-9, `cell ${cell} at ${ratio}`);
+    }
+  });
+
+  test("so a picture taller than its place starts above it, and a shorter one inside it", () => {
+    // 15 rows at 4 are 60 tall in a place of 56; at 3 they are 45 in a place of 49.
+    assert.ok(fineTop(fine, 4, 1, 7, 8) < 0);
+    assert.ok(fineTop(fine, 3, 1, 7, 7) > 0);
   });
 });
 

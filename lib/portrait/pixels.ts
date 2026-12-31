@@ -329,6 +329,62 @@ export function placeSquares(
 }
 
 /**
+ * The side of a cell, in device pixels, for a picture whose cells are too small to be whole CSS
+ * pixels: his role's lettering, whose cell is a pixel and a half on a phone. It is the whole
+ * number that brings the picture's `cols` cells nearest to `width` CSS pixels across, on a screen
+ * with `ratio` device pixels to a CSS pixel. Never so many that the picture is wider than `most`
+ * CSS pixels, and never less than one.
+ */
+export function fineCell(width: number, cols: number, ratio: number, most = Infinity): number {
+  // A width that is a whole number of cells but for the last bit of a float still counts as fitting.
+  const fits = Math.floor((most * ratio) / cols + 1e-6);
+  return Math.max(Math.min(Math.round((width * ratio) / cols), fits), 1);
+}
+
+/**
+ * The square in a cell of such a picture, at `cell` device pixels to a cell: its side and how far
+ * in it starts, as squareIn has them, but in device pixels and not in CSS pixels. At 3 device
+ * pixels a square of 2 and a gap of 1, at 4 one of 3, at 8 one of 6 with a pixel before it and one
+ * after. A gap of at least one device pixel is always left, until a cell is a single device pixel,
+ * which is all square.
+ */
+export function fineSquare(cell: number, gapRatio: number): { side: number; offset: number } {
+  const side = cell > 1 ? Math.min(Math.max(Math.round(cell * SIDE), 1), cell - 1) : 1;
+  return { side, offset: Math.min(Math.round(cell * gapRatio), cell - side) };
+}
+
+/**
+ * Where the squares of such a picture go, at `cell` device pixels to a cell: every number a whole
+ * device pixel from the grid's top left. Every cell is as many device pixels as the next and the
+ * square stands in the same place in each, so the squares are all one size and the gaps between
+ * them all alike.
+ */
+export function placeFine(
+  pixels: Pixels,
+  cell: number,
+  cells: { col: ArrayLike<number>; row: ArrayLike<number> } = pixels,
+): { size: number; x: Int32Array; y: Int32Array } {
+  const { side, offset } = fineSquare(cell, pixels.gapRatio);
+  return {
+    size: side,
+    x: Int32Array.from(cells.col, (c) => c * cell + offset),
+    y: Int32Array.from(cells.row, (r) => r * cell + offset),
+  };
+}
+
+/**
+ * How far under the top of its place the grid of such a picture starts, in CSS pixels. Its last
+ * squares end where the place's own would: those of a grid `rows` cells down, at `unit` CSS pixels
+ * to a cell. So what stands under the picture is as far from it as it is from its place, and a
+ * picture taller or shorter than the place is so at its top.
+ */
+export function fineTop(pixels: Pixels, cell: number, ratio: number, rows: number, unit: number): number {
+  const place = squareIn(unit, pixels.gapRatio);
+  const own = fineSquare(cell, pixels.gapRatio);
+  return place.offset + (rows - 1) * unit + place.side - (own.offset + (pixels.rows - 1) * cell + own.side) / ratio;
+}
+
+/**
  * Where the cells themselves begin on that canvas, in whole device pixels: one number for each
  * column and each row, and one more for the far edge. A cell runs from its own to the next, so
  * cells filled side by side leave no seam between them and never overlap.

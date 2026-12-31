@@ -444,11 +444,18 @@
  * is hidden for as long as it has them. The role stays, and fades with the name.
  *
  * The portrait's cell is the one its place gives it, or smaller by as many whole pixels as it takes
- * for the role, the tagline, the divider and the row under it to fit on the screen. The role's cell
- * is --role-scale of that, rounded to whole pixels, or less where the role would be wider than the
- * text across the screen. The hero sets --cols and --rows, the grid's; --hair-row, the row his hair
- * starts on; --collar-end, the first row under his collar; and the role's two shapes in cells:
+ * for the role, the tagline, the divider and the row under it to fit on the screen. The role has a
+ * place under his collar, measured in cells of its own: --role-cell is --role-scale of the
+ * portrait's, rounded to whole pixels, or less where the place would be wider than the text across
+ * the screen. The hero sets --cols and --rows, the grid's; --hair-row, the row his hair starts on;
+ * --collar-end, the first row under his collar; and the role's place in those cells:
  * --line-cols and --line-rows on one line, --stack-cols and --stack-rows on two.
+ *
+ * The role's lettering is finer than its place: 206 cells where the place has 97. PixelPortrait
+ * draws it in the middle of the place and as wide as it, at the nearest cell that is a whole
+ * number of the screen's own pixels, so every square of it is sharp. Its last squares end where
+ * the place's would, so it is taller or shorter than its place only at the top, toward his collar.
+ * Everything here is laid out by the place, and nothing moves with the lettering.
  */
 @layer components {
   .hero {
@@ -676,15 +683,18 @@
   }
 
   /*
-   * His role, under his collar and centred under him: exactly as wide and tall as its grid at its
-   * own cell, so PixelPortrait finds that cell in it and lays the squares on whole device pixels.
-   * It fades with the name.
+   * His role's place, under his collar and centred under him: so many cells of its own across and
+   * down. PixelPortrait draws the lettering in the middle of it, on whole device pixels, as wide as
+   * the place or nearly: a little wider where that is the nearest whole cell, but never wider than
+   * max-width here, which is the text's width, so it stays inside the tagline's margins. It fades
+   * with the name.
    */
   .role-pixels {
     position: absolute;
     top: var(--role-y);
     left: calc(50cqw - var(--shape-cols) * var(--role-cell) / 2);
     width: calc(var(--shape-cols) * var(--role-cell));
+    max-width: var(--across);
     height: calc(var(--shape-rows) * var(--role-cell));
     opacity: calc(1 - var(--leaving));
   }
@@ -729,6 +739,7 @@
     margin: auto;
   }
 
+  /* The lettering as an SVG is as large as fits its place, in the middle of it. */
   .role-pixels svg {
     position: absolute;
     inset: 0;

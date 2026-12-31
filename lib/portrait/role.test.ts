@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { site } from "../../content/site.ts";
 import { readPixels, type PixelFile } from "./pixels.ts";
@@ -8,99 +8,133 @@ import {
   eyeLineOf,
   EYE_ROWS,
   hairRow,
-  GLYPH_COLS,
-  GLYPH_ROWS,
-  LETTER_GAP,
-  LETTERS,
+  LETTER_SPACE_MOST,
+  letteringFile,
   LINE_GAP,
   ROLE_PALETTES,
+  ROLE_PLACE,
   ROLE_RED,
   ROLE_SCALE,
   ROLE_TOMATO,
-  roleWords,
-  textFile,
-  textGrid,
+  stacked,
   upToCollar,
-  WORD_GAP,
+  wordSpans,
+  type LetteringFile,
 } from "./role.ts";
 
 const file: PixelFile = JSON.parse(readFileSync(new URL("./portrait-pixels.json", import.meta.url), "utf8"));
 const portrait = readPixels(file);
-const words = roleWords(site.role);
+/** The role's lettering, as scripts/build_role.py reads it off the drawing. */
+const lettering: LetteringFile = JSON.parse(readFileSync(new URL("./role-pixels.json", import.meta.url), "utf8"));
 /** The role as the site draws it: on one line, and one word over the other. */
-const line = readPixels(textFile([words], file.gapRatio), ROLE_PALETTES);
-const stack = readPixels(textFile(words.map((word) => [word]), file.gapRatio), ROLE_PALETTES);
+const line = readPixels(letteringFile(lettering.grid, file.gapRatio), ROLE_PALETTES);
+const stack = readPixels(letteringFile(stacked(lettering.grid), file.gapRatio), ROLE_PALETTES);
 const shapes = { line, stack };
 
 /** The columns of a grid that have no square in any row. */
 const emptyColumns = (grid: string[]) => [...grid[0]].map((_, c) => c).filter((c) => grid.every((row) => row[c] === "0"));
+/** The runs of columns with no square in them: how many columns each has, from the left. */
+const emptyRuns = (grid: string[]) => {
+  const runs: number[] = [];
+  emptyColumns(grid).forEach((c, i, all) => (i > 0 && all[i - 1] === c - 1 ? runs[runs.length - 1]++ : runs.push(1)));
+  return runs;
+};
+/** How many squares a grid has. */
+const squares = (grid: string[]) => grid.join("").split("1").length - 1;
 /** How bright a colour written as #rrggbb is, 0..255. */
 const brightness = (colour: string) => (parseInt(colour.slice(1, 3), 16) * 299 + parseInt(colour.slice(3, 5), 16) * 587 + parseInt(colour.slice(5, 7), 16) * 114) / 1000;
 
-describe("the role's words", () => {
-  test("are the site's role, in capitals the font has", () => {
-    assert.deepEqual(words, ["SOFTWARE", "ENGINEER"]);
-    for (const letter of words.join("")) assert.ok(LETTERS.includes(letter), `the font has ${letter}`);
+describe("the role's lettering", () => {
+  test("says the site's role", () => {
+    assert.equal(lettering.label, site.role);
+    assert.equal(lettering.label, "Software Engineer");
+  });
+
+  test("is 206 cells across and 15 down, each with a square or without", () => {
+    assert.deepEqual([lettering.cols, lettering.rows], [206, 15]);
+    assert.equal(lettering.grid.length, lettering.rows);
+    for (const row of lettering.grid) assert.match(row, /^[01]{206}$/);
+    assert.equal(squares(lettering.grid), 1549);
+  });
+
+  test("fills its grid: squares on its first and last column and row", () => {
+    const { grid } = lettering;
+    assert.ok(grid[0].includes("1") && grid[grid.length - 1].includes("1"));
+    assert.ok(grid.some((row) => row[0] === "1") && grid.some((row) => row[row.length - 1] === "1"));
+  });
+
+  test("has sixteen letters: two empty columns between two of a word, eight between the words", () => {
+    assert.deepEqual(emptyRuns(lettering.grid), [2, 2, 2, 2, 2, 2, 2, 8, 2, 2, 2, 2, 2, 2, 2]);
+    assert.equal(lettering.label.replace(/\s/g, "").length, emptyRuns(lettering.grid).length + 1);
+  });
+
+  test("is bold: the stem of a letter is three cells across", () => {
+    // The T's stem and the I, top to foot of their rows.
+    assert.equal(lettering.grid[8].slice(37, 52), "000000111000000");
+    assert.equal(lettering.grid[8].slice(152, 159), "0011100");
+  });
+
+  test("is the drawing's in assets-src, where that is at hand", (t) => {
+    const drawing = new URL("../../assets-src/reference/bold-pixel/Pixel-Role.svg", import.meta.url);
+    if (!existsSync(drawing)) return t.skip("assets-src is not here");
+    // Each square of the drawing is a move to its corner on a pitch of 3: so many of them, and one at each this grid has.
+    const corners = [...readFileSync(drawing, "utf8").matchAll(/M(-?[\d.]+) (-?[\d.]+)h/g)].map((m) => [Number(m[1]) / 3, Number(m[2]) / 3]);
+    assert.equal(corners.length, squares(lettering.grid));
+    for (const [col, row] of corners) assert.equal(lettering.grid[row]?.[col], "1", `a square at ${col}, ${row}`);
   });
 });
 
-describe("textGrid", () => {
-  test("sets every letter five cells across and seven down", () => {
-    for (const letter of LETTERS) {
-      const grid = textGrid([[letter]]);
-      assert.equal(grid.length, GLYPH_ROWS);
-      for (const row of grid) assert.equal(row.length, GLYPH_COLS);
-      // Each letter stands the full height of its box. All but I are as wide as it: I sits in its middle three columns.
-      assert.ok(grid[0].includes("1") && grid[GLYPH_ROWS - 1].includes("1"), `${letter} reaches top and bottom`);
-      const empty = emptyColumns(grid);
-      assert.deepEqual(empty, letter === "I" ? [0, GLYPH_COLS - 1] : [], `${letter} is as wide as it should be`);
-    }
+describe("wordSpans", () => {
+  test("finds the two words: SOFTWARE on columns 0 to 105, ENGINEER on 114 to 205", () => {
+    assert.ok(LETTER_SPACE_MOST >= 2 && LETTER_SPACE_MOST < 8);
+    assert.deepEqual(wordSpans(lettering.grid), [
+      { from: 0, to: 106 },
+      { from: 114, to: 206 },
+    ]);
   });
 
-  test("on one line: one empty cell between letters, three between the words", () => {
-    const grid = textGrid([words]);
-    assert.equal(grid.length, GLYPH_ROWS);
-    const first = words[0].length;
-    const second = words[1].length;
-    assert.equal(grid[0].length, (first + second) * GLYPH_COLS + (first - 1 + second - 1) * LETTER_GAP + WORD_GAP);
-    assert.equal(grid[0].length, 97);
-    // The gaps between letters, and the three columns between the words, are empty.
-    const gaps: number[] = [];
-    let at = 0;
-    words.forEach((word, w) => {
-      if (w > 0) for (let k = 0; k < WORD_GAP; k++) gaps.push(at++);
-      [...word].forEach((_, l) => {
-        if (l > 0) for (let k = 0; k < LETTER_GAP; k++) gaps.push(at++);
-        at += GLYPH_COLS;
-      });
+  test("takes a grid of one word, or of none", () => {
+    assert.deepEqual(wordSpans(["0110", "0100"]), [{ from: 1, to: 3 }]);
+    assert.deepEqual(wordSpans(["000"]), []);
+    assert.deepEqual(wordSpans([]), []);
+  });
+});
+
+describe("stacked", () => {
+  const grid = stacked(lettering.grid);
+
+  test("sets one word under the other, four empty rows between", () => {
+    assert.equal(LINE_GAP, 4);
+    assert.equal(grid.length, 2 * lettering.rows + LINE_GAP);
+    assert.deepEqual([stack.cols, stack.rows], [106, 34]);
+    for (const row of grid) assert.equal(row.length, 106);
+    for (let r = lettering.rows; r < lettering.rows + LINE_GAP; r++) assert.ok(!grid[r].includes("1"), `row ${r} is empty`);
+  });
+
+  test("keeps every square: the first word as it is, the second in the middle under it", () => {
+    assert.equal(squares(grid), squares(lettering.grid));
+    assert.equal(stack.count, line.count);
+    lettering.grid.forEach((row, r) => {
+      assert.equal(grid[r], row.slice(0, 106));
+      // ENGINEER is 92 across, so it starts 7 in and ends 7 short.
+      assert.equal(grid[lettering.rows + LINE_GAP + r], "0".repeat(7) + row.slice(114) + "0".repeat(7));
     });
-    // Those are empty, and so are only the two side columns of the I's box besides.
-    const i = words[1].indexOf("I");
-    const iAt = (first * (GLYPH_COLS + LETTER_GAP) - LETTER_GAP + WORD_GAP) + i * (GLYPH_COLS + LETTER_GAP);
-    assert.deepEqual(emptyColumns(grid), [...gaps, iAt, iAt + GLYPH_COLS - 1].sort((a, b) => a - b));
+  });
+});
+
+describe("the role's place", () => {
+  test("is what the hero was laid out with: 97 by 7 on one line, 47 by 16 with one word over the other", () => {
+    assert.deepEqual(ROLE_PLACE, { line: { cols: 97, rows: 7 }, stack: { cols: 47, rows: 16 } });
   });
 
-  test("one word over the other: each centred, two empty rows between", () => {
-    const grid = textGrid(words.map((word) => [word]));
-    assert.equal(grid.length, 2 * GLYPH_ROWS + LINE_GAP);
-    assert.equal(grid[0].length, 47);
-    for (let r = GLYPH_ROWS; r < GLYPH_ROWS + LINE_GAP; r++) assert.ok(!grid[r].includes("1"));
-    // Both words are eight letters, so both lines are full width.
-    assert.ok(grid.slice(0, GLYPH_ROWS).some((row) => row[0] === "1"));
-    assert.ok(grid.slice(GLYPH_ROWS + LINE_GAP).some((row) => row[0] === "1"));
-  });
-
-  test("draws W with its middle stroke rising from its foot, and the foot joining all three strokes", () => {
-    const grid = textGrid([["W"]]);
-    const middle = grid.map((row) => row[2]).join("");
-    assert.equal(middle, "0001111");
-    assert.equal(grid[GLYPH_ROWS - 1], "01110");
-    // The two outer strokes run from the top down to the row over the foot.
-    for (let r = 0; r < GLYPH_ROWS - 1; r++) assert.ok(grid[r][0] === "1" && grid[r][GLYPH_COLS - 1] === "1", `row ${r}`);
-  });
-
-  test("refuses a letter the font does not have", () => {
-    assert.throws(() => textGrid([["SQL"]]), /no "Q"/);
+  test("has fewer cells than the lettering both ways, and nearly its shape", () => {
+    for (const [name, shape] of Object.entries(shapes)) {
+      const place = ROLE_PLACE[name as keyof typeof ROLE_PLACE];
+      assert.ok(shape.cols > 2 * place.cols && shape.rows > 2 * place.rows, name);
+      // Drawn as wide as its place, the lettering is within a seventh of the place's height.
+      const tall = (shape.rows * place.cols) / shape.cols;
+      assert.ok(Math.abs(tall / place.rows - 1) < 1 / 7, `${name}: ${tall} against ${place.rows}`);
+    }
   });
 });
 
@@ -125,7 +159,7 @@ describe("the role's colours", () => {
   });
 });
 
-describe("the role's cell", () => {
+describe("a cell of the role's place", () => {
   test("is about 30% larger than the portrait's at every cell the hero uses, once rounded to whole pixels", () => {
     assert.equal(ROLE_SCALE, 1.3);
     for (let cell = 3; cell <= 14; cell++) {
