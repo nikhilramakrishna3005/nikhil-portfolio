@@ -439,8 +439,11 @@ export type Site = {
   nav: NavCopy;
 };
 
-/** The hero's tagline. It is the page's description too. */
+/** The hero's tagline. */
 const tagline = "I build full-stack apps that stay correct when everyone clicks at once.";
+/** What search engines and link previews say of the site: the tagline's claim, his stack and where he worked. */
+const description =
+  "Software engineer who builds full-stack apps that stay correct when everyone clicks at once. Java, Spring Boot, React and PostgreSQL; ex-Mercedes-Benz R&D.";
 const github = "https://github.com/nikhilramakrishna3005";
 const email = "nikhilrk3005@gmail.com";
 
@@ -527,7 +530,7 @@ export const site: Site = {
     home: { label: "Back to home", href: pages.home },
   },
   statement: [tagline],
-  description: tagline,
+  description,
   location: "Arlington, Virginia",
   availability: "Open to relocating",
   email: { label: email, href: `mailto:${email}` },
