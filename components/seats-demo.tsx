@@ -32,7 +32,7 @@ export function SeatsDemo({ copy }: Props) {
     <div className="fs-demo" data-state={ui.state}>
       <div className="fs-bar">
         <div className="fs-key">
-          <p className="fs-live font-mono">{copy.label}</p>
+          <p className="fs-live font-label">{copy.label}</p>
           <ul>
             <li data-kind="people">{copy.legend.people}</li>
             <li data-kind="bots">{copy.legend.bots}</li>
@@ -45,16 +45,16 @@ export function SeatsDemo({ copy }: Props) {
       <div className="fs-panels" data-demo>
         {copy.panels.map((panel, rule) => (
           <article key={panel.name} className="fs-panel">
-            <h3 className="font-wide">{panel.name}</h3>
+            <h3 className="font-display">{panel.name}</h3>
             <p className="fs-rule">{panel.rule}</p>
             <canvas ref={rule === 0 ? served : drawn} role="img" aria-label={panel.picture} />
             <p className="fs-count">
               <span data-kind="people">
-                <b className="font-wide">{ui.people[rule]}</b>
+                <b className="font-display">{ui.people[rule]}</b>
                 {copy.kinds.people}
               </span>
               <span data-kind="bots">
-                <b className="font-wide">{ui.bots[rule]}</b>
+                <b className="font-display">{ui.bots[rule]}</b>
                 {copy.kinds.bots}
               </span>
               <span className="fs-filled font-mono">{fill(copy.filled, { count: ui.people[rule] + ui.bots[rule] })}</span>

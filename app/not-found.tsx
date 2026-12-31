@@ -23,7 +23,7 @@ export default function NotFound() {
       <SiteNav page="/404" />
       <main id="main" tabIndex={-1} className="missing outline-none">
         <Eyebrow text={eyebrow} />
-        <h1 className="page-heading font-wide">{heading}</h1>
+        <h1 className="page-heading font-display">{heading}</h1>
         <p className="missing-text">{text}</p>
         <Link href={home.href} className="action">
           <span>{home.label}</span>

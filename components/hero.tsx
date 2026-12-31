@@ -49,7 +49,7 @@ export function Hero() {
   return (
     <section className="hero" aria-labelledby="name" style={heroGrid} data-stop>
       <div className="hero-back">
-        <h1 id="name" className="hero-name font-wide">
+        <h1 id="name" className="hero-name font-display">
           <span>{first}</span>{" "}
           {rest.map((word) => (
             <span key={word}>{word} </span>

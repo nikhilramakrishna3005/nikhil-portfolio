@@ -28,7 +28,7 @@ function Calls({ copy }: { copy: CallsDemo }) {
     <div className="demo" data-kind={copy.kind}>
       <div className="demo-picture">
         <canvas ref={canvas} role="img" aria-label={copy.alt} />
-        <p className="demo-attempts font-mono" data-done={ui.done}>
+        <p className="demo-attempts font-label" data-done={ui.done}>
           {ui.done ? copy.none : copy.left}
         </p>
         {sides.map((side, index) => {
@@ -56,7 +56,7 @@ function DuelRings({ copy }: { copy: DuelDemo }) {
       <div className="demo-picture">
         <canvas ref={canvas} role="img" aria-label={copy.alt} />
         <p className="demo-duel">
-          <span className="font-mono">{copy.label}</span>
+          <span className="font-label">{copy.label}</span>
           <span className="demo-clock">{ui.clock}</span>
           <span>{copy.activity}</span>
         </p>
@@ -80,7 +80,7 @@ function Basket({ copy }: { copy: CartDemo }) {
     <div className="demo" data-kind={copy.kind}>
       <div className="demo-picture">
         <canvas ref={canvas} role="img" aria-label={copy.alt} />
-        <p className="demo-budget font-mono">{copy.budget}</p>
+        <p className="demo-budget font-label">{copy.budget}</p>
         <p className="demo-basket">{ui.within ? copy.within : copy.building}</p>
       </div>
       <button type="button" className="demo-action" onClick={() => cart.change()}>

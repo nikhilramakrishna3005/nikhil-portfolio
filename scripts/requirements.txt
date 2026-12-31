@@ -1,4 +1,4 @@
-# For scripts/build_particles.py. Install into .venv:
+# For scripts/build_particles.py, and at the foot for scripts/build_font.py. Install into .venv:
 #   python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt
 # rembg downloads its model (about 170 MB) into .venv/rembg-models on first use.
 rembg[cpu]==2.0.94
@@ -7,3 +7,7 @@ opencv-python-headless==5.1.0.95
 pillow==13.0.0
 scipy==1.18.1
 pymatting==1.1.16
+# scripts/build_font.py: the display font.
+fonttools==4.69.1
+brotli==1.2.1
+skia-pathops==0.9.2

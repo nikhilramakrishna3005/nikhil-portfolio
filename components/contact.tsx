@@ -22,7 +22,7 @@ export function Contact() {
 
         <div className="contact-text">
           <h2 id="contact-heading" className="contact-heading">
-            <span className="font-wide">{heading.lead}</span> <em className="font-serif">{heading.accent}</em>
+            <span className="font-display">{heading.lead}</span> <em className="font-serif">{heading.accent}</em>
           </h2>
 
           <div className="contact-reach">

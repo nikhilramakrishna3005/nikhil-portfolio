@@ -23,7 +23,7 @@ export function Skills() {
         <header className="sk-top">
           <div>
             <Eyebrow text={eyebrow} />
-            <h2 id="skills-heading" className="page-heading font-wide">
+            <h2 id="skills-heading" className="page-heading font-display">
               {heading}
             </h2>
           </div>

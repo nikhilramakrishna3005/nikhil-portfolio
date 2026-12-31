@@ -7,6 +7,24 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --ground: #0a0607;
+  /*
+   * The page itself: matte black, fluted. One flute is 18 pixels: a thin crest that catches the
+   * light, a shallow trough, and the rise to the next crest. --matte is the flat of it, and the
+   * colour under it. Nothing in it moves and no part is lit more than another. Its tones stand
+   * 0, 1, 3, 7, 13, 17 and 18 pixels across a flute, written in --flute-u, an 18th of one.
+   * --flute is one flute, and the body repeats it.
+   */
+  --matte: #080808;
+  --flute: linear-gradient(
+    90deg,
+    #101010 0,
+    #0c0c0c var(--flute-u),
+    #080808 calc(3 * var(--flute-u)),
+    #060606 calc(7 * var(--flute-u)),
+    #080808 calc(13 * var(--flute-u)),
+    #0b0b0b calc(17 * var(--flute-u)),
+    #101010 var(--flute-w)
+  );
   --raised: #170c0e;
   --ink: #f3ece8;
   /* The brightest dots of the portrait. */
@@ -42,6 +60,7 @@
   --number: #eb3643;
   --violet: #b79cff;
   --focus-edge: transparent;
+  /* The light on the floor under his desk in "What I do". */
   --glow-core: 204 24 38;
   --glow-wash: 124 12 24;
   --glow-strength: 1;
@@ -68,11 +87,27 @@
  * Oat paper with forest ink and tomato for actions. The greys are those mixed: no new colour.
  * What is left from before is the white on a button, the monitor's light and the violet. Tomato
  * is 3.1:1 on the paper, so like the red it is for fills, underlines and large type, and small
- * text and the buttons take a deeper tomato, --action-deep. The glow is a faint warmth in the paper.
+ * text and the buttons take a deeper tomato, --action-deep.
  */
 [data-theme="light"] {
   color-scheme: light;
   --ground: #f2ebdc;
+  /*
+   * The same fluting in the paper, very faint: the flat and the trough are the paper itself and
+   * only the crest is lighter, half way to white. Nothing in it is darker than the paper, so
+   * text on it is read as easily as on the paper alone.
+   */
+  --matte: #f2ebdc;
+  --flute: linear-gradient(
+    90deg,
+    #f9f5ee 0,
+    #f5f0e5 var(--flute-u),
+    #f3ecde calc(3 * var(--flute-u)),
+    #f2ebdc calc(7 * var(--flute-u)),
+    #f3ecde calc(13 * var(--flute-u)),
+    #f4efe3 calc(17 * var(--flute-u)),
+    #f9f5ee var(--flute-w)
+  );
   /* The paper itself: a panel stands out by its border and its shadow. */
   --raised: #f2ebdc;
   --ink: #144333;
@@ -148,9 +183,10 @@
   --color-soft: var(--soft);
   --color-rule: var(--rule);
 
-  --font-display: var(--font-archivo), "Arial Black", sans-serif;
+  /* NRK Angular, the site's own: capitals only. The name, the headings, the labels, the bar and the buttons. */
+  --font-display: var(--font-angular), "Arial Narrow", Arial, sans-serif;
   --font-sans: var(--font-hanken), system-ui, sans-serif;
-  /* Small labels and counts. */
+  /* Counts and readouts: a number that changes, a place in a row, the words on his monitor. */
   --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* One word on the whole site: the last of "Let's talk." */
   --font-serif: var(--font-playfair), Georgia, "Times New Roman", serif;
@@ -164,33 +200,27 @@
 }
 
 @layer base {
-  /*
-   * The glow is painted once, on the page itself, and scrolls with it. Sections never set their own.
-   * It is one soft light, low behind his shoulders: wide, dim, and fading in many small steps with
-   * fine grain over it, so there is no edge and no banding. Nothing in the hero covers it: it
-   * shows between the squares of the portrait.
-   */
   :root {
     /*
-     * Where the portrait stands on each layout: the top of his hair, the side of the portrait's
-     * square and the square's top edge. These follow the sizes set under "Hero" below, in screen
-     * units, because the page cannot read the hero's own. 0.051 is how far down the square his
-     * hair starts.
+     * One flute of the page's ground, and an 18th of it. A flute is 18 pixels unless the script in
+     * the page's head has set it: fluteScript in lib/theme.ts makes it a whole number of the
+     * screen's own pixels. The body draws one flute and repeats it, and the two together make
+     * every flute the same. A gradient that repeats itself is not: Safari draws its crests a few
+     * tones apart.
      */
-    --figure-hair: calc(60.62vw - 0.766rem);
-    --figure: clamp(96vw, (100svh - var(--figure-hair) - 17rem) / 0.679, 148vw);
-    --figure-top: calc(var(--figure-hair) - var(--figure) * 0.051);
+    --flute-w: 18px;
+    --flute-u: calc(var(--flute-w) / 18);
     /*
-     * How far down the figure the light sits and how wide it is, against the figure. His shoulders
-     * are at about 0.9. Between 600 and 640 pixels across the text lies there, and the light is dim
-     * enough to sit behind it: over its brightest point the muted text still has more than 4.5:1 on
-     * both themes. Narrower and wider than that, the light is centred behind his role instead: the
-     * narrower under "Hero" below, the wider just under here.
+     * How the display face is spaced, by its size. Its letters stand 0.08 of their size apart as
+     * drawn, which suits a line of about 25 pixels. Larger than that they are brought closer, as
+     * the approved hero sets the name, and smaller they are let out, so a label can be read.
      */
-    --glow-drop: 0.9;
-    --glow-spread: 0.85;
-    /* The middle of the light, down the page. */
-    --glow-y: calc(var(--figure-top) + var(--figure) * var(--glow-drop));
+    --track-name: -0.021em;
+    --track-heading: -0.012em;
+    --track-title: 0em;
+    --track-text: 0.01em;
+    --track-small: 0.02em;
+    --track-label: 0.08em;
     /* The room "What I do" and the projects page keep for the bar that is fixed to the top of the screen once the hero has gone. */
     --site-bar: 3rem;
     /* How tall the bar is when it is opened out. What must never lie under it starts below this. */
@@ -280,71 +310,19 @@
   @media (min-width: 640px) {
     :root {
       --site-foot: 4.5rem;
-      --figure-hair: calc(26.544vw + 0.188rem);
-      --figure: max(16rem, min(100vw, (max(100svh, 30rem) - var(--figure-hair) - 12.5rem) / 0.95));
-      --glow-spread: 1;
-      /*
-       * From here up the hero is built from the foot of the screen, and the light is centred behind
-       * his role: no lower, where the tagline, the divider and the actions are. Its size is still
-       * the figure's. These repeat the hero's own lengths: the screen, the tagline's size, the
-       * width the text has, the tagline's second line, and what lies under the role
-       * besides the tagline, which is 0.0964 of the screen, a pixel and the row of actions. The
-       * tagline's letters and the space over them add 0.71 of its size. Half the role's own height
-       * is about 0.03 of the screen, or less where the screen's width holds the role smaller.
-       */
-      --glow-screen: max(100svh, 30rem);
-      --glow-tag: clamp(1.5rem, 1.74vw, 1.95rem);
-      --glow-across: calc(100vw - 4rem);
-      --glow-lines: clamp(0px, (30.3 * var(--glow-tag) - var(--glow-across)) * 1000, 1.2 * var(--glow-tag));
-      --glow-under: calc(var(--glow-screen) * 0.0964 + 1px + 3.25rem);
-      --glow-y: calc(
-        var(--glow-screen) - var(--glow-under) - 0.71 * var(--glow-tag) - var(--glow-lines) -
-          min(var(--glow-screen) * 0.03, var(--glow-across) * 0.035)
-      );
     }
   }
 
-  /* Where the actions and the links take two rows, and there is no divider. */
-  @media (min-width: 640px) and (max-width: 727.98px) {
-    :root {
-      --glow-under: calc(var(--glow-screen) * 0.07755 + 6.75rem);
-    }
-  }
-
-  @media (min-aspect-ratio: 5/4) and (min-width: 640px) {
-    :root {
-      --figure-hair: calc(clamp(0.75rem, 2svh, 1.25rem) + (100vw - 2 * clamp(1.5rem, 2.8vw, 2.5rem)) * 0.08603);
-      --figure: max(16rem, min(100vw, (max(100svh, 30rem) - var(--figure-hair) - 12.5rem) / 0.95));
-      --glow-across: calc(100vw - 2 * clamp(1.5rem, 2.8vw, 2.5rem));
-    }
-  }
-
-  @media (min-aspect-ratio: 8/5) and (min-width: 1000px), (min-aspect-ratio: 2/1) and (min-width: 700px) {
-    :root {
-      --figure: calc((100svh - var(--figure-hair)) / 0.955);
-      --glow-screen: max(100svh, 22rem);
-    }
-  }
-
+  /*
+   * The fluting is the page's own background, painted once behind everything and scrolling with
+   * it. Sections, pictures and canvases set none of their own, so it runs from the top of the
+   * page to its foot without a seam. Its lines are upright, so scrolling never moves them.
+   */
   body {
-    background-color: var(--ground);
-    background-image:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-      radial-gradient(
-        ellipse calc(var(--figure) * 0.7 * var(--glow-spread)) calc(var(--figure) * 0.42 * var(--glow-spread)) at 50% var(--glow-y),
-        rgb(var(--glow-core) / calc(0.24 * var(--glow-strength))),
-        rgb(var(--glow-core) / calc(0.2 * var(--glow-strength))) 16%,
-        rgb(var(--glow-core) / calc(0.135 * var(--glow-strength))) 34%,
-        rgb(var(--glow-core) / calc(0.072 * var(--glow-strength))) 52%,
-        rgb(var(--glow-core) / calc(0.03 * var(--glow-strength))) 70%,
-        rgb(var(--glow-core) / calc(0.008 * var(--glow-strength))) 86%,
-        transparent
-      );
-    background-blend-mode: overlay, normal;
-    background-size:
-      220px 220px,
-      auto;
-    background-repeat: repeat, no-repeat;
+    background-color: var(--matte);
+    background-image: var(--flute);
+    /* One flute wide. Its height is any: the flute is the same all the way down. */
+    background-size: var(--flute-w) 256px;
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 1.125rem;
@@ -370,13 +348,53 @@
   }
 }
 
-@utility font-wide {
-  font-family: var(--font-display);
-  font-stretch: 125%;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  /* Cancels the space built into wide capitals, so headings line up with the text below. */
-  margin-inline-start: -0.075em;
+/*
+ * The display face. It has capitals only, and whatever is set in it is set in capitals, so the
+ * face it falls back on reads the same way. It has one weight: nothing set in it is made bold by
+ * the browser.
+ *
+ * .font-display is for a heading or a title, and .font-label for a small label. The controls take
+ * the label's setting without a class: the bar's links, the buttons, the links that act as
+ * buttons. A rule further down that sizes one of these sets its spacing too, from the --track
+ * lengths, which is why these come first in their layer and are plain classes: a rule after them
+ * can change what they set.
+ */
+@layer components {
+  .font-display,
+  .font-label,
+  :where(.action, .text-link, .quiet-link, .hero-tagline, .demo-action, .copy-email, .how summary, .fs-read summary, .fs-foot a, .contact-links a),
+  :where(.site-bar-name, .site-bar-monogram, .site-bar-link, .site-bar-open, .site-bar-sheet-link, .menu-line, .sk-tab, .sk-foot-name),
+  :where(.work-label, .chapter-facts dt, .demo-clock, .xp-company, .xp-systems strong, .query-row strong, .query-less) {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-synthesis: none;
+    font-kerning: normal;
+    font-stretch: normal;
+    text-transform: uppercase;
+  }
+
+  .font-display {
+    letter-spacing: var(--track-title);
+    /* Cancels the space built into the left of each letter, so a heading lines up with the text below. */
+    margin-inline-start: -0.04em;
+  }
+
+  .font-label {
+    letter-spacing: var(--track-label);
+  }
+
+  :where(.action, .text-link, .quiet-link, .demo-action, .copy-email, .how summary, .fs-read summary, .fs-foot a, .contact-links a),
+  :where(.site-bar-link, .site-bar-open, .site-bar-sheet-link, .menu-line, .sk-tab, .sk-foot-name) {
+    letter-spacing: var(--track-small);
+  }
+
+  /* A link whose words are an address is set as written, in the text face: an address is not shouted. */
+  .as-written {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
 }
 
 /* The colour of the corners of a box, in "What I do" and on the projects page, registered so it can change gently. */
@@ -445,16 +463,22 @@
      * here has to be made there too, or left out of there on purpose.
      */
     --gutter: 1.25rem;
-    --leading: 0.82;
+    /*
+     * The name is set in NRK Angular, spaced as the approved hero has it: see .hero-name. Its
+     * capitals are 0.8 of its size tall, and a line's baseline is 0.38 of its size below the
+     * line's middle. So with this leading the lines of the name stand 0.08 of its size apart, a
+     * little more than its letters do, and its letters start 0.02 of its size under its top.
+     */
+    --leading: 0.88;
     --name-lines: 3;
-    /* Width of the longest line in em, measured from Archivo at this width and weight. */
-    --name-fit: 4.33;
+    /* Width of the longest line in em, from the first letter's edge to the last one's, measured from the font as it is spaced here. */
+    --name-fit: 4.29;
     --name-size: calc((100cqw - 2 * var(--gutter)) / var(--name-fit));
     --name-top: 0.75rem;
     /* Where the name's top is drawn. Wide screens bring it up from --name-top where the portrait needs the room. */
     --name-y: var(--name-top);
-    /* A line's baseline is 0.335em below its middle in this font. No letter of the name goes below it. */
-    --name-base: calc(var(--name-top) + var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.335));
+    /* A line's baseline is 0.38em below its middle in this font. No letter of the name goes below it. */
+    --name-base: calc(var(--name-top) + var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.38));
     /*
      * The clear space between the name and the top of his hair, as a share of the name's size. On
      * phones it is close to the space between his collar and his role.
@@ -480,17 +504,17 @@
     /* The screen the hero fills, and the room kept under the links at its foot. */
     --screen: 100svh;
     --bottom: 0.5rem;
-    /* The tagline: its size and leading, and the space between it and the role over it. */
-    --tag-size: clamp(1.275rem, 0.6rem + 3.12cqw, 1.5rem);
+    /* The tagline, in the display face: its size and leading, and the space between it and the role over it. */
+    --tag-size: 1.125rem;
     --tag-leading: 1.25;
     --tag-gap: 0.5rem;
     /*
-     * A line of it, measured from its baseline, which is 0.35em under the line's middle in Hanken
-     * Grotesk: its letters reach 0.71em over the baseline, so start --tag-above under the top of the
+     * A line of it, measured from its baseline, which is 0.38em under the line's middle in NRK
+     * Angular: its letters reach 0.8em over the baseline, so start --tag-above under the top of the
      * line, and the line ends --tag-below under the baseline.
      */
-    --tag-above: calc((var(--tag-leading) / 2 - 0.36) * var(--tag-size));
-    --tag-below: calc((var(--tag-leading) / 2 - 0.35) * var(--tag-size));
+    --tag-above: calc((var(--tag-leading) / 2 - 0.42) * var(--tag-size));
+    --tag-below: calc((var(--tag-leading) / 2 - 0.38) * var(--tag-size));
     /*
      * The divider between the tagline and the row of actions and links. --step is the measure the
      * foot of the hero is set in: 36 pixels on a screen 955 tall. The line lies a step under the
@@ -540,8 +564,8 @@
     --square: calc(var(--hero-cell) * 11 / 14);
     --role-square-in: calc(var(--role-cell) / 7);
     --grid-y: var(--hero-grid-top);
-    /* Where the name's letters end, --name-drop under its top: a little above its baseline, which leaves room for their curves. */
-    --name-drop: calc(var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.33));
+    /* Where the name's letters end, --name-drop under its top: on the baseline of its last line. */
+    --name-drop: calc(var(--name-size) * ((var(--name-lines) - 0.5) * var(--leading) + 0.38));
     --name-foot: calc(var(--name-y) + var(--name-drop));
     --hair-space: calc(var(--grid-y) + var(--hair-row) * var(--hero-cell) + var(--square-in) - var(--name-foot));
     /* And never closer than a cell of the role to the tagline's letters. */
@@ -598,12 +622,18 @@
     inset: 0;
   }
 
+  /*
+   * His name, as the approved hero sets it: the letters closer than they are drawn, about 0.059 of
+   * the size apart, and the words closer too. --name-fit is measured with both.
+   */
   .hero-name {
     position: absolute;
     top: var(--name-y);
     left: var(--gutter);
     font-size: var(--name-size);
     line-height: var(--leading);
+    letter-spacing: var(--track-name);
+    word-spacing: -0.0975em;
     white-space: nowrap;
     opacity: calc(1 - var(--leaving));
   }
@@ -622,7 +652,7 @@
   /*
    * The portrait in square pixels. Its place is as tall as the grid at the hero's cell, and as wide
    * as the square, so PixelPortrait finds that cell in it and puts the grid in the middle, across, on
-   * whole device pixels. Nothing is painted behind the squares, so the page and its glow show
+   * whole device pixels. Nothing is painted behind the squares, so the page's flutes show
    * between them. They are hidden while the particle field draws them.
    *
    * On the light theme his hair is filled in behind the squares, on a canvas of its own under
@@ -791,11 +821,10 @@
   .hero-tagline {
     grid-row: 1;
     justify-self: center;
-    max-width: 24em;
+    max-width: 25em;
     font-size: var(--tag-size);
-    font-weight: 500;
     line-height: var(--tag-leading);
-    letter-spacing: -0.018em;
+    letter-spacing: var(--track-text);
     text-align: center;
     text-wrap: balance;
     opacity: calc(1 - var(--leaving));
@@ -877,13 +906,13 @@
     min-height: 3.25rem;
     background: var(--action-fill);
     color: var(--on-action);
-    font-weight: 600;
+    font-size: 1rem;
   }
 
   .action > span {
     display: grid;
     place-items: center;
-    padding-inline: 1.375rem;
+    padding-inline: 0.875rem;
   }
 
   .action > .action-end {
@@ -907,13 +936,18 @@
     align-items: baseline;
     gap: 0.5rem;
     padding-block: 0.625rem;
-    font-weight: 600;
+    font-size: 1rem;
     text-decoration: underline 2px var(--action);
     text-underline-offset: 0.4em;
   }
 
   .text-link > span {
     display: inline-block;
+  }
+
+  /* A link whose words are an address keeps the size of the text around it. */
+  .text-link.as-written {
+    font-size: inherit;
   }
 
   .text-link:hover {
@@ -927,7 +961,6 @@
     gap: 0.5em;
     min-height: 2.75rem;
     font-size: 0.9375rem;
-    font-weight: 500;
   }
 
   .quiet-link:hover {
@@ -979,33 +1012,27 @@
    * row taller than they are, --ph-air of it under their feet, so they are never nearer the foot
    * of the screen than that. On a screen too short for --ph-over-least of space the hero is taller
    * than the screen.
-   *
-   * These are set on the page as well as on the hero, because the page's glow is centred behind
-   * the role and has to know where that is. Each is worked out where it is used: 100cqw is the
-   * hero's own width there, and the screen's on the page. The numbers of the portrait's grid and
-   * of the role are the hero's own, and the page takes the same ones as written here.
    */
   @media (max-width: 599.98px) {
-    :root,
     .hero {
       --ph-screen: 100svh;
       --ph-across: calc(100cqw - 2.5rem);
       /*
-       * The name: its last line is 4.3 of its size across, measured from its letters, and three
-       * quarters of the screen. Its letters start 0.022 of its size under its top and end 2.395
-       * under it.
+       * The name: its last line is 4.29 of its size across, measured from its letters, and three
+       * quarters of the screen. Its letters start 0.02 of its size under its top and end 2.58
+       * under it, on the baseline of its third line.
        */
-      --ph-name: calc(75cqw / 4.3);
-      --ph-name-in: calc(var(--ph-name) * 0.022);
-      --ph-name-drop: calc(var(--ph-name) * 2.395);
+      --ph-name: calc(75cqw / 4.29);
+      --ph-name-in: calc(var(--ph-name) * 0.02);
+      --ph-name-drop: calc(var(--ph-name) * 2.58);
       /*
-       * The tagline takes two lines where the text is at least 16.9 of its size across, and three
-       * where it is narrower: it is held to three there, so its height is known. Two lines need
-       * 16.4. Its letters reach 0.71 of its size over the first baseline.
+       * The tagline is held to three lines, so its height is known: its longest line is 15.2 of
+       * its size across, and two lines would need 24.4. Its letters reach 0.8 of its size over
+       * the first baseline, and its last baseline is two lines of 1.25 under that. The widest
+       * phones have it on two: see the end of this block.
        */
-      --ph-tag: clamp(1.275rem, 0.6rem + 3.12cqw, 1.5rem);
-      --ph-tag-third: clamp(0px, (16.9 * var(--ph-tag) - var(--ph-across)) * 1000, 1.25 * var(--ph-tag));
-      --ph-tag-ink: calc(1.96 * var(--ph-tag) + var(--ph-tag-third));
+      --ph-tag: clamp(1rem, 4.3cqw, 1.1875rem);
+      --ph-tag-ink: calc(3.3 * var(--ph-tag));
       /* The row of the two actions, the row of links, and the room in that row under its words' feet. */
       --ph-row: 2.5rem;
       --ph-links: 2.75rem;
@@ -1019,16 +1046,18 @@
       );
 
       /*
-       * The first lengths, for the portrait's cell. The top of his hair under a name of three
-       * lines: --name-top and 2.385 of the name's size to its baseline, then --clear. The square
-       * the head fills, and the 0.815 of it that was the portrait's place. Everything that was
-       * under the role, the tagline on two lines. And the rows from the grid's top to the foot of
-       * the role on two lines.
+       * The first lengths, for the portrait's cell. They are the hero's as it was first set, in
+       * the faces it had then, and are kept as numbers so the portrait keeps its size whatever
+       * the name and the tagline are set in now. The top of his hair under a name of three lines,
+       * a 4.33rd of the text's width: --name-top and 2.385 of the name's size to its baseline,
+       * then --clear. The square the head fills, and the 0.815 of it that was the portrait's
+       * place. Everything that was under the role, the tagline on two lines at the size it had.
+       * And the rows from the grid's top to the foot of the role on two lines.
        */
       --ph-first-hair: calc(0.75rem + 2.575 * var(--ph-across) / 4.33);
       --ph-first-frame: clamp(96cqw, (var(--ph-screen) - var(--ph-first-hair) - 17rem) / 0.679, 148cqw);
       --ph-first-place: calc(0.815 * var(--ph-first-frame));
-      --ph-first-under: calc(8.5rem + 2.5 * var(--ph-tag));
+      --ph-first-under: calc(8.5rem + 2.5 * clamp(1.275rem, 0.6rem + 3.12cqw, 1.5rem));
       --ph-first-rows: calc(var(--collar-end, 84) + 1 + var(--stack-rows, 16) * var(--role-scale, 1.3));
 
       /* Where CSS has no round(): as they come. PixelPortrait rounds the cells itself. */
@@ -1052,9 +1081,8 @@
       --ph-foot: max(var(--ph-air), var(--ph-top));
       --ph-u: calc((var(--ph-over) - var(--ph-top) - var(--ph-under-name) - var(--ph-foot)) / 5.73);
       --ph-name-y: calc(var(--ph-top) - var(--ph-name-in));
-      /* Where the role's squares end, and the middle of them. */
+      /* Where the role's squares end. */
       --ph-role-foot: calc(var(--ph-role-y) + var(--ph-role-in) + var(--ph-role-tall));
-      --ph-role-mid: calc(var(--ph-role-y) + var(--ph-role-in) + var(--ph-role-tall) / 2);
     }
 
     /*
@@ -1064,7 +1092,6 @@
      * fit it across the text's width.
      */
     @supports (width: round(down, 1px, 1px)) {
-      :root,
       .hero {
         --ph-role-most: round(down, var(--ph-across) / var(--line-cols, 97), 1px);
         --ph-first-cell: round(down, min(var(--ph-first-frame) / var(--cols, 69), var(--ph-first-place) / var(--rows, 93)), 1px);
@@ -1081,11 +1108,6 @@
         --ph-hair-y: round(down, var(--ph-name-y) + var(--ph-name-drop) + var(--ph-under-name), 1px);
         --ph-role-y: round(down, var(--ph-hair-y) + var(--ph-portrait-tall) + 1.63 * var(--ph-u) - var(--ph-role-in), 1px);
       }
-    }
-
-    /* The page's light, at the size it had, centred behind his role. */
-    :root {
-      --glow-y: var(--ph-role-mid);
     }
 
     .hero {
@@ -1122,9 +1144,9 @@
       align-content: start;
     }
 
-    /* Held to three lines where two would not be sure to fit: 15.5 of its size across is too narrow for two. */
+    /* Held to three lines: 16.4 of its size across holds its longest line, and is too narrow for two lines. */
     .hero-tagline {
-      max-width: clamp(15.5em, (var(--across) - 16.9em) * 1000 + 15.5em, 24em);
+      max-width: 16.4em;
     }
 
     /* The divider is always drawn here: 1.5 units under the tagline's baseline, 1.25 over the actions. */
@@ -1161,7 +1183,6 @@
       background: none;
       color: var(--ink);
       font-size: 0.9375rem;
-      font-weight: 500;
       text-decoration: none;
       white-space: nowrap;
     }
@@ -1189,6 +1210,34 @@
     .hero-actions .action:hover .action-arrow {
       translate: 0 0.125rem;
     }
+
+    /* The links stay on their one row: their words are a little smaller on a narrower phone, and closer together. */
+    .hero-aside {
+      flex-wrap: nowrap;
+      column-gap: 0.75rem;
+    }
+
+    .hero-aside .quiet-link {
+      font-size: clamp(0.6875rem, 3.6cqw, 0.9375rem);
+      white-space: nowrap;
+    }
+
+    /*
+     * From 431 pixels wide the tagline is on two lines, as the target has it. Its lines can break
+     * so that the longer is 24.33 of its size across, so at a 24.6th of the text's width it is
+     * sure of two, and it is never larger than it is on three. Its letters then end one line of
+     * 1.25 under the top of their first.
+     */
+    @media (min-width: 431px) {
+      .hero {
+        --ph-tag: min(var(--ph-across) / 24.6, 1.1875rem);
+        --ph-tag-ink: calc(2.05 * var(--ph-tag));
+      }
+
+      .hero-tagline {
+        max-width: 100%;
+      }
+    }
   }
 
   /*
@@ -1214,7 +1263,7 @@
       --gutter: 2rem;
       --name-top: 1.25rem;
       --name-lines: 2;
-      --name-fit: 6.8;
+      --name-fit: 6.1805;
       --clear: 0.24;
       --foot: 12.5rem;
       --hero-height: max(100svh, 30rem);
@@ -1223,16 +1272,16 @@
       --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.99);
       --screen: var(--hero-height);
       --bottom: calc(var(--step) / 2);
-      --tag-size: clamp(1.5rem, 1.74cqw, 1.95rem);
-      --tag-leading: 1.2;
+      --tag-size: clamp(1.125rem, 1.4cqw, 1.7rem);
+      --tag-leading: 1.25;
       --role-cols: var(--line-cols);
       --role-rows: var(--line-rows);
       /*
-       * The tagline is on one line where the screen is wide enough for it: its one line is 29.85em,
-       * and 30.3em leaves a little to spare. Narrower than that it takes two lines, and from this
+       * The tagline is on one line where the screen is wide enough for it: its one line is 44.32em,
+       * and 44.8em leaves a little to spare. Narrower than that it takes two lines, and from this
        * width up it never needs a third.
        */
-      --tag-second: clamp(0px, (30.3 * var(--tag-size) - var(--across)) * 1000, var(--tag-leading) * var(--tag-size));
+      --tag-second: clamp(0px, (44.8 * var(--tag-size) - var(--across)) * 1000, var(--tag-leading) * var(--tag-size));
       --tag-tall: calc(var(--tag-leading) * var(--tag-size) + var(--tag-second));
       /* The row the two groups stand on, and its height: more, below, where the two do not fit side by side. */
       --row: 3.25rem;
@@ -1345,9 +1394,15 @@
       justify-content: flex-start;
     }
 
+    /* Closer together, and a little smaller, where a tablet held upright has just room for both groups on the row. */
     .hero-aside {
       grid-column: 3;
       justify-content: flex-end;
+      column-gap: clamp(1rem, 3.1cqw - 0.5rem, 1.5rem);
+    }
+
+    .hero-aside .quiet-link {
+      font-size: clamp(0.8125rem, 1.82cqw, 0.9375rem);
     }
 
     .hero-aside > li {
@@ -1358,14 +1413,14 @@
   }
 
   /*
-   * Narrower than about 720 pixels the actions and the links do not fit side by side: the links
-   * take two rows, and under 660 the actions do as well. Just where depends on the font the text
-   * is set in, so up to 728 the screen keeps the height of both, with the rows one step under the
-   * tagline's baseline, and the divider is left out. Where they turn out to fit on one row after
-   * all, the divider's room is a row taller than that, and the line is drawn in it, half a step
-   * over the row as everywhere else.
+   * Narrower than about 750 pixels the actions and the links do not fit side by side, and the
+   * links go under the actions. Just where depends on the font the text is set in, so up to 760
+   * the screen keeps the height of both rows, with the rows one step under the tagline's
+   * baseline, and the divider is left out. Where they turn out to fit on one row after all, the
+   * divider's room is a row taller than that, and the line is drawn in it, half a step over the
+   * row as everywhere else.
    */
-  @media (min-width: 640px) and (max-width: 727.98px) {
+  @media (min-width: 640px) and (max-width: 759.98px) {
     .hero {
       --row-tall: 6.75rem;
       --rule-room: calc(var(--step) - var(--tag-below));
@@ -1393,9 +1448,10 @@
   @media (min-aspect-ratio: 5/4) and (min-width: 640px) {
     .hero {
       --gutter: clamp(1.5rem, 2.8cqw, 2.5rem);
-      --name-top: clamp(0.75rem, 2svh, 1.25rem);
+      /* The approved hero has the top of the name's letters about 1.45% of the screen's height under its top. */
+      --name-top: clamp(0.5rem, 1.15svh, 0.875rem);
       --name-lines: 1;
-      --name-fit: 11.45;
+      --name-fit: 10.795;
       --foot-top: calc(var(--frame-y) + var(--frame-size) * 0.975);
     }
 
@@ -1463,7 +1519,7 @@
 
 /*
  * What the sections under the hero share. A small label over each heading: a number, a slash and
- * a name, in the mono face, red or gold as its design marks it. Red this small takes --number, the
+ * a name, in the display face, red or gold as its design marks it. Red this small takes --number, the
  * red that text can be read in. And the ring that marks keyboard focus in those sections and in
  * the bar: gold on the dark theme, forest on paper.
  */
@@ -1473,9 +1529,8 @@
     gap: 1.15em;
     color: var(--number);
     font-size: clamp(0.75rem, 15 * var(--u), 1rem);
-    font-weight: 500;
     line-height: 1;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--track-label);
     white-space: nowrap;
   }
 
@@ -1574,15 +1629,16 @@
    * The heading is held under the bar for as long as the section is, so the charm on the bar's cord
    * hangs in front of its line. It ends 6 pixels before the charm does under the bar drawn in,
    * which is the nearer of the charm's two places: --clear is the width that leaves it. --was is
-   * the heading's size at the full width of the screen. The block stays as tall as it is with
-   * that one, so the picture under it stands where it stood.
+   * the size the heading had at the full width of the screen in the face it was first set in,
+   * where its line was 5.31 of its size across. The block stays as tall as it is with that one,
+   * so the picture under it stands where it stood.
    */
   .what-back {
-    /* Width of the heading on one line in em, measured from Archivo at this width and weight. */
-    --line: 5.31;
-    --was: min((100cqw - 2 * var(--gutter)) / var(--line), 15cqh, 10rem);
+    /* Width of the heading on one line in em, from its first letter's edge to the end of its line, measured from NRK Angular as it is spaced here. */
+    --line: 5.58;
+    --was: min((100cqw - 2 * var(--gutter)) / 5.31, 15cqh, 10rem);
     --clear: calc(50cqw + var(--charm-out) - 6px - var(--gutter));
-    --size: min(var(--was), var(--clear) / var(--line));
+    --size: min(var(--was), (100cqw - 2 * var(--gutter)) / var(--line), var(--clear) / var(--line));
     padding: calc(var(--bar-tall) + env(safe-area-inset-top, 0px) + 0.375rem) var(--gutter) calc(0.5rem + 0.9 * (var(--was) - var(--size)));
   }
 
@@ -1590,6 +1646,7 @@
     --fit: var(--line);
     font-size: var(--size);
     line-height: 0.9;
+    letter-spacing: var(--track-heading);
     white-space: nowrap;
   }
 
@@ -1805,7 +1862,7 @@
     color: var(--accent-text);
     font-size: clamp(0.75rem, 18 * var(--p), 1rem);
     line-height: 1;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--track-label);
   }
 
   .what-tag {
@@ -1938,8 +1995,10 @@
      * what keeps the letters 32 pixels clear of the scene's first dots. Those are the top of his
      * hair, 0.0182 of the scene's height down it, and the scene is at least as tall as the screen
      * less this block and 17rem for the two texts. --over is from the top of the screen to the top
-     * of the heading's letters: the bar, 6 pixels, the label, 10 pixels. The letters are 0.74 of
-     * the heading's size tall, and start 0.053 of it below the top of its line, which is 0.9 of it.
+     * of the heading's letters: the bar, 6 pixels, the label, 10 pixels. The letters are 0.8 of
+     * the heading's size tall. They start 0.03 of it below the top of its line, which is 0.9 of
+     * it, and end 0.07 of it above the line's foot. In the face the block was first measured in
+     * that was 0.108, which is why --under still has it.
      */
     .what-back {
       --label: clamp(0.75rem, 15 * var(--u), 1rem);
@@ -1949,12 +2008,17 @@
         33px - 0.0182 * min(100cqw / var(--desk-aspect) / 0.6, 100cqh - var(--tall) - 17rem)
       );
       --over: calc(var(--bar-tall) + env(safe-area-inset-top, 0px) + 1rem + var(--label));
-      --size: min(var(--was), (var(--tall) - var(--under) - var(--over)) / 0.74, var(--clear) / var(--line));
+      --size: min(
+        var(--was),
+        (100cqw - 2 * var(--gutter)) / var(--line),
+        (var(--tall) - var(--under) - var(--over)) / 0.8,
+        var(--clear) / var(--line)
+      );
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
       height: var(--tall);
-      padding-block: 0 calc(var(--under) - 0.108 * var(--size));
+      padding-block: 0 calc(var(--under) - 0.07 * var(--size));
     }
 
     .what-heading {
@@ -1962,7 +2026,7 @@
     }
 
     .what-title .eyebrow {
-      margin-bottom: calc(0.625rem - 0.053 * var(--size));
+      margin-bottom: calc(0.625rem - 0.03 * var(--size));
     }
 
     .what-pin {
@@ -1996,9 +2060,11 @@
        */
       --heading: clamp(4rem, 6.95cqw, 7rem);
       --heading-w: calc(var(--heading) * (var(--fit) - var(--tuck)));
-      /* Width of the heading's longer line in em, measured from Archivo at this width and weight. */
+      /* Width of the heading's longer line in em, in the face it was first set in. The scene is sized from it, and so stands where it stood. */
       --fit: 2.97;
       --tuck: 0.119;
+      /* The same line as it is drawn, in NRK Angular: from its first letter's edge to the end of its line. */
+      --drawn: 2.992;
       /* The width of the texts: 416 pixels on a screen 1600 wide, and no more than 480. */
       --text-w: clamp(18rem, 26cqw, 30rem);
       /* Room kept clear between the texts and the edge of the screen, and between them and the desk. */
@@ -2019,8 +2085,7 @@
       );
       --scene-y: calc(100cqh - var(--foot) - var(--scene-h));
       /*
-       * The group, from left to right. The heading, whose first letter starts 0.06em before its
-       * line does. Then --clear, which keeps it and its label clear of every dot of the scene: the
+       * The group, from left to right. The heading, --drawn of its size across. Then --clear, which keeps it and its label clear of every dot of the scene: the
        * nearest are the left edge of the chair's back, 0.3163 across the picture, and the heading's
        * longer line ends 32 pixels short of it, and 2 to spare. Then him and his desk, from the
        * chair's back to the far end of the desk, 0.8631 across: --desk-w. Then --text-gap, and the
@@ -2034,9 +2099,9 @@
       --rest-w: calc(var(--clear) + var(--desk-w) + var(--text-gap) + var(--text-w));
       --heading-fits: min(
         var(--heading),
-        (100cqw - var(--gutter) - var(--edge) - var(--rest-w)) / (var(--fit) + 0.06)
+        (100cqw - var(--gutter) - var(--edge) - var(--rest-w)) / var(--drawn)
       );
-      --heading-w-drawn: calc(var(--heading-fits) * (var(--fit) + 0.06));
+      --heading-w-drawn: calc(var(--heading-fits) * var(--drawn));
       /* The group is put mid-screen as one, and each part is placed from the one before it. */
       --group-x: calc((100cqw - var(--heading-w-drawn) - var(--rest-w)) / 2);
       --heading-end: calc(var(--group-x) + var(--heading-w-drawn));
@@ -2096,7 +2161,7 @@
     .what-title .eyebrow {
       position: absolute;
       bottom: calc(100% + 2.2em);
-      left: 0.2em;
+      left: 0;
       margin: 0;
       font-size: clamp(0.75rem, 0.875cqw, 1rem);
     }
@@ -2222,9 +2287,10 @@
   }
 
   .page-heading {
-    font-size: clamp(2.5rem, 13.4vw, 5.25rem);
+    font-size: clamp(2.5rem, 12.4vw, 5.25rem);
     line-height: 0.9;
     white-space: nowrap;
+    letter-spacing: var(--track-heading);
   }
 
   .page-heading::after {
@@ -2386,7 +2452,7 @@
   .fs-headline {
     font-size: clamp(1.5rem, 6.6vw, 2.125rem);
     line-height: 1.16;
-    letter-spacing: -0.035em;
+    letter-spacing: var(--track-title);
     text-wrap: balance;
   }
 
@@ -2461,9 +2527,8 @@
   .fs-live {
     width: 100%;
     font-size: var(--t-label);
-    font-weight: 600;
     line-height: 1.5;
-    letter-spacing: 0.07em;
+    letter-spacing: var(--track-label);
   }
 
   .fs-slots {
@@ -2488,7 +2553,7 @@
   .fs-panel h3 {
     font-size: clamp(1.25rem, 5.4vw, 1.625rem);
     line-height: 1.2;
-    letter-spacing: -0.035em;
+    letter-spacing: var(--track-title);
   }
 
   .fs-rule {
@@ -2552,7 +2617,7 @@
 
   .fs-research .eyebrow {
     font-size: var(--t-label);
-    letter-spacing: 0.07em;
+    letter-spacing: var(--track-label);
   }
 
   .fs-change {
@@ -2563,7 +2628,7 @@
     margin-top: 0.5625rem;
     font-size: clamp(1.25rem, 5.6vw, 1.75rem);
     line-height: 1.16;
-    letter-spacing: -0.04em;
+    letter-spacing: var(--track-title);
   }
 
   .fs-change-figures {
@@ -2616,7 +2681,6 @@
     min-height: 2.75rem;
     color: var(--gold);
     font-size: max(0.9375rem, 17 * var(--t));
-    font-weight: 600;
     list-style: none;
     cursor: pointer;
   }
@@ -2649,7 +2713,6 @@
     flex-wrap: wrap;
     gap: 0 2.25rem;
     font-size: max(0.875rem, 17 * var(--t));
-    font-weight: 500;
   }
 
   .fs-foot a {
@@ -2865,7 +2928,7 @@
     }
 
     .fs-head .page-heading {
-      margin-inline-start: -0.085em;
+      margin-inline-start: -0.04em;
       font-size: calc(86 * var(--u));
     }
 
@@ -3016,7 +3079,7 @@
   .more-name {
     font-size: clamp(1.75rem, 8vw, 2.25rem);
     line-height: 1.1;
-    letter-spacing: -0.01em;
+    letter-spacing: var(--track-title);
   }
 
   .more-name a {
@@ -3101,8 +3164,7 @@
     left: 50%;
     color: var(--gold);
     font-size: max(0.625rem, 14 * var(--p));
-    font-weight: 500;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--track-label);
   }
 
   .demo-attempts[data-done="true"] {
@@ -3142,18 +3204,14 @@
     top: 37.2%;
     color: var(--gold);
     font-size: max(0.5625rem, 14 * var(--p));
-    font-weight: 500;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--track-label);
   }
 
   .demo-duel .demo-clock {
     top: 49.3%;
-    font-family: var(--font-display);
     font-size: calc(35 * var(--p));
-    font-stretch: 125%;
-    font-weight: 700;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+    letter-spacing: 0;
   }
 
   .demo-duel span:last-child {
@@ -3193,8 +3251,7 @@
     left: 20.6%;
     color: var(--soft);
     font-size: max(0.5625rem, 15 * var(--p));
-    font-weight: 500;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--track-label);
   }
 
   .demo-basket {
@@ -3269,10 +3326,8 @@
     gap: 0.9em;
     color: var(--number);
     font-size: var(--t-label);
-    font-weight: 500;
     line-height: 1;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+    letter-spacing: var(--track-label);
   }
 
   .more-building-label::before {
@@ -3368,11 +3423,13 @@
       display: flex;
       align-items: end;
       justify-content: space-between;
-      gap: 2rem;
+      gap: 1rem;
     }
 
     .more-all {
       order: 0;
+      white-space: nowrap;
+      font-size: 0.9375rem;
     }
 
     .more-list {
@@ -3425,7 +3482,7 @@
 
     .more-head .page-heading {
       margin-bottom: calc(30 * var(--u));
-      margin-inline-start: -0.075em;
+      margin-inline-start: -0.04em;
     }
 
     .more-all {
@@ -3568,6 +3625,7 @@
   .work-heading {
     font-size: var(--section-heading);
     line-height: 0.95;
+    letter-spacing: var(--track-heading);
   }
 
   /* Each link is as tall as a finger needs. The row is counted by its words, so the gap under the heading holds. */
@@ -3576,12 +3634,20 @@
     margin-bottom: -0.5rem;
   }
 
-  /* On a phone the four links share the width of the screen, as the bar's do. */
+  /*
+   * On a phone the four links share the width of the screen, as the bar's do. In the display face
+   * they are 23.2 of their size across, so on a narrow phone their size follows the screen's
+   * width and they stay on one row.
+   */
   .work-index {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    column-gap: 0.75rem;
+    column-gap: 0.5rem;
+  }
+
+  .work-index .quiet-link {
+    font-size: min(0.9375rem, (100vw - 4rem) / 23.4);
   }
 
   /*
@@ -3599,10 +3665,9 @@
   .work-label,
   .chapter-facts dt {
     color: var(--secondary);
-    font-size: 0.9375rem;
-    font-weight: 500;
+    font-size: 0.8125rem;
     line-height: 1.3;
-    letter-spacing: 0.01em;
+    letter-spacing: var(--track-label);
   }
 
   .chapters {
@@ -3650,6 +3715,7 @@
     flex-basis: 100%;
     font-size: var(--name-size);
     line-height: 0.95;
+    letter-spacing: var(--track-heading);
   }
 
   .chapter-summary {
@@ -3862,6 +3928,14 @@
     align-items: center;
   }
 
+  /*
+   * The link to the demo is 23 of its size across in the display face, and its arrow two more, so
+   * on a narrow phone its size follows the screen's width and it stays on one line.
+   */
+  .chapter-links .text-link:not(.as-written) {
+    font-size: min(1rem, (100vw - 2.5rem) / 25);
+  }
+
   /* Right under the link it is about. */
   .chapter-access {
     margin-bottom: 0.375rem;
@@ -3894,7 +3968,6 @@
     gap: 0.875rem;
     width: fit-content;
     padding-inline-end: 0.75rem;
-    font-weight: 600;
     list-style: none;
     cursor: pointer;
   }
@@ -4422,15 +4495,12 @@
     gap: 1.5rem;
   }
 
-  /* The wide face, set here and not by its class, whose margin would move the line under the name. */
+  /* The display face, set here and not by its class, whose margin would move the line under the name. */
   .xp-company {
-    font-family: var(--font-display);
     font-size: clamp(1.625rem, 7.2vw, 2.375rem);
-    font-stretch: 125%;
-    font-weight: 700;
     line-height: 1.1;
-    letter-spacing: -0.02em;
-    text-indent: -0.06em;
+    letter-spacing: var(--track-title);
+    text-indent: -0.04em;
   }
 
   .xp-role {
@@ -4457,9 +4527,8 @@
     gap: 1.1em;
     color: var(--soft);
     font-size: max(0.6875rem, 15 * var(--t));
-    font-weight: 500;
     line-height: 1;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--track-label);
   }
 
   .xp-label span {
@@ -4489,8 +4558,7 @@
   .xp-systems strong {
     margin-inline-end: 0.3em;
     font-size: 2em;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: 0;
   }
 
   .xp-systems dd {
@@ -4530,7 +4598,7 @@
     color: var(--ink);
     font-size: clamp(1.5rem, 7vw, 2rem);
     line-height: 1.1;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--track-title);
   }
 
   .query-change em {
@@ -4580,8 +4648,7 @@
   .query-row strong {
     color: var(--ink);
     font-size: max(0.875rem, 32 * var(--p));
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
   }
 
   .query-row[data-row="before"] {
@@ -4608,7 +4675,6 @@
     right: 2.15%;
     color: var(--gold);
     font-size: max(0.75rem, 24 * var(--p));
-    font-weight: 600;
     opacity: var(--less);
   }
 
@@ -4791,7 +4857,7 @@
 
     .xp-head .page-heading {
       margin-bottom: calc(30 * var(--u));
-      margin-inline-start: -0.075em;
+      margin-inline-start: -0.04em;
       font-size: calc(86 * var(--u));
     }
 
@@ -4957,7 +5023,6 @@
     background: var(--panel-2);
     color: var(--ink);
     font-size: 0.9375rem;
-    font-weight: 600;
     line-height: 1.2;
     text-align: start;
   }
@@ -5112,7 +5177,8 @@
       gap: 0.5rem;
       min-height: var(--row);
       color: var(--soft);
-      font-size: 0.875rem;
+      font-size: min(0.8125rem, 1.42vw);
+      letter-spacing: 0.01em;
     }
 
     .sk-tab-count {
@@ -5152,7 +5218,7 @@
 
     .sk-head h3 {
       margin-block: 0;
-      font-size: clamp(0.875rem, 1.45vw, 1.25rem);
+      font-size: clamp(0.75rem, 1.6vw, 1.25rem);
       line-height: 1.3;
     }
 
@@ -5251,7 +5317,7 @@
 
     .sk-foot {
       display: grid;
-      grid-template-columns: minmax(12rem, 279fr) minmax(0, 1000fr) auto;
+      grid-template-columns: minmax(14.5rem, 279fr) minmax(0, 1000fr) auto;
       align-items: center;
       gap: 1rem;
       order: 0;
@@ -5265,8 +5331,8 @@
       display: flex;
       align-items: center;
       gap: 0.65em;
-      font-size: 1.125rem;
-      font-weight: 700;
+      font-size: 1rem;
+      white-space: nowrap;
     }
 
     .sk-foot-name::before {
@@ -5448,7 +5514,7 @@
 
     .sk-top .page-heading {
       margin-bottom: calc(26 * var(--u));
-      margin-inline-start: -0.075em;
+      margin-inline-start: -0.04em;
     }
 
     .sk-note {
@@ -5466,7 +5532,9 @@
     .sk-tab {
       min-height: 0;
       padding: 0 calc(17 * var(--u)) 0 calc(16 * var(--u));
-      font-size: calc(19 * var(--u));
+      font-size: calc(16.5 * var(--u));
+      letter-spacing: 0.01em;
+      white-space: nowrap;
     }
 
     .sk-tab-count {
@@ -5533,7 +5601,7 @@
     .sk-foot-name {
       gap: calc(14 * var(--u));
       padding-inline-start: calc(3 * var(--u));
-      font-size: calc(22 * var(--u));
+      font-size: calc(19 * var(--u));
     }
 
     .sk-foot-name::before {
@@ -5585,6 +5653,7 @@
 
   .contact-sheet > .eyebrow {
     justify-self: start;
+    letter-spacing: var(--track-label);
   }
 
   /* On a narrow screen the picture runs from edge to edge, and its light fades out at its foot. */
@@ -5608,11 +5677,15 @@
     width: 100%;
   }
 
-  /* "Let's" in the wide face, "talk." in the serif: the only serif on the site. */
+  /* "Let's" in the display face, "talk." in the serif: the only serif on the site. */
   .contact-heading {
     font-size: clamp(2.5rem, 11vw, 5.5rem);
     line-height: 0.95;
     white-space: nowrap;
+  }
+
+  .contact-heading .font-display {
+    letter-spacing: var(--track-heading);
   }
 
   .contact-heading em {
@@ -5683,13 +5756,18 @@
     visibility: hidden;
   }
 
+  /*
+   * The three are 16.7 of their size across in the display face, so on a narrow phone their size
+   * and the space between them follow the screen's width, and they stay on one row from 360
+   * pixels as they were.
+   */
   .contact-links {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.25rem 1.5rem;
+    gap: 0.25rem min(1.5rem, 4.5vw);
     margin-top: 1.25rem;
-    font-size: max(1rem, 20 * var(--t));
+    font-size: min(max(1rem, 20 * var(--t)), 4.7vw);
   }
 
   .contact-links a {
@@ -6016,11 +6094,11 @@
     }
 
     :is(.more, .skills, .contact) .page-heading {
-      font-size: clamp(2.5rem, min(9.4vw, 8.6svh), 5.25rem);
+      font-size: clamp(2.5rem, min(8vw, 8.6svh), 5.25rem);
     }
 
     .xp-head .page-heading {
-      font-size: clamp(2.25rem, min(9.4vw, 8.6svh), 5.25rem);
+      font-size: clamp(2.25rem, min(8vw, 8.6svh), 5.25rem);
     }
 
     :is(.featured, .more, .experience, .skills) .eyebrow + .page-heading {
@@ -6481,10 +6559,7 @@
     display: flex;
     align-items: baseline;
     padding-block: 0.5rem;
-    font-family: var(--font-display);
-    font-stretch: 125%;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--track-small);
     line-height: 1;
     white-space: nowrap;
   }
@@ -6523,10 +6598,9 @@
     align-items: center;
     gap: 0.4rem;
     height: 2.75rem;
-    padding-inline: clamp(10px, 1.1vw, 19px);
+    padding-inline: clamp(8px, 2.2vw - 14px, 19px);
     color: var(--soft);
-    font-size: clamp(0.875rem, 15.5 * var(--u), 1.0625rem);
-    font-weight: 500;
+    font-size: clamp(0.8125rem, 15.5 * var(--u), 1.0625rem);
     white-space: nowrap;
   }
 
@@ -6646,7 +6720,7 @@
 
   .site-bar-monogram {
     font-size: var(--monogram);
-    letter-spacing: -0.04em;
+    letter-spacing: var(--track-small);
   }
 
   .site-bar-open {
@@ -6660,7 +6734,6 @@
     background: var(--ink);
     color: var(--ground);
     font-size: 0.9375rem;
-    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -7031,7 +7104,6 @@
     min-height: 2.75rem;
     color: var(--soft);
     font-size: 1.0625rem;
-    font-weight: 500;
   }
 
   .site-bar-sheet-link[aria-current] {
@@ -7379,12 +7451,12 @@
     gap: 1.25rem;
     width: 100%;
     padding: 0.5rem 1.25rem;
-    font-weight: 500;
     line-height: 1.4;
     text-align: start;
     cursor: pointer;
     /* The marked line stops clear of the list's edges when it is scrolled into view. */
     scroll-margin-block: 0.5rem;
+    font-size: 1rem;
   }
 
   .menu-line > :first-child {
@@ -7405,6 +7477,9 @@
     font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-family: var(--font-sans);
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   .menu-empty {

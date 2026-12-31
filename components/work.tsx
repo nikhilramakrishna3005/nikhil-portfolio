@@ -91,7 +91,7 @@ function ChapterView({ chapter, side, copy, first }: { chapter: Chapter; side: S
       style={{ "--shape": (width / height).toFixed(4) } as CSSProperties}
     >
       <header className="chapter-head">
-        <h2 id={nameId} className="chapter-name font-wide">
+        <h2 id={nameId} className="chapter-name font-display">
           {chapter.name}
         </h2>
         <p className="chapter-summary">{chapter.summary}</p>
@@ -130,7 +130,8 @@ function ChapterView({ chapter, side, copy, first }: { chapter: Chapter; side: S
       <ul className="chapter-links">
         {live && (
           <li>
-            <a href={live.href} className="text-link">
+            {/* Its words are an address, so they are set as written, in the text face. */}
+            <a href={live.href} className="text-link as-written">
               {live.label}
               <Arrow className="-rotate-135" />
             </a>
@@ -208,7 +209,7 @@ export function Work() {
   return (
     <div id={id} className="work" style={{ "--squarest": squarest.toFixed(4) } as CSSProperties}>
       <header className="work-top">
-        <h1 className="work-heading font-wide">{copy.heading}</h1>
+        <h1 className="work-heading font-display">{copy.heading}</h1>
         <nav aria-label={copy.index}>
           <ul className="work-index">
             {[...copy.chapters.map((chapter) => ({ id: chapter.id, name: chapter.name })), { id: moreId, name: more.name }].map(
@@ -233,7 +234,7 @@ export function Work() {
       {/* No picture: its repository holds no screenshot, and one is never drawn in its place. */}
       <article id={moreId} className="work-more" aria-labelledby={`${moreId}-name`}>
         <header className="work-more-head">
-          <h2 id={`${moreId}-name`} className="work-more-name font-wide">
+          <h2 id={`${moreId}-name`} className="work-more-name font-display">
             {more.name}
           </h2>
           <p className="chapter-summary">{more.summary}</p>

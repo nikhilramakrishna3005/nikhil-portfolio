@@ -4,10 +4,25 @@ export const defaultTheme: Theme = "dark";
 export const themeStorageKey = "theme";
 
 /**
- * The page's ground on each theme, as app/globals.css has it in --ground: the colour the browser
- * gives its own bars around the page, which is told before any stylesheet has been read.
+ * The page's ground on each theme, as app/globals.css has it in --matte, the flat of its fluting:
+ * the colour the browser gives its own bars around the page, which is told before any stylesheet
+ * has been read.
  */
-export const grounds: Record<Theme, string> = { dark: "#0a0607", light: "#f2ebdc" };
+export const grounds: Record<Theme, string> = { dark: "#080808", light: "#f2ebdc" };
+
+/** One flute of the page's ground, in CSS pixels, as app/globals.css has it in --flute-w. */
+export const FLUTE = 18;
+
+/**
+ * Runs in <head> before first paint, and again whenever the screen's pixel ratio changes, as it
+ * does when the page is zoomed or moved to another screen. It makes one flute a whole number of
+ * the screen's own pixels across, the nearest to ${FLUTE} CSS pixels, by setting --flute-w on the
+ * page. So every flute is drawn from the same pixels as the one beside it, and no slow pattern
+ * shows across them where a CSS pixel is not a whole number of the screen's: at 125% or 175%,
+ * and on phones at 2.625 or 2.75. At 1, 2 and 3 it changes nothing. Without it a flute is ${FLUTE}
+ * pixels, which the stylesheet sets.
+ */
+export const fluteScript = `(function(){try{var d=document.documentElement,f=function(){var r=window.devicePixelRatio||1;d.style.setProperty("--flute-w",Math.round(${FLUTE}*r)/r+"px")},w=function(){matchMedia("(resolution:"+(window.devicePixelRatio||1)+"dppx)").addEventListener("change",function(){f();w()},{once:true})};f();w()}catch(e){}})()`;
 
 /** Marks the one element that tells the browser the ground of a theme the page was not sent in. */
 const CHROME = "data-ground";

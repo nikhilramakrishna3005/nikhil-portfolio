@@ -24,7 +24,7 @@ export function QueryRuntime({ copy }: Props) {
 
   return (
     <div className="query">
-      <p className="xp-label query-label font-mono">
+      <p className="xp-label query-label font-label">
         {copy.label.split(" / ").map((part, index) => (
           <span key={part}>
             {index > 0 && <span aria-hidden="true">/</span>}
@@ -34,10 +34,10 @@ export function QueryRuntime({ copy }: Props) {
       </p>
       {/* The change in a line, for a screen too narrow to read it off the picture. */}
       <div className="query-summary">
-        <p className="eyebrow font-mono" data-gold>
+        <p className="eyebrow font-label" data-gold>
           {copy.summary.label}
         </p>
-        <p className="query-change font-wide">
+        <p className="query-change font-display">
           {copy.before.value} <span aria-hidden="true">→</span> <em>{copy.after.value}</em>
         </p>
         <p>{copy.summary.text}</p>

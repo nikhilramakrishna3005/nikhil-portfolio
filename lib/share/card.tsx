@@ -10,22 +10,35 @@ import type { Pixels } from "@/lib/portrait/pixels";
  * The picture a shared link shows, 1200 by 630, on the dark theme: his name, the tagline and his
  * role on the left, and the hero's portrait on the right. The portrait and the role are the same
  * squares the hero draws, from lib/portrait/portrait-pixels.json, and the words are the site's own
- * from content/site.ts. It is drawn when the site is built, never photographed from the page:
- * the drawing is cached for good, so the address that serves it is a file like any other.
+ * from content/site.ts, set in the display face as the hero sets them. It is drawn when the site
+ * is built, never photographed from the page: the drawing is cached for good, so the address that
+ * serves it is a file like any other.
  *
  * Its colours are the dark theme's tokens in app/globals.css, written out here because nothing
- * reads a stylesheet where this is drawn: the ground, the ink, the red glow of the page, and the
- * gold of the comet on the hero's divider.
+ * reads a stylesheet where this is drawn: the matte black of the page and the fluting in it, the
+ * ink, and the gold of the comet on the hero's divider.
  */
 
 export const cardSize = { width: 1200, height: 630 };
 export const cardType = "image/png";
 export const cardAlt = site.shareImage;
 
-const GROUND = "#0a0607";
+const MATTE = "#080808";
 const INK = "#f3ece8";
-const GLOW = "#cc1826";
 const GOLD = "#e9c37b";
+/** One flute of the page's ground, 18 pixels across: where each tone stands in it, as --flute has them. */
+const FLUTE = 18;
+const TONES: [number, string][] = [
+  [0, "#101010"],
+  [1, "#0c0c0c"],
+  [3, "#080808"],
+  [7, "#060606"],
+  [13, "#080808"],
+  [17, "#0b0b0b"],
+  [18, "#101010"],
+];
+/** The name's letters and words, as close as the hero sets them. */
+const NAME_TRACK = "-0.021em";
 
 /** The space kept clear at the left and right edge, and the width the words have. */
 const SIDE = 80;
@@ -54,13 +67,14 @@ function squares(pixels: Pixels, cell: number, x: number, y: number): { colour: 
   return [...paths].map(([colour, d]) => ({ colour, d: d.join("") }));
 }
 
-const font = (file: string) => readFile(join(process.cwd(), "lib/share/fonts", file));
+/** The display face. The page loads its WOFF2, which nothing here can read: this is the same font as a WOFF. */
+const displayFace = () => readFile(join(process.cwd(), "app/fonts/NRKAngular.woff"));
 
 /** The picture as a PNG file's bytes. */
 async function drawCard(): Promise<ArrayBuffer> {
   "use cache";
   cacheLife("max");
-  const [wide, text] = await Promise.all([font("archivo-expanded-700.woff"), font("hanken-grotesk-500.woff")]);
+  const face = await displayFace();
   const { width, height } = cardSize;
 
   const portrait = drawings.portrait;
@@ -71,23 +85,19 @@ async function drawCard(): Promise<ArrayBuffer> {
   const role = drawings["role-line"];
   const roleCell = Math.floor(ROLE_WIDE / role.cols);
   const [first, ...rest] = site.name.split(" ");
-  // The glow stands behind his collar, as the page's does behind his role.
-  const glowX = portraitX + (portrait.cols * CELL) / 2;
-  const glowY = portraitY + tall * 0.86;
 
   const drawn = new ImageResponse(
-    <div style={{ position: "relative", display: "flex", width, height, backgroundColor: GROUND, color: INK }}>
+    <div style={{ position: "relative", display: "flex", width, height, backgroundColor: MATTE, color: INK }}>
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ position: "absolute", left: 0, top: 0 }}>
         <defs>
-          <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-            <stop offset="0" stopColor={GLOW} stopOpacity="0.3" />
-            <stop offset="0.16" stopColor={GLOW} stopOpacity="0.25" />
-            <stop offset="0.34" stopColor={GLOW} stopOpacity="0.17" />
-            <stop offset="0.52" stopColor={GLOW} stopOpacity="0.09" />
-            <stop offset="0.7" stopColor={GLOW} stopOpacity="0.04" />
-            <stop offset="0.86" stopColor={GLOW} stopOpacity="0.01" />
-            <stop offset="1" stopColor={GLOW} stopOpacity="0" />
-          </radialGradient>
+          <linearGradient id="flute" x1="0" y1="0" x2="1" y2="0">
+            {TONES.map(([at, tone]) => (
+              <stop key={at} offset={at / FLUTE} stopColor={tone} />
+            ))}
+          </linearGradient>
+          <pattern id="fluting" width={FLUTE} height={height} patternUnits="userSpaceOnUse">
+            <rect width={FLUTE} height={height} fill="url(#flute)" />
+          </pattern>
           <radialGradient id="warm" cx="0.5" cy="0.5" r="0.5">
             <stop offset="0" stopColor={GOLD} stopOpacity="0.2" />
             <stop offset="0.4" stopColor={GOLD} stopOpacity="0.07" />
@@ -98,7 +108,7 @@ async function drawCard(): Promise<ArrayBuffer> {
             <stop offset="1" stopColor={GOLD} stopOpacity="0.95" />
           </linearGradient>
         </defs>
-        <ellipse cx={glowX} cy={glowY} rx={620} ry={400} fill="url(#glow)" />
+        <rect width={width} height={height} fill="url(#fluting)" />
         {squares(portrait, CELL, portraitX, portraitY).map((path) => (
           <path key={path.colour} d={path.d} fill={path.colour} />
         ))}
@@ -108,9 +118,9 @@ async function drawCard(): Promise<ArrayBuffer> {
         <rect x={SIDE + 212} y={height - 97} width={160} height={2} fill="url(#tail)" />
       </svg>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", width: SIDE + WORDS, height: height - 96, paddingLeft: SIDE }}>
-        <div style={{ display: "flex", flexDirection: "column", fontFamily: "Archivo", fontSize: 68, lineHeight: 1.02, letterSpacing: "-0.03em", whiteSpace: "nowrap" }}>
-          <span>{first}</span>
-          <span>{rest.join(" ")}</span>
+        <div style={{ display: "flex", flexDirection: "column", fontSize: 72, lineHeight: 0.9, letterSpacing: NAME_TRACK, whiteSpace: "nowrap" }}>
+          <span>{first.toUpperCase()}</span>
+          <span>{rest.join(" ").toUpperCase()}</span>
         </div>
         <svg
           width={role.cols * roleCell}
@@ -122,17 +132,15 @@ async function drawCard(): Promise<ArrayBuffer> {
             <path key={path.colour} d={path.d} fill={path.colour} />
           ))}
         </svg>
-        <div style={{ display: "flex", marginTop: 36, fontFamily: "Hanken Grotesk", fontSize: 30, lineHeight: 1.3, letterSpacing: "-0.018em" }}>
-          {site.statement.join(" ")}
+        {/* On three lines, as a phone has it: 16.4 of its size across holds its longest line and is too narrow for two. */}
+        <div style={{ display: "flex", width: 16.4 * 26, marginTop: 36, fontSize: 26, lineHeight: 1.25, letterSpacing: "0.01em" }}>
+          {site.statement.join(" ").toUpperCase()}
         </div>
       </div>
     </div>,
     {
       ...cardSize,
-      fonts: [
-        { name: "Archivo", data: wide, style: "normal", weight: 700 },
-        { name: "Hanken Grotesk", data: text, style: "normal", weight: 500 },
-      ],
+      fonts: [{ name: "NRK Angular", data: face, style: "normal", weight: 400 }],
     },
   );
   return drawn.arrayBuffer();

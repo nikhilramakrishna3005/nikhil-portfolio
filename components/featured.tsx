@@ -14,7 +14,7 @@ function Result({ change, gold, to }: { change: Change; gold?: boolean; to: stri
   return (
     <div className="fs-result" data-gold={gold || undefined}>
       <Eyebrow text={change.label} gold={gold} />
-      <p className="fs-change font-wide">
+      <p className="fs-change font-display">
         <span>{change.title}</span>
         <span className="fs-change-figures">
           {change.from}
@@ -48,12 +48,12 @@ export function Featured() {
         <header className="fs-head">
           <div>
             <Eyebrow text={eyebrow} />
-            <h2 id="featured-heading" className="page-heading font-wide">
+            <h2 id="featured-heading" className="page-heading font-display">
               {project.name}
             </h2>
           </div>
           <div>
-            <p className="fs-headline font-wide">{headline}</p>
+            <p className="fs-headline font-display">{headline}</p>
             <p className="fs-intro">{intro}</p>
             <ul className="fs-stack">
               {stack.map((item) => (

@@ -22,7 +22,7 @@ export function MoreWork() {
         <header className="more-head">
           <div>
             <Eyebrow text={eyebrow} />
-            <h2 id="more-heading" className="page-heading font-wide">
+            <h2 id="more-heading" className="page-heading font-display">
               {heading}
             </h2>
           </div>
@@ -38,7 +38,7 @@ export function MoreWork() {
           {tiles.map((tile) => (
             <li key={tile.id} className="more-item">
               <div className="more-item-head">
-                <h3 className="more-name font-wide">
+                <h3 className="more-name font-display">
                   <a href={tile.link.href}>
                     {tile.name}
                     <Arrow className="-rotate-135" />
@@ -63,8 +63,8 @@ export function MoreWork() {
         {/* A note, not a project: one line, no picture, no link. */}
         <div className="more-building">
           <p>
-            <span className="more-building-label font-mono">{now.label}</span>
-            <strong className="font-wide">{now.name}</strong>
+            <span className="more-building-label font-label">{now.label}</span>
+            <strong className="font-display">{now.name}</strong>
             <span className="more-building-text">{now.summary}</span>
             <span className="more-building-by">{fill(byline, { role: now.role, since: now.since })}</span>
           </p>

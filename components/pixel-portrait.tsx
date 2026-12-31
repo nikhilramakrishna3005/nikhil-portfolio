@@ -72,7 +72,7 @@ const SEEN = 0.35;
 
 /**
  * The hero's portrait: the squares of portrait-pixels.json on a canvas, in the middle of the place
- * the page gives it. Nothing is painted behind the squares, so the page and its glow show between
+ * the page gives it. Nothing is painted behind the squares, so the page's flutes show between
  * them. The canvas is the grid and some clear room around it.
  *
  * Every square lies on whole device pixels and is filled in one colour of the theme's palette, so

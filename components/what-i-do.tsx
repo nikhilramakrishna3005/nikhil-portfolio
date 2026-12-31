@@ -37,7 +37,7 @@ export function WhatIDo() {
         <div className="what-back">
           <div className="what-title">
             <Eyebrow text={eyebrow} gold />
-            <h2 id="what-i-do" className="what-heading font-wide">
+            <h2 id="what-i-do" className="what-heading font-display">
               <span>{first}</span>{" "}
               <span>
                 {[...rest, ""].join(" ")}

@@ -146,7 +146,7 @@ export function SkillsMap({ map, projects, copy }: Props) {
               aria-labelledby={`sk-head-${j}`}
             >
               <div className="sk-head">
-                <h3 id={`sk-head-${j}`} className="font-wide">
+                <h3 id={`sk-head-${j}`} className="font-display">
                   {column.title}
                 </h3>
                 <p className="font-mono">{fill(copy.share, { used, all: column.rows.length })}</p>

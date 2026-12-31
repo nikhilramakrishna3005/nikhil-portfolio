@@ -39,11 +39,11 @@ export function WhatPanels({ practices, keep }: Props) {
           onBlur={() => signal.point(-1)}
         >
           <span className="what-progress" aria-hidden="true" />
-          <p className="what-meta font-mono">
+          <p className="what-meta font-label">
             <span className="what-number">{practice.number}</span>
             <span className="what-tag">{practice.tag}</span>
           </p>
-          <h3 className="font-wide">{practice.title}</h3>
+          <h3 className="font-display">{practice.title}</h3>
           <p className="what-text">
             {practice.text.map((line) => (
               <span key={line}>{line} </span>

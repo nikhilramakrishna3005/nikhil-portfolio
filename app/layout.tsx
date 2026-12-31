@@ -1,18 +1,28 @@
 import type { CSSProperties } from "react";
 import type { Metadata, Viewport } from "next";
-import { Archivo, Hanken_Grotesk, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import { Hanken_Grotesk, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import localFont from "next/font/local";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import { site } from "@/content/site";
 import { charmPicture } from "@/lib/nav/charm";
 import { fieldScript } from "@/lib/particles/support";
-import { defaultTheme, grounds, themeScript } from "@/lib/theme";
+import { defaultTheme, fluteScript, grounds, themeScript } from "@/lib/theme";
 import charmFiles from "@/public/keychain/charm.json";
 import "./globals.css";
 
-const archivo = Archivo({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
+/*
+ * NRK Angular, the display face: the name, the headings, the labels, the bar and the buttons, all
+ * in capitals. It is the site's own, completed and written to app/fonts by scripts/build_font.py.
+ * The WOFF2 is the one a page loads, ahead of its first paint. The WOFF beside it is the same
+ * font for what cannot read a WOFF2: the picture a shared link shows is drawn from it.
+ */
+const angular = localFont({
+  src: "./fonts/NRKAngular.woff2",
+  weight: "400",
+  style: "normal",
+  display: "swap",
+  preload: true,
+  variable: "--font-angular",
 });
 
 const hanken = Hanken_Grotesk({
@@ -20,7 +30,7 @@ const hanken = Hanken_Grotesk({
   variable: "--font-hanken",
 });
 
-/** Small labels and counts in the sections under the hero. */
+/** Counts and readouts in the sections under the hero, and the words on his monitor. */
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains",
@@ -70,11 +80,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-theme={defaultTheme}
       style={charmSizes}
-      className={`${archivo.variable} ${hanken.variable} ${jetbrains.variable} ${playfair.variable} antialiased`}
+      className={`${angular.variable} ${hanken.variable} ${jetbrains.variable} ${playfair.variable} antialiased`}
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `${themeScript};${fieldScript()}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `${themeScript};${fluteScript};${fieldScript()}` }} />
       </head>
       <body>
         <a

@@ -140,4 +140,4 @@ Set it when the site is served from another domain. It is read when the site is 
 
 ## Fonts
 
-Archivo, Hanken Grotesk, JetBrains Mono and Playfair Display, loaded with `next/font`. The two font files in `lib/share/fonts/` are used to draw the share image, under the SIL Open Font License in the same folder.
+NRK Angular, the site's own display face, and Hanken Grotesk, JetBrains Mono and Playfair Display, all loaded with `next/font`. NRK Angular has capitals only. `npm run font` (`scripts/build_font.py`) completes it from the original in `assets-src/reference/blanka/` with the digits, punctuation, signs and kerning the site needs, and writes `app/fonts/NRKAngular.woff2`, which pages load, and `NRKAngular.woff`, which the share image is drawn from. It needs `fonttools`, `brotli` and `skia-pathops` from `scripts/requirements.txt`.

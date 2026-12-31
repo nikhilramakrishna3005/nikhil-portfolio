@@ -13,7 +13,7 @@ export function NowBuilding() {
     <p className="more-now">
       <span className="work-label">{now.label}</span>
       <span>
-        <strong className="font-wide">{now.name}</strong> {now.summary}{" "}
+        <strong className="font-display">{now.name}</strong> {now.summary}{" "}
         <span className="more-now-by">{fill(now.byline, { role: now.role, since: now.since })}</span>
       </span>
     </p>

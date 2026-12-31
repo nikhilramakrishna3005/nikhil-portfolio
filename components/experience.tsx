@@ -16,7 +16,7 @@ export function Experience() {
       <div className="xp-sheet">
         <header className="xp-head">
           <Eyebrow text={eyebrow} />
-          <h2 id="experience-heading" className="page-heading font-wide">
+          <h2 id="experience-heading" className="page-heading font-display">
             {heading}
           </h2>
         </header>
@@ -37,7 +37,7 @@ export function Experience() {
           </header>
 
           <div className="xp-systems">
-            <p className="xp-label font-mono">{main.systems.label}</p>
+            <p className="xp-label font-label">{main.systems.label}</p>
             <dl>
               {main.systems.stats.map((stat) => (
                 <div key={stat.unit}>
@@ -55,7 +55,7 @@ export function Experience() {
 
         <div className="xp-records">
           <section className="xp-earlier" aria-labelledby="earlier-label">
-            <h3 id="earlier-label" className="eyebrow font-mono">
+            <h3 id="earlier-label" className="eyebrow font-label">
               {earlier.label}
             </h3>
             <ul>
@@ -72,7 +72,7 @@ export function Experience() {
           </section>
 
           <section className="xp-education" aria-labelledby="education-label">
-            <h3 id="education-label" className="eyebrow font-mono">
+            <h3 id="education-label" className="eyebrow font-label">
               {education.label}
             </h3>
             <ul>
